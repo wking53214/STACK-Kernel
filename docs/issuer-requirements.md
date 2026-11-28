@@ -57,7 +57,7 @@ MUST means the kernel's claims do not hold without it.
 
 **Revocation and rotation**
 - R-12 (MUST). The issuer can revoke by capability id, by digest and by issuer key.
-- R-13 (MUST). The kernel's revocation list and trust set are in-memory configuration set through `Authority::with_revocations` and `with_trust`; there is no loader, persistence, or distribution. A real deployment needs an authenticated, audited, persisted channel and a stated maximum staleness (`AUTHORITY.md`, section 8). The kernel's `recheck` and its change hook cancel in-flight runs when that list changes.
+- R-13 (MUST). The kernel's revocation list and trust set are in-memory configuration set through `Authority::with_revocations` and `with_trust`; there is no loader, persistence, or distribution. The production kernel also requires a key status source (`Parts::key_status`), which can refuse a key the trust set still holds; it distributes nothing either, and a frozen copy fed to it is not detected. A real deployment needs an authenticated, audited, persisted channel and a stated maximum staleness (`AUTHORITY.md`, section 8). The kernel's `recheck` and its change hook cancel in-flight runs when that list changes.
 - R-14 (MUST). Rotation uses two anchors with overlapping windows. Retiring a key is a status change that keeps its record. `TrustSet::remove` deletes the record, which defeats the "a revoked key cannot be re-inserted" property, so operators use revoke, not remove.
 - R-15 (MUST). Changes to the trust set and revocation list are made only through an operator path that is authenticated and logged. Today `Admission::authority()` hands out a reference that can change both.
 
