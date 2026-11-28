@@ -296,3 +296,28 @@ fn non_canonical_signature_scalar_is_refused() {
     assert_eq!(carry, 0, "S + L fits in 32 bytes");
     assert_eq!(anchor.verify(&parse(&wire)), Err(BadSignature));
 }
+
+#[test]
+fn a_trust_set_with_a_window_limit_refuses_longer_anchors() {
+    let mut ts = TrustSet::with_max_window(4, DAY);
+    assert_eq!(ts.max_window_ms(), Some(DAY));
+    ts.insert(fixture_anchor_window("issuer-1", "issuer-1", T0, T0 + DAY)).unwrap();
+    assert_eq!(
+        ts.insert(fixture_anchor_window("issuer-2", "issuer-2", T0, T0 + DAY + HOUR)).unwrap_err(),
+        TrustError::WindowTooLong { window_ms: DAY + HOUR, max_ms: DAY }
+    );
+    assert_eq!(
+        ts.insert(fixture_anchor_window("issuer-3", "issuer-3", 0, u64::MAX)).unwrap_err(),
+        TrustError::WindowTooLong { window_ms: u64::MAX, max_ms: DAY }
+    );
+    assert_eq!(ts.len(), 1);
+    assert!(!ts.knows_issuer("issuer-2") && !ts.knows_issuer("issuer-3"));
+}
+
+#[test]
+fn a_trust_set_made_with_new_has_no_window_limit() {
+    // Recorded gap: the limit is opt-in. A host that builds its set with `new` still trusts any window.
+    let mut ts = TrustSet::new(2);
+    assert_eq!(ts.max_window_ms(), None);
+    ts.insert(fixture_anchor_window("issuer-1", "issuer-1", 0, u64::MAX)).unwrap();
+}

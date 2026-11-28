@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Trust window limit (stack-authority)
+
+`TrustSet::with_max_window(max_anchors, max_window_ms)` makes a trust set that refuses any anchor whose window (`not_after_ms - not_before_ms`) is longer than the limit, with `TrustError::WindowTooLong`. `TrustSet::max_window_ms()` reads it. This is for HUMANITY's kernel trust gap: a host that builds the kernel's trust from SIGNET's registry at start can no longer be handed an anchor that outlives that check by more than the limit. `TrustSet::new` is unchanged and has no limit, so a host that skips the check is not stopped; that gap stays open and is held by a test. `TrustError` gains one variant; nothing in this repository matches on it exhaustively.
+
 ### CI
 
 The `crosscheck` job checked out sentinel_os at a commit that is on no branch there, so GitHub could remove it at any time. The pin now names a commit on sentinel_os `main` (`413a194`). The verifier script that job runs, `tools/verify_receipts.py`, is identical at both commits.

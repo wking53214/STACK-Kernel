@@ -71,6 +71,16 @@ pub enum TrustError {
         /// The cap.
         max: usize,
     },
+    /// The anchor's window (`not_after_ms - not_before_ms`) is longer than
+    /// the set's limit (`TrustSet::with_max_window`), so it would go on
+    /// being trusted after the check that made it is stale.
+    #[error("anchor window of {window_ms} ms is longer than the limit of {max_ms} ms")]
+    WindowTooLong {
+        /// The anchor's window.
+        window_ms: u64,
+        /// The set's limit.
+        max_ms: u64,
+    },
 }
 
 /// A verifying key, validated on construction.
@@ -307,6 +317,7 @@ pub struct TrustSet {
     anchors: HashMap<KeyId, TrustAnchor>,
     issuers: HashMap<String, usize>,
     max_anchors: usize,
+    max_window_ms: Option<u64>,
 }
 
 impl TrustSet {
@@ -320,7 +331,26 @@ impl TrustSet {
             anchors: HashMap::new(),
             issuers: HashMap::new(),
             max_anchors,
+            max_window_ms: None,
         }
+    }
+
+    /// An empty set like `new`, that also refuses any anchor whose window
+    /// (`not_after_ms - not_before_ms`) is longer than `max_window_ms`. A
+    /// host that builds its trust from a registry check made at start uses
+    /// this, so a key revoked after that check stops being trusted within
+    /// the limit even if the host is never restarted. A set made with `new`
+    /// has no limit; nothing here stops a host from choosing `new`.
+    pub fn with_max_window(max_anchors: usize, max_window_ms: u64) -> Self {
+        Self {
+            max_window_ms: Some(max_window_ms),
+            ..Self::new(max_anchors)
+        }
+    }
+
+    /// The longest anchor window this set accepts, if it has a limit.
+    pub const fn max_window_ms(&self) -> Option<u64> {
+        self.max_window_ms
     }
 
     /// Adds an anchor and returns its key id.
@@ -331,6 +361,12 @@ impl TrustSet {
         }
         if self.anchors.len() >= self.max_anchors {
             return Err(TrustError::Full { max: self.max_anchors });
+        }
+        if let Some(max_ms) = self.max_window_ms {
+            let window_ms = anchor.not_after_ms - anchor.not_before_ms; // TrustAnchor::new keeps not_after > not_before
+            if window_ms > max_ms {
+                return Err(TrustError::WindowTooLong { window_ms, max_ms });
+            }
         }
         *self.issuers.entry(anchor.issuer_id.clone()).or_insert(0) += 1;
         self.anchors.insert(id, anchor);
