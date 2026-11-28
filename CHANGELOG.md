@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Key status source (stack-authority, stack-admission)
+
+`KeyStatusSource` is a plug-in the verifier asks, on every capability and again in `recheck`, whether the issuer key is still allowed by a source outside the trust set (a signed registry, say). It answers `Allowed { as_of_ms }`, `Revoked`, `Unknown` or `Unavailable`. The verifier, not the source, refuses an `Allowed` answer older than its limit (`Authority::with_key_status(source, max_age_ms)`, 1 ms to `MAX_KEY_STATUS_AGE_MS`, one day) or dated after its own clock. Revoked, unknown, unavailable, stale and from-the-future all refuse, with five new `AuthzError` variants (`KeyStatusRevoked`, `KeyStatusUnknown`, `KeyStatusUnavailable`, `KeyStatusStale`, `KeyStatusFromTheFuture`) and one new `ConfigError` variant (`KeyStatusAgeOutOfRange`). The source is asked after the signature checks, so unauthenticated bytes never reach it. It is set at construction and the verifier offers no way to replace or remove it. `Authority::key_status_changed` advances the revocation epoch and runs the change hook, so runs in flight are re-checked when the source learns something new.
+
+`Authority::new` is unchanged: a verifier built without a source behaves as before. `stack_admission::Parts` gains two required fields, `key_status` and `max_key_status_age_ms`, so the production kernel will not start without a source: this is breaking for any code that builds `Parts`. The tests' shared builder (`stack-admission/tests/common/mod.rs`) takes an optional source and defaults to `AllowEveryKey`, a fixture that allows every key.
+
+What this does not do: fetch anything, detect a frozen copy (the age of an answer counts from when the source took its knowledge, so a source fed an old copy says "allowed" until that age passes the limit), or stop an operator who builds a source that says yes to everything.
+
 ### Trust window limit (stack-authority)
 
 `TrustSet::with_max_window(max_anchors, max_window_ms)` makes a trust set that refuses any anchor whose window (`not_after_ms - not_before_ms`) is longer than the limit, with `TrustError::WindowTooLong`. `TrustSet::max_window_ms()` reads it. This is for HUMANITY's kernel trust gap: a host that builds the kernel's trust from SIGNET's registry at start can no longer be handed an anchor that outlives that check by more than the limit. `TrustSet::new` is unchanged and has no limit, so a host that skips the check is not stopped; that gap stays open and is held by a test. `TrustError` gains one variant; nothing in this repository matches on it exhaustively.

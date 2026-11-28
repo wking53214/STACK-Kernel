@@ -23,8 +23,8 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use stack_authority::{
-    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, AuthzError, Clock, Digest32, RevocationList,
-    TrustSet, UseStore,
+    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, AuthzError, Clock, Digest32, KeyStatusSource,
+    RevocationList, TrustSet, UseStore,
 };
 use stack_receipt::{
     Action, ActualAction, Assurance, AuthorizedStage, Execution, ExecutionId, Handoff, Head, Outcome, Proposed,
@@ -56,6 +56,15 @@ pub struct Parts {
     pub replay_store: Box<dyn ReplayStore>,
     /// The capability issuer keys the kernel trusts.
     pub trust: TrustSet,
+    /// Asked on every capability whether the issuer key is still allowed, as a
+    /// second opinion beside `trust` (a signed registry, say). Required: a kernel
+    /// that trusts only a set its operator built cannot learn that a key was
+    /// withdrawn. Fixed for the kernel's life.
+    pub key_status: Box<dyn KeyStatusSource>,
+    /// The oldest answer from `key_status` the kernel accepts, 1 ms to
+    /// [`stack_authority::MAX_KEY_STATUS_AGE_MS`]. A source whose knowledge is older
+    /// than this refuses every capability until it is fed again.
+    pub max_key_status_age_ms: u64,
     /// Withdrawn capabilities.
     pub revocations: RevocationList,
     /// The durable one-time-use store.
@@ -556,7 +565,9 @@ impl Admission {
             require_one_time: policy.require_one_time_capabilities,
             ..AuthorityConfig::new(&policy.audience)
         };
-        let authority = Authority::new(authority_config, parts.trust, parts.revocations).map_err(BuildError::Authority)?;
+        let authority = Authority::new(authority_config, parts.trust, parts.revocations)
+            .and_then(|a| a.with_key_status(parts.key_status, parts.max_key_status_age_ms))
+            .map_err(BuildError::Authority)?;
         let recorder = Recorder::new(
             parts.receipt_log,
             parts.receipt_signer,

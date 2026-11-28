@@ -20,8 +20,8 @@ use stack_admission::{
     SupervisedExecutor, WorkerConfig, WorkerKind,
 };
 use stack_authority::{
-    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, Capability, Digest32, FileUseStore, ManualClock, PublicKey, Purpose, ResourceScope, RevocationList, TrustAnchor,
-    TrustSet, NONCE_BYTES,
+    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, Capability, Digest32, FileUseStore, KeyId, KeyStatus,
+    KeyStatusSource, ManualClock, PublicKey, Purpose, ResourceScope, RevocationList, TrustAnchor, TrustSet, NONCE_BYTES,
 };
 use stack_receipt::{
     Expectations, FileReceiptLog, LogVerification, Provenance, ReceiptKeyAnchor, ReceiptLog, ReceiptPublicKey,
@@ -379,6 +379,20 @@ pub struct Builder {
     uses: Option<PathBuf>,
     replay_store: Option<Box<dyn stack_trident::ReplayStore>>,
     use_store: Option<Box<dyn stack_authority::UseStore>>,
+    key_status: Option<Box<dyn KeyStatusSource>>,
+    key_status_max_age_ms: u64,
+}
+
+/// The key status source the harness uses unless a test gives another: it
+/// allows every key, as of the kernel's own clock reading, so it is never stale.
+/// A TEST FIXTURE: a kernel with this accepts any key its trust set holds.
+#[derive(Debug)]
+pub struct AllowEveryKey(pub Arc<ManualClock>);
+
+impl KeyStatusSource for AllowEveryKey {
+    fn status(&self, _issuer_id: &str, _key_id: &KeyId) -> KeyStatus {
+        KeyStatus::Allowed { as_of_ms: stack_authority::Clock::now_unix_ms(self.0.as_ref()) }
+    }
 }
 
 impl Builder {
@@ -395,7 +409,16 @@ impl Builder {
             uses: None,
             replay_store: None,
             use_store: None,
+            key_status: None,
+            key_status_max_age_ms: 3_600_000,
         }
+    }
+
+    /// Gives the kernel this key status source and age limit instead of [`AllowEveryKey`].
+    pub fn key_status(mut self, source: Box<dyn KeyStatusSource>, max_age_ms: u64) -> Self {
+        self.key_status = Some(source);
+        self.key_status_max_age_ms = max_age_ms;
+        self
     }
 
     /// Uses this replay store instead of opening the file in the directory.
@@ -497,6 +520,8 @@ impl Builder {
             keyring: sender_ring(),
             replay_store,
             trust: self.trust,
+            key_status: self.key_status.unwrap_or_else(|| Box::new(AllowEveryKey(self.clock.clone()))),
+            max_key_status_age_ms: self.key_status_max_age_ms,
             revocations: RevocationList::new(1024),
             use_store,
             receipt_log,

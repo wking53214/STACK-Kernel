@@ -40,6 +40,7 @@ pub mod capability;
 pub mod clock;
 pub mod digest;
 pub mod file_store;
+pub mod key_status;
 pub mod scope;
 pub mod store;
 pub mod trust;
@@ -53,6 +54,7 @@ pub use capability::{
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use digest::Digest32;
 pub use file_store::{FileUseStore, LOG_HEADER, MAX_LOG_BYTES, RECORD_BYTES, RECORD_DOMAIN};
+pub use key_status::{KeyStatus, KeyStatusSource, MAX_KEY_STATUS_AGE_MS};
 pub use scope::{validate_path, PathError, ResourceScope, ScopeKind, MAX_PATH_BYTES};
 pub use store::{MemoryUseStore, UseError, UseEvidence, UseKey, UseStore};
 pub use trust::{

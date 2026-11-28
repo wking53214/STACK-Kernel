@@ -63,6 +63,27 @@ fact from an untrusted key) and the same key cannot be re-inserted to
 restore trust (`adversarial::revoked_issuer`). Removal is also possible
 but loses the record.
 
+### Key status source
+
+A trust set is what the operator typed or built, and it cannot learn that a
+key was withdrawn afterwards. A verifier built with `with_key_status` also asks
+a `KeyStatusSource` on every capability (step 4a, after the signature) and in
+`recheck`: allowed, revoked, unknown, or cannot say. Anything but a fresh
+"allowed" refuses, so a key the source revoked or never listed is refused even
+when the trust set holds it (`tests/key_status.rs`). The verifier limits the age
+of an "allowed" answer itself (1 ms to one day) and refuses one dated after its
+own clock, so a source cannot keep a key alive by forgetting to expire, or by
+claiming a later time. The source is fixed at construction. `key_status_changed`
+tells the verifier the source learned something, so runs in flight are re-checked
+at once.
+
+Limits: the source is the operator's. A frozen copy fed to it still answers
+"allowed" until its age passes the limit, counted from when the source took it;
+detecting a frozen copy needs a time inside the signed data. An operator who
+builds a source that says yes to everything gets no protection. `recheck` does
+not apply the age limit, like the key window: a permission already given is not
+withdrawn because an answer aged.
+
 ### Capability revocation
 
 `RevocationList` of `cap_id` values and of capability digests, bounded.
@@ -333,7 +354,9 @@ process (D2-C) is deferred and NOT implemented; see `crates/stack-ffi/ABI.md`.
 ## 8. Limitations, stated
 
 * Revocation and trust-set distribution are the operator's job; a
-  verifier with a stale list accepts what a current one refuses.
+  verifier with a stale list accepts what a current one refuses. A key status
+  source (section 2) narrows this to the age limit of its answers, and only as
+  fresh as what the operator feeds it.
 * The clock is trusted. Every window check and the store's expiry pruning
   read it. A clock moved backwards after an entry was pruned could let an
   expired one-time capability be presented again; no test covers clock

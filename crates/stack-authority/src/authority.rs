@@ -16,6 +16,9 @@
 //!    is reached for bytes a trusted issuer did not sign, so every later
 //!    refusal describes a genuine capability, which its holder already
 //!    has in full.
+//!    (4a.) With a key status source, the source must also allow the key, and
+//!    its answer must be fresh: `KeyStatusRevoked`, `KeyStatusUnknown`,
+//!    `KeyStatusUnavailable`, `KeyStatusStale`, `KeyStatusFromTheFuture`.
 //! 5. Revocation by id or digest.
 //! 6. Lifetime cap: `expires_at_ms - not_before_ms` at most the
 //!    configured maximum. A static property, checked before the clock so
@@ -51,6 +54,7 @@ use std::sync::RwLock;
 use crate::capability::{ExecutionBinding, Field, ParseError, SignedCapability, MAX_ID_BYTES, MAX_WIRE_BYTES, MIN_WIRE_BYTES};
 use crate::clock::Clock;
 use crate::digest::Digest32;
+use crate::key_status::{KeyStatus, KeyStatusSource, MAX_KEY_STATUS_AGE_MS};
 use crate::scope::is_control;
 use crate::store::{UseError, UseEvidence, UseKey, UseStore};
 use crate::trust::{KeyId, ResolveError, RevocationList, TrustSet};
@@ -70,6 +74,10 @@ pub enum ConfigError {
     /// above the largest.
     #[error("max_capability_bytes must be between {MIN_WIRE_BYTES} and {MAX_WIRE_BYTES}")]
     CapabilityCapOutOfRange,
+    /// The key status age limit is zero or above
+    /// [`MAX_KEY_STATUS_AGE_MS`].
+    #[error("key status age limit must be between 1 and {MAX_KEY_STATUS_AGE_MS} ms")]
+    KeyStatusAgeOutOfRange,
 }
 
 /// What a verifier is, and what it accepts.
@@ -251,6 +259,21 @@ pub enum AuthzError {
     /// The capability id already names a different capability.
     #[error("capability id reused for different content")]
     CapabilityIdReused,
+    /// The key status source says the issuer key was withdrawn.
+    #[error("issuer key revoked at the key status source")]
+    KeyStatusRevoked,
+    /// The key status source has no record of the issuer key.
+    #[error("issuer key unknown to the key status source")]
+    KeyStatusUnknown,
+    /// The key status source cannot answer.
+    #[error("key status unavailable")]
+    KeyStatusUnavailable,
+    /// The key status answer is older than the verifier's limit.
+    #[error("key status answer is too old")]
+    KeyStatusStale,
+    /// The key status answer claims a time after the verifier's clock.
+    #[error("key status answer is from the future")]
+    KeyStatusFromTheFuture,
 }
 
 impl From<ParseError> for AuthzError {
@@ -388,11 +411,20 @@ impl fmt::Debug for ChangeHookCell {
     }
 }
 
+/// The key status source and the oldest answer it may give. Fixed when the
+/// verifier is built.
+#[derive(Debug)]
+struct KeyStatusGate {
+    source: Box<dyn KeyStatusSource>,
+    max_age_ms: u64,
+}
+
 /// The verifier. Holds the trust set and the revocation list; never a
 /// secret.
 #[derive(Debug)]
 pub struct Authority {
     config: AuthorityConfig,
+    key_status: Option<KeyStatusGate>,
     trust: RwLock<TrustSet>,
     revocations: RwLock<RevocationList>,
     epoch: AtomicU64,
@@ -405,11 +437,62 @@ impl Authority {
         config.validate()?;
         Ok(Self {
             config,
+            key_status: None,
             trust: RwLock::new(trust),
             revocations: RwLock::new(revocations),
             epoch: AtomicU64::new(0),
             hook: ChangeHookCell(std::sync::OnceLock::new()),
         })
+    }
+
+    /// Adds a key status source: from now on the verifier refuses a
+    /// capability unless `source` also says the issuer key is allowed, and
+    /// refuses an answer older than `max_age_ms` (1 to
+    /// [`MAX_KEY_STATUS_AGE_MS`]). It is set here, at construction, and the
+    /// verifier offers no way to replace or remove it afterwards.
+    pub fn with_key_status(mut self, source: Box<dyn KeyStatusSource>, max_age_ms: u64) -> Result<Self, ConfigError> {
+        if max_age_ms == 0 || max_age_ms > MAX_KEY_STATUS_AGE_MS {
+            return Err(ConfigError::KeyStatusAgeOutOfRange);
+        }
+        self.key_status = Some(KeyStatusGate { source, max_age_ms });
+        Ok(self)
+    }
+
+    /// Whether this verifier asks a key status source.
+    pub const fn has_key_status(&self) -> bool {
+        self.key_status.is_some()
+    }
+
+    /// Tells the verifier that its key status source now knows something new
+    /// (a newer registry was loaded). It advances the revocation epoch and
+    /// runs the change hook, so every run in flight is re-checked against
+    /// the source at once instead of at its next check. Call it after the
+    /// source has changed.
+    pub fn key_status_changed(&self) {
+        self.epoch.fetch_add(1, Ordering::SeqCst);
+        self.run_hook();
+    }
+
+    /// The source's answer for this key, under the age limit. `now` is the
+    /// verifier's clock.
+    fn check_key_status(&self, issuer_id: &str, key_id: &KeyId, now: u64) -> Result<(), AuthzError> {
+        let Some(gate) = &self.key_status else {
+            return Ok(());
+        };
+        match gate.source.status(issuer_id, key_id) {
+            KeyStatus::Allowed { as_of_ms } => {
+                if as_of_ms > now {
+                    return Err(AuthzError::KeyStatusFromTheFuture);
+                }
+                if now - as_of_ms >= gate.max_age_ms {
+                    return Err(AuthzError::KeyStatusStale);
+                }
+                Ok(())
+            }
+            KeyStatus::Revoked => Err(AuthzError::KeyStatusRevoked),
+            KeyStatus::Unknown => Err(AuthzError::KeyStatusUnknown),
+            KeyStatus::Unavailable => Err(AuthzError::KeyStatusUnavailable),
+        }
     }
 
     /// The revocation epoch: a monotonic counter, 0 at construction, that
@@ -453,9 +536,23 @@ impl Authority {
         }
         let trust = self.trust.read().map_err(|_| AuthzError::TrustUnavailable)?;
         match trust.resolve(action.issuer_id(), action.key_id(), action.authorized_at_ms()) {
-            Ok(_) | Err(ResolveError::IssuerKeyNotYetValid | ResolveError::IssuerKeyExpired) => Ok(()),
-            Err(e) => Err(e.into()),
+            Ok(_) | Err(ResolveError::IssuerKeyNotYetValid | ResolveError::IssuerKeyExpired) => {}
+            Err(e) => return Err(e.into()),
         }
+        drop(trust);
+        // The key status source, if any, must not have withdrawn the key. Like
+        // the window, the age of its answer is not re-applied here: an answer
+        // that grows old does not withdraw a permission already given. A
+        // source that cannot answer is an error, never a pass.
+        if let Some(gate) = &self.key_status {
+            match gate.source.status(action.issuer_id(), action.key_id()) {
+                KeyStatus::Allowed { .. } => {}
+                KeyStatus::Revoked => return Err(AuthzError::KeyStatusRevoked),
+                KeyStatus::Unknown => return Err(AuthzError::KeyStatusUnknown),
+                KeyStatus::Unavailable => return Err(AuthzError::KeyStatusUnavailable),
+            }
+        }
+        Ok(())
     }
 
     /// The configuration.
@@ -508,6 +605,9 @@ impl Authority {
             let anchor = trust.resolve(&cap.issuer_id, &key_id, now)?;
             anchor.verify(&signed).map_err(|_| AuthzError::BadSignature)?;
         }
+        // 4a. The key status source, if any, still allows the key. Asked only
+        // for bytes a trusted issuer signed, and with the trust lock released.
+        self.check_key_status(&cap.issuer_id, &key_id, now)?;
         // From here on, a trusted issuer signed exactly these bytes.
         // 5. Revocation.
         {
