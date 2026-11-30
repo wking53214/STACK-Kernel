@@ -2,6 +2,10 @@
 
 Reference implementation of the ≡TACK governance kernel: Rust crates and C++23 headers that run in user space. It is **not an operating-system kernel** and is not loaded into one. Repository name: STACK-Kernel. The manual is in `manual/`.
 
+**What counts as the kernel (owner confirmation, 2026-11-30).** The enforcement core is built and tested: `stack-admission` depends on `stack-authority`, `stack-receipt`, `stack-sentinel`, `stack-ffi` and `stack-trident`, and `stack-issuer` builds on `stack-admission`. Together with the supervised C++ worker, that is the kernel's working core. Ten other crates are not dependencies of the admission path: `stack-inlet`, `stack-minotaur`, `stack-greenwave`, `stack-transmission`, `stack-bumpers`, `stack-p3-2` and the four `stack-anc-*` crates (the harness crate is test tooling). The six-component design is therefore only partly integrated, and `stack-trident` is in the admission path while still carrying a "new design" note.
+
+**Commercial intent (owner statement, 2026-11-30).** ≡TACK, also written STACK, is intended as a commercial product. This repository documents no production customer, and the status below stands.
+
 Status: experiment. Last checked 2026-11-19 at commit `4d2287d`. License: Apache-2.0 (`LICENSE`). Prerequisites: Linux (seccomp, POSIX timers and `pidfd` are used), Rust 1.95 or newer, and for the C++ layer CMake 3.22 or newer, a C++23 compiler (`-fno-exceptions -fno-rtti`, plus `-mavx2` on x86_64) and Catch2 3, which the C++ build requires (`find_package(Catch2 REQUIRED)`). The C++ build and test commands are in `cpp/README.md`. The C++ headers carry syscall tables for x86_64 and aarch64 (INSPECTED).
 
 ## Role Within ≡TACK
