@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Receipts signed outside the kernel (stack-receipt, stack-admission, stack-signet-signer), breaking
+
+`stack_admission::Parts.receipt_signer` is now a `Box<dyn RecordSigner>`. `RecordSigner` is a new trait in `stack-receipt`: sign one record under one key. `ExternalSigner` implements it for a key that lives elsewhere: it builds the canonical bytes and the hash itself, asks the separate signer for the signature over `signed_message`, and verifies the answer against the receipt public key it was given before a record can be written. A signer that is down, slow or refuses is `SignError::SignerUnavailable`. A signature that does not verify is `SignError::SignatureRejected`. Neither writes a receipt, so the kernel does not run the work.
+
+`ReceiptSigner::from_secret_bytes`, the only way to hold a receipt key in the kernel process, now exists only under the `test-signers` feature, which this repository's own dev-dependencies switch on for `cargo test`. Never enable it in a shipped build. A customer who implements `RecordSigner` over their own HSM or key service can still hold a key in memory if they choose to; the crate no longer does it for them by accident.
+
+The new crate `stack-signet-signer` turns a `signet-client` into an `ExternalSigner`, so the receipt key can live in SIGNET. The operator registers a SIGNET purpose whose label is `stack-receipt/signature/1\n` (`RECEIPT_LABEL`) and gives the kernel the public half of that purpose's current key. `signet-client` is pinned to an exact SIGNET commit, so building needs network access to the SIGNET repository (it is public; if it is made private, CI needs a read token, as it already does for sentinel_os).
+
+What this does not do: it does not read SIGNET's registry or check that SIGNET's key is the registry's current one (the kernel is simply given the public key it trusts); it does not retry; it does not cover the capability issuer's key, which already lives outside the kernel; and it does not harden SIGNET, which is version 0.1.0 and unreviewed. A SIGNET outage is a kernel outage, by design. Checked once against the real Python SIGNET outside this repository: it signs exactly the bytes sent and refuses bytes without the registered label. The repository's tests use a stand-in SIGNET that speaks the same wire format, and there is no permanent test against the real one.
+
 ### Sandboxed executor only (stack-admission), breaking
 
 `stack_admission::Parts.executor` is now a `SandboxedExecutor`. Outside tests it can only be built from a `SupervisedExecutor` (`SandboxedExecutor::from(executor)`), so a kernel cannot be handed an executor that does not isolate the worker. It was a `Box<dyn Executor>`, which accepted any implementation.
