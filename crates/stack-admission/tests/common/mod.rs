@@ -17,7 +17,7 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use stack_admission::{
     Admission, AdmissionResult, BuildError, ExecutionLimits, Executor, ExecutorError, KernelPolicy, ObservedRun, Parts, Refused, RunReport,
-    SupervisedExecutor, WorkerConfig, WorkerKind,
+    SandboxedExecutor, SupervisedExecutor, WorkerConfig, WorkerKind,
 };
 use stack_authority::{
     ActionRequest, Authority, AuthorityConfig, AuthorizedAction, Capability, Digest32, FileUseStore, KeyId, KeyStatus,
@@ -526,7 +526,7 @@ impl Builder {
             use_store,
             receipt_log,
             receipt_signer: receipt_signer(KERNEL),
-            executor,
+            executor: SandboxedExecutor::unsandboxed_for_tests(executor),
             clock: self.clock.clone(),
         };
         let admission = Admission::new(self.policy.clone(), parts)?;

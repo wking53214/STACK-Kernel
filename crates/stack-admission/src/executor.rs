@@ -525,6 +525,35 @@ fn completed_conditions_hold(report: &stack_ffi::SupervisedReport) -> bool {
         && report.frame_status == stack_ffi::FrameStatus::Valid
 }
 
+/// What a kernel runs its workers through. The only way to build one outside
+/// a test is from a [`SupervisedExecutor`], so a production kernel cannot be
+/// handed an executor that does not isolate the worker.
+///
+/// With the `test-executors` feature (switched on only by this crate's own
+/// tests) `SandboxedExecutor::unsandboxed_for_tests` wraps any [`Executor`].
+/// Never enable that feature in a shipped build.
+#[derive(Debug)]
+pub struct SandboxedExecutor(Box<dyn Executor>);
+
+impl SandboxedExecutor {
+    pub(crate) fn into_inner(self) -> Box<dyn Executor> {
+        self.0
+    }
+
+    /// Wraps an executor that is not sandboxed. Exists only for tests.
+    #[cfg(feature = "test-executors")]
+    #[must_use]
+    pub fn unsandboxed_for_tests(executor: Box<dyn Executor>) -> Self {
+        Self(executor)
+    }
+}
+
+impl From<SupervisedExecutor> for SandboxedExecutor {
+    fn from(executor: SupervisedExecutor) -> Self {
+        Self(Box::new(executor))
+    }
+}
+
 impl Executor for SupervisedExecutor {
     fn worker_binding(&self, _kind: WorkerKind, limits: &ExecutionLimits) -> Option<stack_receipt::WorkerBinding> {
         Some(stack_receipt::WorkerBinding {

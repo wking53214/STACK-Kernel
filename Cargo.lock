@@ -1110,6 +1110,7 @@ dependencies = [
  "hex",
  "serde_json",
  "sha2",
+ "stack-admission",
  "stack-authority",
  "stack-ffi",
  "stack-receipt",

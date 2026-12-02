@@ -33,6 +33,12 @@ struct Rig {
 }
 
 fn rig(label: &str, requests: usize, operation: &str) -> Rig {
+    rig_with(label, requests, operation, false)
+}
+
+/// `production`: install the executor through the method a shipped build has,
+/// instead of the test-only generic one.
+fn rig_with(label: &str, requests: usize, operation: &str, production: bool) -> Rig {
     let tmp = TempDir::new(label);
     let mut policy = policy();
     policy.limits = ExecutionLimits::with_deadline_ns(SPIN_DEADLINE_NS);
@@ -45,7 +51,11 @@ fn rig(label: &str, requests: usize, operation: &str) -> Rig {
         envelopes.push(h.envelope(payload_with(&case, &spec.issue(), operation, RESOURCE)));
     }
     // The REAL executor behind the cancellable seam.
-    let admission = Arc::new(h.admission.with_cancellable_executor(Box::new(test_executor())));
+    let admission = Arc::new(if production {
+        h.admission.with_supervised_executor(test_executor())
+    } else {
+        h.admission.with_cancellable_executor(Box::new(test_executor()))
+    });
     Rig {
         admission,
         dir: h.dir,
@@ -184,4 +194,25 @@ fn revoking_a_capability_whose_run_already_finished_changes_nothing() {
     let log = r.verify();
     assert!(log.findings.is_empty(), "{}", log.to_json());
     assert_eq!(log.executions[0].execution.outcome, Some(OutcomeKind::Completed));
+}
+
+#[test]
+fn the_shipped_install_method_also_kills_the_real_worker_on_revocation() {
+    let _g = serial();
+    let r = rig_with("rev-real-prod", 1, "spin", true);
+    let run = r.start(0);
+    wait_until("the worker to be spawned", || stack_ffi::supervised_in_flight_count() >= 1);
+    std::thread::sleep(Duration::from_millis(150));
+
+    let revoked_at = Instant::now();
+    r.revoke(0);
+    let result = run.join().unwrap();
+    assert!(revoked_at.elapsed() < KILL_BOUND, "took {:?}", revoked_at.elapsed());
+    let AdmissionResult::Unsuccessful(u) = &result else {
+        panic!("a killed run is not a success: {result:?}");
+    };
+    assert!(matches!(u.outcome, stack_receipt::Outcome::Terminated { signal: 9 }), "{:?}", u.outcome);
+    let v = r.verify();
+    assert!(v.findings.is_empty(), "{}", v.to_json());
+    assert_eq!(r.admission.in_flight(), 0);
 }

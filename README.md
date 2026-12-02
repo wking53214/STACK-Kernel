@@ -21,7 +21,7 @@ Status: experiment. Last checked 2026-11-19 at commit `4d2287d`. License: Apache
 
 ## Security notes
 
-- Isolation exists only in the supervised worker path (`SupervisedExecutor::RunWorker`, fork and exec of a separate program under rlimits, a strict seccomp filter and a SIGKILL deadline). The in-process path (`GovernedMinotaurHost`) uses a cooperative deadline that does not stop a payload. See `cpp/CONTAINMENT.md`.
+- The Rust admission pipeline accepts only the supervised worker (`Parts.executor` is a `SandboxedExecutor`; see the CHANGELOG). Isolation exists only in that path (`SupervisedExecutor::RunWorker`, fork and exec of a separate program under rlimits, a strict seccomp filter and a SIGKILL deadline). The in-process path (`GovernedMinotaurHost`) uses a cooperative deadline that does not stop a payload. See `cpp/CONTAINMENT.md`.
 - `stack_audit.hpp` is telemetry. Its "HMAC" is an XOR placeholder stated as such in the source. It is not a receipt. Receipts are in `stack-receipt`.
 - `stack_arena.hpp` is a fixed-size arena with a generation counter. Its header says reuse is not isolation.
 - Failure behavior: the admission stages refuse on failure and record where a log is reachable (`crates/stack-admission/README.md`, section 1). A kernel killed during execution leaves an incomplete record (tested).
