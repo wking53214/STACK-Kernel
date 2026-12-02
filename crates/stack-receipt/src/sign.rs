@@ -108,6 +108,13 @@ pub enum SignError {
     /// The record cannot be encoded.
     #[error("{0}")]
     Invalid(#[from] ValidationError),
+    /// An external signer produced no signature (it is down, refused, or timed out).
+    #[error("the external signer did not sign")]
+    SignerUnavailable,
+    /// An external signer answered with a signature that does not verify under
+    /// the public key this kernel trusts for it.
+    #[error("the external signer returned a signature that does not verify")]
+    SignatureRejected,
 }
 
 /// The kernel's receipt signing key. The only signing path in the crate.
@@ -119,7 +126,10 @@ pub struct ReceiptSigner {
 }
 
 impl ReceiptSigner {
-    /// A signer from a 32-byte Ed25519 secret the caller holds.
+    /// A signer from a 32-byte Ed25519 secret the caller holds. Exists only
+    /// for tests (the `test-signers` feature): a shipped kernel signs through
+    /// an [`ExternalSigner`], so a compromised kernel does not hold the key.
+    #[cfg(feature = "test-signers")]
     pub fn from_secret_bytes(secret: &[u8; 32]) -> Result<Self, WeakKey> {
         let key = SigningKey::from_bytes(secret);
         let public = ReceiptPublicKey::from_bytes(key.verifying_key().to_bytes())?;
@@ -162,6 +172,106 @@ impl fmt::Debug for ReceiptSigner {
     }
 }
 
+/// Something that signs receipt records under one key.
+///
+/// [`ReceiptSigner`] holds the secret in this process. An [`ExternalSigner`]
+/// asks a separate signer for the signature, so a compromised kernel does not
+/// hold the key. A customer's own key system can implement this trait.
+pub trait RecordSigner: Send + Sync + fmt::Debug {
+    /// The verifying key.
+    fn public_key(&self) -> &ReceiptPublicKey;
+    /// The key id every record signed here must carry.
+    fn key_id(&self) -> &ReceiptKeyId;
+    /// Encodes, hashes and signs `record`, which must name this key.
+    fn sign(&self, record: Record) -> Result<SignedRecord, SignError>;
+}
+
+impl RecordSigner for ReceiptSigner {
+    fn public_key(&self) -> &ReceiptPublicKey {
+        ReceiptSigner::public_key(self)
+    }
+    fn key_id(&self) -> &ReceiptKeyId {
+        ReceiptSigner::key_id(self)
+    }
+    fn sign(&self, record: Record) -> Result<SignedRecord, SignError> {
+        ReceiptSigner::sign(self, record)
+    }
+}
+
+impl RecordSigner for Box<dyn RecordSigner> {
+    fn public_key(&self) -> &ReceiptPublicKey {
+        (**self).public_key()
+    }
+    fn key_id(&self) -> &ReceiptKeyId {
+        (**self).key_id()
+    }
+    fn sign(&self, record: Record) -> Result<SignedRecord, SignError> {
+        (**self).sign(record)
+    }
+}
+
+/// The external signer could not produce a signature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ExternalSignFailure;
+
+/// Asks a separate signer for the signature over exactly these bytes.
+pub type ExternalSignFn = Box<dyn Fn(&[u8]) -> Result<[u8; SIGNATURE_BYTES], ExternalSignFailure> + Send + Sync>;
+
+/// A signer whose key lives somewhere else.
+///
+/// It builds the canonical bytes and the hash itself, hands
+/// [`signed_message`] to the external signer, and checks the returned
+/// signature against `public` before it lets the record be written. Any
+/// failure is an error, never a record with a bad or missing signature.
+pub struct ExternalSigner {
+    public: ReceiptPublicKey,
+    key_id: ReceiptKeyId,
+    sign_bytes: ExternalSignFn,
+}
+
+impl ExternalSigner {
+    /// A signer for the key `public`, signing through `sign_bytes`.
+    #[must_use]
+    pub fn new(public: ReceiptPublicKey, sign_bytes: ExternalSignFn) -> Self {
+        let key_id = public.key_id();
+        Self { public, key_id, sign_bytes }
+    }
+}
+
+impl RecordSigner for ExternalSigner {
+    fn public_key(&self) -> &ReceiptPublicKey {
+        &self.public
+    }
+    fn key_id(&self) -> &ReceiptKeyId {
+        &self.key_id
+    }
+    fn sign(&self, record: Record) -> Result<SignedRecord, SignError> {
+        if record.key_id != self.key_id {
+            return Err(SignError::KeyIdMismatch);
+        }
+        let canonical = canonical_bytes(&record)?;
+        let hash = record_hash(&canonical);
+        let signature = (self.sign_bytes)(&signed_message(&hash)).map_err(|_| SignError::SignerUnavailable)?;
+        self.public
+            .verify_hash(&hash, &signature)
+            .map_err(|_| SignError::SignatureRejected)?;
+        Ok(SignedRecord {
+            record,
+            canonical,
+            hash,
+            signature,
+        })
+    }
+}
+
+impl fmt::Debug for ExternalSigner {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ExternalSigner")
+            .field("key_id", &self.key_id)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Why bytes are not a frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum FrameError {
@@ -185,7 +295,8 @@ pub enum FrameError {
 }
 
 /// A record with its canonical bytes, hash and signature. Built only by
-/// [`ReceiptSigner::sign`] or by parsing a frame; the parts always agree.
+/// a [`RecordSigner`] (the in-process [`ReceiptSigner`] or an [`ExternalSigner`])
+/// or by parsing a frame; the parts always agree.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SignedRecord {
     record: Record,

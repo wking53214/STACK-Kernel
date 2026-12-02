@@ -1065,6 +1065,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "signet-client"
+version = "0.1.0"
+source = "git+https://github.com/wking53214/SIGNET?rev=5ccad9c9d4c7240a546d07c5dce3cc30a9ea3d86#5ccad9c9d4c7240a546d07c5dce3cc30a9ea3d86"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "sketches-ddsketch"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1115,6 +1123,7 @@ dependencies = [
  "stack-ffi",
  "stack-receipt",
  "stack-sentinel",
+ "stack-signet-signer",
  "stack-trident",
  "thiserror",
 ]
@@ -1307,6 +1316,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "stack-authority",
+ "stack-receipt",
  "subtle",
  "thiserror",
 ]
@@ -1324,6 +1334,17 @@ dependencies = [
  "subtle",
  "thiserror",
  "tracing",
+]
+
+[[package]]
+name = "stack-signet-signer"
+version = "0.1.0"
+dependencies = [
+ "ed25519-dalek",
+ "hex",
+ "sha2",
+ "signet-client",
+ "stack-receipt",
 ]
 
 [[package]]

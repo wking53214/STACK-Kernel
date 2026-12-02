@@ -28,7 +28,7 @@ use stack_authority::{
 };
 use stack_receipt::{
     Action, ActualAction, Assurance, AuthorizedStage, Execution, ExecutionId, Handoff, Head, Outcome, Proposed,
-    ProposedStage, ReceiptLog, ReceiptSigner, RecordError, Recorder, Subject, Terminal, TerminalUnrecorded,
+    ProposedStage, ReceiptLog, RecordError, RecordSigner, Recorder, Subject, Terminal, TerminalUnrecorded,
     MAX_TEXT_BYTES,
 };
 use stack_trident::canonical::{to_canonical_bytes, CanonicalError, Limits};
@@ -74,8 +74,11 @@ pub struct Parts {
     pub use_store: Box<dyn UseStore>,
     /// The durable receipt log for the policy's kernel id.
     pub receipt_log: Box<dyn ReceiptLog>,
-    /// The kernel's receipt key.
-    pub receipt_signer: ReceiptSigner,
+    /// Signs the kernel's receipts. In a shipped build this is an
+    /// [`stack_receipt::ExternalSigner`] (or a customer's own implementation
+    /// of [`RecordSigner`]) that asks a separate signer, so the kernel process
+    /// does not hold the key. An in-process key is test-only.
+    pub receipt_signer: Box<dyn RecordSigner>,
     /// What runs workers. A [`SandboxedExecutor`], which a production kernel
     /// can only build from a [`SupervisedExecutor`].
     pub executor: SandboxedExecutor,

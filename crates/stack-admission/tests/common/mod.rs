@@ -374,6 +374,7 @@ pub struct Builder {
     trident: TridentConfig,
     trust: TrustSet,
     executor: Option<Box<dyn Executor>>,
+    receipt_signer: Option<Box<dyn stack_receipt::RecordSigner>>,
     receipt_log: Option<Box<dyn ReceiptLog>>,
     replay: Option<PathBuf>,
     uses: Option<PathBuf>,
@@ -404,6 +405,7 @@ impl Builder {
             trident: TridentConfig::production(KERNEL),
             trust: issuer_trust(),
             executor: None,
+            receipt_signer: None,
             receipt_log: None,
             replay: None,
             uses: None,
@@ -473,6 +475,12 @@ impl Builder {
         self
     }
 
+    /// Signs the kernel's receipts through `signer` instead of the fixture key.
+    pub fn receipt_signer(mut self, signer: Box<dyn stack_receipt::RecordSigner>) -> Self {
+        self.receipt_signer = Some(signer);
+        self
+    }
+
     pub fn executor(mut self, executor: Box<dyn Executor>) -> Self {
         self.executor = Some(executor);
         self
@@ -525,7 +533,7 @@ impl Builder {
             revocations: RevocationList::new(1024),
             use_store,
             receipt_log,
-            receipt_signer: receipt_signer(KERNEL),
+            receipt_signer: self.receipt_signer.unwrap_or_else(|| Box::new(receipt_signer(KERNEL))),
             executor: SandboxedExecutor::unsandboxed_for_tests(executor),
             clock: self.clock.clone(),
         };

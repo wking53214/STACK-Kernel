@@ -7,6 +7,13 @@ license.workspace = true
 publish.workspace = true
 description = "Execution receipts: an append-only, hash-chained, signed event log of what the kernel did under which decision, and an independent verifier of it"
 
+[features]
+# Lets tests, and only tests, build a ReceiptSigner that holds its secret in
+# this process. This crate's own dev-dependency on itself turns it on for
+# `cargo test`. Never enable it in a shipped build: the kernel's receipt key
+# belongs in a separate signer (see ExternalSigner).
+test-signers = []
+
 [dependencies]
 stack-authority = { path = "../stack-authority" }
 ed25519-dalek.workspace = true
@@ -16,6 +23,8 @@ thiserror.workspace = true
 subtle.workspace = true
 
 [dev-dependencies]
+# Turns on `test-signers` for this crate's own tests (see [features]).
+stack-receipt = { path = ".", features = ["test-signers"] }
 serde_json.workspace = true
 
 [lints]
