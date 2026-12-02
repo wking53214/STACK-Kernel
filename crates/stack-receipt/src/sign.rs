@@ -126,7 +126,10 @@ pub struct ReceiptSigner {
 }
 
 impl ReceiptSigner {
-    /// A signer from a 32-byte Ed25519 secret the caller holds.
+    /// A signer from a 32-byte Ed25519 secret the caller holds. Exists only
+    /// for tests (the `test-signers` feature): a shipped kernel signs through
+    /// an [`ExternalSigner`], so a compromised kernel does not hold the key.
+    #[cfg(feature = "test-signers")]
     pub fn from_secret_bytes(secret: &[u8; 32]) -> Result<Self, WeakKey> {
         let key = SigningKey::from_bytes(secret);
         let public = ReceiptPublicKey::from_bytes(key.verifying_key().to_bytes())?;

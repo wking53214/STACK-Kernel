@@ -1307,6 +1307,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "stack-authority",
+ "stack-receipt",
  "subtle",
  "thiserror",
 ]
