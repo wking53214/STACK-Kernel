@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Reconciling receipts against SIGNET's log (stack-signet-signer)
+
+`stack_signet_signer::reconcile` (and `reconcile_files`, which reads both logs from disk) compares the kernel's receipts with SIGNET's log. SIGNET records the SHA-256 of every byte string it signs and of each signature. For each receipt the check recomputes both (`SIGNATURE_DOMAIN` plus the record hash, and the signature) and looks them up. It reports a receipt SIGNET never signed (`ReceiptNotInSignetLog`, the serious one: a key in the wrong place, a forged record, or a cut log), a signature that differs from the one SIGNET logged (`SignatureDiffers`), and signatures SIGNET made that no receipt accounts for (`SignatureWithoutReceipt`, expected only at the tail, from a request the kernel made and did not get to write). Several SIGNET entries for the same bytes are retries and are not a finding.
+
+How to use it: run `signet verify-log` on SIGNET's log first, then give `reconcile_files` the kernel's receipt log, SIGNET's active log file, and the SIGNET purpose name. For a rotated SIGNET log, join the segments in order into one file first.
+
+What it does not do: it detects, it prevents nothing; it does not verify SIGNET's own log chain; whoever can rewrite both files defeats it, which takes checkpoints published beyond either's reach; and there is no command-line tool yet, only the library. The parser is tested against a log written by the real Python SIGNET (a golden fixture), and the end-to-end tests use a stand-in SIGNET.
+
 ### Receipts signed outside the kernel (stack-receipt, stack-admission, stack-signet-signer), breaking
 
 `stack_admission::Parts.receipt_signer` is now a `Box<dyn RecordSigner>`. `RecordSigner` is a new trait in `stack-receipt`: sign one record under one key. `ExternalSigner` implements it for a key that lives elsewhere: it builds the canonical bytes and the hash itself, asks the separate signer for the signature over `signed_message`, and verifies the answer against the receipt public key it was given before a record can be written. A signer that is down, slow or refuses is `SignError::SignerUnavailable`. A signature that does not verify is `SignError::SignatureRejected`. Neither writes a receipt, so the kernel does not run the work.
