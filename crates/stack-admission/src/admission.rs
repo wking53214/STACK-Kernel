@@ -40,7 +40,9 @@ use stack_trident::{
 use crate::binding::{self, BindingFinding};
 use crate::clock::KernelClock;
 use crate::config::{ConfigError, KernelPolicy};
-use crate::executor::{execution_binding, ExecutionLimits, Executor, ExecutorError, ObservedRun, RunOutcome, RunReport, WorkerKind};
+use crate::executor::{
+    execution_binding, ExecutionLimits, Executor, ExecutorError, ObservedRun, RunOutcome, RunReport, SandboxedExecutor, WorkerKind,
+};
 use crate::payload::{self, PayloadError};
 
 /// What the operator hands the kernel to build its boundaries from. Every
@@ -73,8 +75,9 @@ pub struct Parts {
     pub receipt_log: Box<dyn ReceiptLog>,
     /// The kernel's receipt key.
     pub receipt_signer: ReceiptSigner,
-    /// What runs workers.
-    pub executor: Box<dyn Executor>,
+    /// What runs workers. A [`SandboxedExecutor`], which a production kernel
+    /// can only build from a [`SupervisedExecutor`](crate::SupervisedExecutor).
+    pub executor: SandboxedExecutor,
     /// The one clock.
     pub clock: Arc<dyn Clock>,
 }
@@ -590,7 +593,7 @@ impl Admission {
             authority,
             use_store: parts.use_store,
             recorder,
-            executor: parts.executor,
+            executor: parts.executor.into_inner(),
             cancellable: None,
             registry,
             clock,
