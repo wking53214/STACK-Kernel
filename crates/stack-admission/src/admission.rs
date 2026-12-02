@@ -41,7 +41,8 @@ use crate::binding::{self, BindingFinding};
 use crate::clock::KernelClock;
 use crate::config::{ConfigError, KernelPolicy};
 use crate::executor::{
-    execution_binding, ExecutionLimits, Executor, ExecutorError, ObservedRun, RunOutcome, RunReport, SandboxedExecutor, WorkerKind,
+    execution_binding, ExecutionLimits, Executor, ExecutorError, ObservedRun, RunOutcome, RunReport, SandboxedExecutor,
+    SupervisedExecutor, WorkerKind,
 };
 use crate::payload::{self, PayloadError};
 
@@ -76,7 +77,7 @@ pub struct Parts {
     /// The kernel's receipt key.
     pub receipt_signer: ReceiptSigner,
     /// What runs workers. A [`SandboxedExecutor`], which a production kernel
-    /// can only build from a [`SupervisedExecutor`](crate::SupervisedExecutor).
+    /// can only build from a [`SupervisedExecutor`].
     pub executor: SandboxedExecutor,
     /// The one clock.
     pub clock: Arc<dyn Clock>,
@@ -403,7 +404,7 @@ impl CancelToken {
 /// asks the host, by run id, to SIGKILL the real worker through its pidfd, so a
 /// signed capability revoked mid-run ends the run as `Terminated` (never a
 /// success) within a bounded time (`tests/revocation_real_worker.rs`). Use
-/// [`Admission::with_cancellable_executor`] to install one.
+/// [`Admission::with_supervised_executor`] to install the real one.
 pub trait CancellableExecutor: Executor {
     /// As [`Executor::run`], stopping the worker and returning a
     /// non-success outcome (for example `Terminated`) once `cancel` fires.
@@ -610,7 +611,19 @@ impl Admission {
 
     /// Runs workers through `executor` instead of the one in [`Parts`], so
     /// that a run can be stopped when its capability is revoked. See
-    /// [`CancellableExecutor`] for what is and is not implemented.
+    /// [`CancellableExecutor`] for what is and is not implemented. Only the
+    /// sandboxed executor can be installed in a shipped build.
+    #[must_use]
+    pub fn with_supervised_executor(mut self, executor: SupervisedExecutor) -> Self {
+        self.cancellable = Some(Box::new(executor));
+        self
+    }
+
+    /// As [`Admission::with_supervised_executor`] for any
+    /// [`CancellableExecutor`]. Exists only for tests (the `test-executors`
+    /// feature): a kernel that accepted it could be switched to an executor
+    /// that does not isolate the worker.
+    #[cfg(feature = "test-executors")]
     #[must_use]
     pub fn with_cancellable_executor(mut self, executor: Box<dyn CancellableExecutor>) -> Self {
         self.cancellable = Some(executor);

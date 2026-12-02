@@ -530,7 +530,7 @@ fn completed_conditions_hold(report: &stack_ffi::SupervisedReport) -> bool {
 /// handed an executor that does not isolate the worker.
 ///
 /// With the `test-executors` feature (switched on only by this crate's own
-/// tests) [`SandboxedExecutor::unsandboxed_for_tests`] wraps any [`Executor`].
+/// tests) `SandboxedExecutor::unsandboxed_for_tests` wraps any [`Executor`].
 /// Never enable that feature in a shipped build.
 #[derive(Debug)]
 pub struct SandboxedExecutor(Box<dyn Executor>);
