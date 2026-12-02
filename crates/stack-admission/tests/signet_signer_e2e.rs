@@ -19,7 +19,8 @@ use std::time::Duration;
 
 use common::*;
 use ed25519_dalek::{Signer, SigningKey};
-use stack_signet_signer::{signet_receipt_signer, Client, RECEIPT_LABEL};
+use sha2::{Digest, Sha256};
+use stack_signet_signer::{reconcile, reconcile_files, signet_receipt_signer, Client, Finding, SignetEntry, RECEIPT_LABEL};
 
 fn kernel_key() -> SigningKey {
     SigningKey::from_bytes(&fixture_bytes32(&format!("receipt {KERNEL}")))
@@ -156,4 +157,118 @@ fn when_signet_is_not_running_the_kernel_refuses_and_nothing_runs() {
     let result = h.admission.process(&request(&h));
     assert!(!result.is_success(), "{result:?}");
     assert_eq!(h.runs.load(Ordering::SeqCst), 0);
+}
+
+// ---- reconciling the kernel's receipts against SIGNET's log ----
+
+/// What SIGNET's log would hold after signing each of `asked`, in order.
+fn log_entries(asked: &[Vec<u8>], key: &SigningKey) -> Vec<SignetEntry> {
+    asked
+        .iter()
+        .enumerate()
+        .map(|(i, data)| SignetEntry {
+            seq: i as u64,
+            data_sha256: hex::encode(Sha256::digest(data)),
+            signature_sha256: hex::encode(Sha256::digest(key.sign(data).to_bytes())),
+        })
+        .collect()
+}
+
+/// One real run through the stand-in: the kernel's receipts and what SIGNET was asked to sign.
+fn one_run(label: &str) -> (Harness, TempDir, Vec<Vec<u8>>) {
+    let tmp = TempDir::new(label);
+    let socket = tmp.path().join("signet.sock");
+    let key = kernel_key();
+    let (stop, served) = stand_in(&socket, move |data, seq| ok_reply(seq, &key.sign(data).to_bytes()));
+    let signer = signet_receipt_signer(client(&socket), receipt_public_key(KERNEL));
+    let h = Builder::new(tmp.path()).receipt_signer(Box::new(signer)).start();
+    assert!(h.admission.process(&request(&h)).is_success());
+    stop.store(true, Ordering::SeqCst);
+    let asked = served.join().unwrap();
+    (h, tmp, asked)
+}
+
+fn receipts_of(h: &Harness) -> Vec<stack_receipt::SignedRecord> {
+    stack_receipt::parse_log(&std::fs::read(receipts_path(&h.dir)).unwrap()).unwrap().records
+}
+
+#[test]
+fn the_receipts_and_signets_log_agree_after_a_normal_run() {
+    let (h, _tmp, asked) = one_run("rec-clean");
+    let receipts = receipts_of(&h);
+    let result = reconcile(&receipts, &log_entries(&asked, &kernel_key()));
+    assert!(result.is_clean(), "{:?}", result.findings);
+    assert_eq!(result.receipts, receipts.len());
+    assert_eq!(result.signatures, asked.len());
+    assert!(result.receipts >= 2);
+}
+
+#[test]
+fn a_receipt_with_no_signature_in_signets_log_is_found() {
+    let (h, _tmp, asked) = one_run("rec-missing");
+    let receipts = receipts_of(&h);
+    let mut entries = log_entries(&asked, &kernel_key());
+    entries.pop();
+    let result = reconcile(&receipts, &entries);
+    assert_eq!(result.findings.len(), 1, "{:?}", result.findings);
+    assert!(matches!(result.findings[0], Finding::ReceiptNotInSignetLog { .. }));
+}
+
+#[test]
+fn a_signature_signet_made_that_no_receipt_accounts_for_is_found() {
+    let (h, _tmp, asked) = one_run("rec-extra");
+    let receipts = receipts_of(&h);
+    let mut entries = log_entries(&asked, &kernel_key());
+    let extra = {
+        let mut data = RECEIPT_LABEL.as_bytes().to_vec();
+        data.extend_from_slice(&[0xEE; 32]);
+        data
+    };
+    entries.extend(log_entries(&[extra], &kernel_key()).into_iter().map(|mut e| {
+        e.seq = 99;
+        e
+    }));
+    let result = reconcile(&receipts, &entries);
+    assert_eq!(result.findings, vec![Finding::SignatureWithoutReceipt { signet_seq: 99 }]);
+}
+
+#[test]
+fn a_signature_that_differs_from_the_one_signet_logged_is_found() {
+    let (h, _tmp, asked) = one_run("rec-differs");
+    let receipts = receipts_of(&h);
+    let mut entries = log_entries(&asked, &kernel_key());
+    entries[0].signature_sha256 = hex::encode(Sha256::digest(b"some other signature"));
+    let result = reconcile(&receipts, &entries);
+    assert_eq!(result.findings.len(), 1, "{:?}", result.findings);
+    assert!(matches!(result.findings[0], Finding::SignatureDiffers { signet_seq: 0, .. }));
+}
+
+#[test]
+fn a_kernel_that_signed_with_a_key_in_its_own_process_is_found_because_signet_never_signed() {
+    // The default harness signs with an in-process fixture key, as a misconfigured kernel would.
+    let tmp = TempDir::new("rec-wrong-place");
+    let h = Builder::new(tmp.path()).start();
+    assert!(h.admission.process(&request(&h)).is_success());
+    let receipts = receipts_of(&h);
+    let result = reconcile(&receipts, &[]);
+    assert_eq!(result.findings.len(), receipts.len());
+    assert!(result.findings.iter().all(|f| matches!(f, Finding::ReceiptNotInSignetLog { .. })));
+}
+
+#[test]
+fn the_files_route_agrees_with_the_in_memory_one() {
+    let (h, tmp, asked) = one_run("rec-files");
+    let lines: String = log_entries(&asked, &kernel_key())
+        .iter()
+        .map(|e| {
+            format!(
+                "{{\"data_sha256\":\"{}\",\"outcome\":\"signed\",\"purpose\":\"stack-receipt\",\"seq\":{},\"signature_sha256\":\"{}\"}}\n",
+                e.data_sha256, e.seq, e.signature_sha256
+            )
+        })
+        .collect();
+    let log_path = tmp.path().join("signatures.log");
+    std::fs::write(&log_path, lines).unwrap();
+    let result = reconcile_files(&receipts_path(&h.dir), &log_path, "stack-receipt").unwrap();
+    assert!(result.is_clean(), "{:?}", result.findings);
 }

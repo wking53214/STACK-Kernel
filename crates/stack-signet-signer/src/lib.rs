@@ -20,7 +20,13 @@
 //! down, slow or refuses, the kernel gets no signature and writes no receipt,
 //! which means it does not run the work.
 
+mod reconcile;
+
 use stack_receipt::{ExternalSignFailure, ExternalSigner, ReceiptPublicKey};
+
+pub use reconcile::{
+    reconcile, reconcile_files, signet_entries, Finding, ReconcileError, Reconciliation, SignetEntry,
+};
 
 pub use signet_client::Client;
 

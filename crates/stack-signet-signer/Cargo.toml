@@ -9,6 +9,10 @@ description = "Signs the kernel's receipts through SIGNET, a separate signer pro
 
 [dependencies]
 stack-receipt = { path = "../stack-receipt" }
+sha2.workspace = true
+hex.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
 # Pinned to an exact commit on SIGNET's main (a merge commit, 2026-11-30). Bumping it is a deliberate
 # step: a SIGNET change must not silently change what the kernel trusts.
 signet-client = { git = "https://github.com/wking53214/SIGNET", rev = "5ccad9c9d4c7240a546d07c5dce3cc30a9ea3d86" }
