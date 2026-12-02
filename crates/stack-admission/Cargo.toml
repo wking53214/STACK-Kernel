@@ -29,6 +29,8 @@ stack-admission = { path = ".", features = ["test-executors"] }
 # Test-only: fixtures build an in-process receipt signer (see stack-receipt's
 # `test-signers` feature).
 stack-receipt = { path = "../stack-receipt", features = ["test-signers"] }
+# Test-only: the end-to-end test runs the kernel against a stand-in SIGNET server.
+stack-signet-signer = { path = "../stack-signet-signer" }
 # TEST FIXTURE issuer only: tests stand in for the capability issuer that
 # lives outside the kernel. Nothing in src/ signs.
 ed25519-dalek.workspace = true

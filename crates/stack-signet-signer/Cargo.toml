@@ -1,0 +1,23 @@
+[package]
+name = "stack-signet-signer"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "Signs the kernel's receipts through SIGNET, a separate signer process, so the kernel process never holds the receipt key"
+
+[dependencies]
+stack-receipt = { path = "../stack-receipt" }
+# Pinned to an exact commit on SIGNET's main (a merge commit, 2026-11-30). Bumping it is a deliberate
+# step: a SIGNET change must not silently change what the kernel trusts.
+signet-client = { git = "https://github.com/wking53214/SIGNET", rev = "5ccad9c9d4c7240a546d07c5dce3cc30a9ea3d86" }
+
+[dev-dependencies]
+# TEST FIXTURE signer key only: the stand-in SIGNET server in tests signs with it.
+ed25519-dalek.workspace = true
+hex.workspace = true
+sha2.workspace = true
+
+[lints]
+workspace = true
