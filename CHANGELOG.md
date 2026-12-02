@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Sandboxed executor only (stack-admission), breaking
+
+`stack_admission::Parts.executor` is now a `SandboxedExecutor`. Outside tests it can only be built from a `SupervisedExecutor` (`SandboxedExecutor::from(executor)`), so a kernel cannot be handed an executor that does not isolate the worker. It was a `Box<dyn Executor>`, which accepted any implementation.
+
+`Admission::with_cancellable_executor` is gone from a shipped build, because it replaced the sandboxed worker with any executor after the kernel was built. `Admission::with_supervised_executor(SupervisedExecutor)` installs the real one so that revoking a signed capability mid-run stops the worker. The old method and `SandboxedExecutor::unsandboxed_for_tests` exist only under the `test-executors` feature, which this crate's own dev-dependency on itself switches on for `cargo test`. Never enable that feature in a shipped build.
+
+What this does not do: it does not change the C++ `GovernedMinotaurHost`, which direct C++ users can still use with its cooperative deadline; it does not check the worker program beyond what `SupervisedExecutor::new` already refuses; and it ties a Rust kernel to the Linux sandbox (seccomp, pidfd), so a customer who wants another sandbox needs a deliberate, recorded opt-in that does not exist yet. The shipped-build refusal was checked once from an outside crate. There is no permanent compile-fail test.
+
 ### Key status source (stack-authority, stack-admission)
 
 `KeyStatusSource` is a plug-in the verifier asks, on every capability and again in `recheck`, whether the issuer key is still allowed by a source outside the trust set (a signed registry, say). It answers `Allowed { as_of_ms }`, `Revoked`, `Unknown` or `Unavailable`. The verifier, not the source, refuses an `Allowed` answer older than its limit (`Authority::with_key_status(source, max_age_ms)`, 1 ms to `MAX_KEY_STATUS_AGE_MS`, one day) or dated after its own clock. Revoked, unknown, unavailable, stale and from-the-future all refuse, with five new `AuthzError` variants (`KeyStatusRevoked`, `KeyStatusUnknown`, `KeyStatusUnavailable`, `KeyStatusStale`, `KeyStatusFromTheFuture`) and one new `ConfigError` variant (`KeyStatusAgeOutOfRange`). The source is asked after the signature checks, so unauthenticated bytes never reach it. It is set at construction and the verifier offers no way to replace or remove it. `Authority::key_status_changed` advances the revocation epoch and runs the change hook, so runs in flight are re-checked when the source learns something new.
