@@ -58,8 +58,9 @@ pub use stack_authority::{Clock, ManualClock, SystemClock};
 pub use cns::{canonical_rendering, subject_digest, CnsValue};
 pub use decision::{check_authorized_decision, decision_root, root_content, seat_gate, DecisionFinding, RosterPolicy};
 pub use sign::{
-    signed_message, BadSignature, FrameError, ReceiptKeyAnchor, ReceiptKeyStatus, ReceiptPublicKey, ReceiptSigner,
-    ResolveError, SignError, SignedRecord, TrustError, TrustedReceiptKeys, WeakKey, FRAME_OVERHEAD,
+    signed_message, BadSignature, ExternalSignFailure, ExternalSignFn, ExternalSigner, FrameError, ReceiptKeyAnchor,
+    ReceiptKeyStatus, ReceiptPublicKey, ReceiptSigner, RecordSigner, ResolveError, SignError, SignedRecord, TrustError,
+    TrustedReceiptKeys, WeakKey, FRAME_OVERHEAD,
     RECEIPT_KEY_ID_DOMAIN, SIGNATURE_BYTES, SIGNATURE_DOMAIN,
 };
 pub use encode::{

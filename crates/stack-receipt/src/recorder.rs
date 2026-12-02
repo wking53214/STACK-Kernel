@@ -31,7 +31,7 @@ use crate::record::{
     Action, ActualAction, Attempted, Authorized, CapabilityBinding, Event, ExecutionId, LastStage, Observed, Outcome,
     Proposed, Provenance, Record, Recovered, Rejected, Terminal, TerminalObserved, ValidationError, WorkerBinding,
 };
-use crate::sign::{ReceiptSigner, SignError, SignedRecord};
+use crate::sign::{RecordSigner, SignError, SignedRecord};
 
 /// Why a record could not be made.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -72,7 +72,7 @@ pub struct TerminalUnrecorded {
 
 struct Inner {
     log: Box<dyn ReceiptLog>,
-    signer: ReceiptSigner,
+    signer: Box<dyn RecordSigner>,
     provenance: Provenance,
     clock: Box<dyn Clock>,
 }
@@ -120,7 +120,7 @@ impl Recorder {
     /// record with `provenance` and the clock's time.
     pub fn new(
         log: Box<dyn ReceiptLog>,
-        signer: ReceiptSigner,
+        signer: impl RecordSigner + 'static,
         provenance: Provenance,
         clock: Box<dyn Clock>,
     ) -> Result<Self, RecordError> {
@@ -128,7 +128,7 @@ impl Recorder {
         Ok(Self {
             inner: Arc::new(Mutex::new(Inner {
                 log,
-                signer,
+                signer: Box::new(signer),
                 provenance,
                 clock,
             })),
