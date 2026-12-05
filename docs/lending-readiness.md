@@ -33,24 +33,24 @@ Labels. HAVE: built and checked. PARTIAL: some of it. MISSING: not there. UNKNOW
 | Tamper-evident record of each decision | Hash-chained, signed receipts with an independent verifier (`stack-receipt`, EXECUTED). | HAVE | |
 | Check against the signer's own log | `stack_signet_signer::reconcile` (PR #109, EXECUTED). A library only, no command-line tool yet. | PARTIAL | |
 | History that survives a full rewrite | The mechanism is built (`signet_anchor`). Its protected home is not set up, so today it protects nothing (SIGNET README, INSPECTED). | PARTIAL | production |
-| Retention and deletion policy | None written. SIGNET's log holds digests only, never the bytes signed (INSPECTED). | MISSING | pilot |
+| Retention and deletion policy | `docs/retention-policy-draft.md` is a draft for the lender to decide. It found an engineering gap: the receipt log cannot be opened above 1 GiB and no rotation or archive tool exists. SIGNET's log holds digests only, never the bytes signed (INSPECTED). | PARTIAL | pilot |
 
 ## 4. How it is built
 
 | Area | What exists | Status | Blocks |
 |---|---|---|---|
 | Automated tests and lint | STACK-Kernel CI runs the Rust and C++ tests and clippy with warnings denied. sentinel_os CI runs ruff, bandit, gitleaks and pip-audit (workflow files, INSPECTED). | HAVE | |
-| Dependency vulnerability scan for the Rust code | No `cargo audit` or `cargo deny`, no Dependabot (INSPECTED). | MISSING | pilot |
-| Software bill of materials | None. | MISSING | pilot |
+| Dependency vulnerability scan for the Rust code | CI job `audit` runs `cargo audit` (added 2026-12-05, verified locally, first CI run pending). It found one vulnerability, RUSTSEC-2026-0620 in a signature-library dependency, accepted with written reasons in `.cargo/audit.toml`: the faulty code is compiled in only with a nightly compiler on an AVX-512 CPU, and builds are stable. The fix needs `ed25519-dalek` 3, which is not done. No Dependabot. | PARTIAL | |
+| Software bill of materials | CI job `sbom` builds a CycloneDX file per crate and uploads it as an artifact (added 2026-12-05, verified locally, first CI run pending). | PARTIAL | |
 | Code review by a second person | One maintainer. | PARTIAL | production |
-| Vulnerability disclosure policy | `sentinel_os/SECURITY.md` exists. STACK-Kernel and SIGNET have none. | PARTIAL | pilot |
+| Vulnerability disclosure policy | `sentinel_os/SECURITY.md` and `SECURITY.md` in this repository exist. SIGNET has none. GitHub's private vulnerability reporting is switched off on STACK-Kernel and SIGNET, so the main reporting channel does not work until the owner enables it. | PARTIAL | pilot |
 | Supply chain | `signet-client` is pinned to one exact SIGNET commit, and CI builds with `--locked` (INSPECTED). | HAVE | |
 
 ## 5. Running it
 
 | Area | What exists | Status | Blocks |
 |---|---|---|---|
-| Install guide, supported platforms, versions | None. Linux only. Needs Rust 1.95 or newer, C++23, CMake 3.22 or newer, Postgres and Redis for sentinel_os. | MISSING | pilot |
+| Install guide, supported platforms, versions | `docs/INSTALL.md`, checked by running it on Ubuntu 24.04 (the workspace builds, the Rust suites pass, and all 25 C++ tests pass). Linux x86-64 only. No releases, binaries or container image. | PARTIAL | |
 | Availability | A SIGNET outage is a kernel outage, by design. No high-availability setup. | PARTIAL | production |
 | Backup, restore and disaster recovery | `test_restore_drill` exists in the sentinel_os repository at `sentinel_os/test_twin_live.py` (name INSPECTED; it did not run in this environment). No written plan. | PARTIAL | production |
 | Incident response plan | None. | MISSING | pilot |
@@ -65,9 +65,11 @@ Labels. HAVE: built and checked. PARTIAL: some of it. MISSING: not there. UNKNOW
 
 ## What stands in the way
 
-Of a pilot: the capability issuer key, a data map, an install guide, a retention policy, an incident plan, support terms, a dependency scan and SBOM, disclosure policies for the other two repos, and clarity on legal review for the fair-lending parts. Each is days of work, not months, except the issuer key, which needs a design decision.
+Of a pilot: the capability issuer key's first operation (designed in `docs/lending-first-operation.md`, not built), a map of what customer data enters the records, an incident plan, support terms, a rotation and archive tool for the receipt log, SIGNET's own disclosure policy, enabling GitHub's private vulnerability reporting, and clarity on legal review for the fair-lending parts. Most are days of work, not months.
 
-Of production: an outside security review, SOC 2, key custody in a device that cannot export keys, the outside anchor, a second reviewer, and a tested disaster-recovery plan.
+Of production: an outside security review, SOC 2, key custody in a device that cannot export keys, the outside anchor, a second reviewer, a tested disaster-recovery plan, and the `ed25519-dalek` 3 upgrade that clears the one accepted advisory.
+
+Not yet confirmed: the new `audit` and `sbom` CI jobs have been run locally but not yet on GitHub.
 
 ## How to use this
 
