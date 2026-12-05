@@ -13,9 +13,9 @@ use std::sync::atomic::Ordering;
 
 use common::*;
 use serde_json::Value;
-use stack_admission::{execution_binding, KernelPolicy, RefusalReason, Stage};
+use stack_admission::{execution_binding, KernelPolicy, RefusalReason, Stage, WorkerKind};
 use stack_authority::AuthzError;
-use stack_lending_exception::{policy_entry, ExceptionRecord, OPERATION, WORKER};
+use stack_lending_exception::{policy_entry, verify_exception, ExceptionRecord, NotApproved, OPERATION, WORKER};
 use stack_receipt::Event;
 
 const APP: &str = "aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11";
@@ -162,4 +162,138 @@ fn a_kernel_whose_policy_does_not_list_the_operation_refuses_it() {
     assert_eq!(r.reason, RefusalReason::UnknownOperation(OPERATION.to_owned()));
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs.load(Ordering::SeqCst), 0);
+}
+
+// ---- the lender's check on a receipt ----
+
+fn expectations() -> stack_receipt::Expectations<'static> {
+    stack_receipt::Expectations {
+        kernel_id: Some(KERNEL),
+        audience: Some(KERNEL),
+        ..stack_receipt::Expectations::default()
+    }
+}
+
+/// A capability for `approved` and the id it carries.
+fn cap_with_id(case: &Value, approved: &ExceptionRecord, p: &KernelPolicy) -> (Vec<u8>, String, String) {
+    let mut spec = CapSpec::for_case(case, OPERATION, &approved.resource());
+    spec.binding = Some(execution_binding(&approved.canonical_args().unwrap(), WORKER, &p.limits));
+    let (id, issuer) = (spec.cap_id.clone(), spec.issuer_id.clone());
+    (spec.issue(), id, issuer)
+}
+
+fn receipt_bytes(h: &Harness) -> Vec<u8> {
+    std::fs::read(receipts_path(&h.dir)).unwrap()
+}
+
+/// One approved record run once through the kernel; returns the harness and the record.
+fn approved_run(label: &str) -> (Harness, TempDir, ExceptionRecord, String, String) {
+    let dir = TempDir::new(label);
+    let p = exception_policy();
+    let h = Builder::new(dir.path()).policy(p.clone()).start();
+    let case = all_pass();
+    let approved = record(APP, REASON);
+    let (cap, cap_id, issuer) = cap_with_id(&case, &approved, &p);
+    assert!(h.process(request(&case, &cap, &approved)).is_success());
+    (h, dir, approved, cap_id, issuer)
+}
+
+#[test]
+fn the_lender_accepts_the_genuine_receipt_and_learns_which_capability_authorized_it() {
+    let (h, _dir, approved, cap_id, issuer) = approved_run("lend-verify-ok");
+    let got = verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &approved).unwrap();
+    assert_eq!(got.cap_id, cap_id);
+    assert_eq!(got.issuer_id, issuer);
+}
+
+#[test]
+fn a_receipt_for_one_record_does_not_vouch_for_another() {
+    let (h, _dir, _approved, _id, _issuer) = approved_run("lend-verify-other");
+    let other_reason = record(APP, OTHER_REASON);
+    let other_app = record(OTHER_APP, REASON);
+    for other in [other_reason, other_app] {
+        assert_eq!(
+            verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &other).unwrap_err(),
+            NotApproved::NotFound
+        );
+    }
+}
+
+#[test]
+fn a_tampered_receipt_log_is_not_accepted() {
+    let (h, _dir, approved, _id, _issuer) = approved_run("lend-verify-tamper");
+    let genuine = receipt_bytes(&h);
+    let mut hits = 0;
+    for at in [genuine.len() / 3, genuine.len() / 2, genuine.len() - 40] {
+        let mut bad = genuine.clone();
+        bad[at] ^= 0xFF;
+        assert_eq!(
+            verify_exception(&bad, &receipt_trust(), &expectations(), &approved).unwrap_err(),
+            NotApproved::LogNotVerified("Rejected".to_owned()),
+            "flipped byte {at}"
+        );
+        hits += 1;
+    }
+    assert_eq!(hits, 3);
+}
+
+#[test]
+fn a_log_checked_against_keys_the_lender_does_not_trust_is_not_accepted() {
+    let (h, _dir, approved, _id, _issuer) = approved_run("lend-verify-keys");
+    let nothing = stack_receipt::TrustedReceiptKeys::new(16);
+    assert_eq!(
+        verify_exception(&receipt_bytes(&h), &nothing, &expectations(), &approved).unwrap_err(),
+        NotApproved::LogNotVerified("Rejected".to_owned())
+    );
+}
+
+#[test]
+fn a_log_from_a_kernel_the_lender_did_not_expect_is_not_accepted() {
+    let (h, _dir, approved, _id, _issuer) = approved_run("lend-verify-kernel");
+    let expect_other = stack_receipt::Expectations {
+        kernel_id: Some("some-other-kernel"),
+        audience: Some("some-other-kernel"),
+        ..stack_receipt::Expectations::default()
+    };
+    assert_eq!(
+        verify_exception(&receipt_bytes(&h), &receipt_trust(), &expect_other, &approved).unwrap_err(),
+        NotApproved::LogNotVerified("Rejected".to_owned())
+    );
+}
+
+#[test]
+fn a_refused_request_leaves_no_receipt_that_vouches_for_the_approved_record() {
+    let dir = TempDir::new("lend-verify-refused");
+    let p = exception_policy();
+    let h = Builder::new(dir.path()).policy(p.clone()).start();
+    let case = all_pass();
+    let approved = record(APP, REASON);
+    let (cap, _, _) = cap_with_id(&case, &approved, &p);
+    // Presented with different arguments than the capability bound: refused, and recorded as refused.
+    let r = h.refusal(request(&case, &cap, &record(APP, OTHER_REASON)));
+    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::ArgsMismatch));
+    assert_eq!(
+        verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &approved).unwrap_err(),
+        NotApproved::NotFound
+    );
+}
+
+#[test]
+fn an_attempt_whose_worker_crashed_is_not_accepted_as_recorded() {
+    let dir = TempDir::new("lend-verify-crash");
+    let mut p = exception_policy();
+    p.operations.insert(OPERATION.to_owned(), WorkerKind::Crash);
+    let h = Builder::new(dir.path()).policy(p.clone()).start();
+    let case = all_pass();
+    let approved = record(APP, REASON);
+    let mut spec = CapSpec::for_case(&case, OPERATION, &approved.resource());
+    spec.binding = Some(execution_binding(&approved.canonical_args().unwrap(), WorkerKind::Crash, &p.limits));
+    let cap = spec.issue();
+    let result = h.process(request(&case, &cap, &approved));
+    assert!(!result.is_success(), "a crashed worker must not be a success: {result:?}");
+    assert_eq!(h.runs.load(Ordering::SeqCst), 1, "it was attempted");
+    assert_eq!(
+        verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &approved).unwrap_err(),
+        NotApproved::NotCompleted
+    );
 }

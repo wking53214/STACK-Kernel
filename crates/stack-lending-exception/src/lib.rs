@@ -16,5 +16,7 @@
 //! The kernel stays domain-blind. Everything lending-specific lives here.
 
 mod record;
+mod verify;
 
 pub use record::{policy_entry, ExceptionError, ExceptionRecord, OPERATION, RESOURCE_PREFIX, WORKER};
+pub use verify::{verify_exception, Approved, NotApproved};
