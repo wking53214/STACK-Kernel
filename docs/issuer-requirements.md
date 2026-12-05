@@ -88,7 +88,7 @@ Acceptance criteria, with what the library (`crates/stack-issuer`, tests in `tes
 
 ## 5. Decisions for the owner (not made here)
 
-- Who operates the issuer, and on what key-custody system. (Owner decision recorded 2026-11-15: the library takes a `Signer` and no backend is chosen yet.)
+- Who operates the issuer, and on what key-custody system. (Owner decision recorded 2026-11-15: the library takes a `Signer` and no backend is chosen yet.) (Owner decision recorded 2026-12-05: the customer operates the issuer, in their own environment. The issuer's signing key lives in SIGNET, under a purpose with an approval rule, so human approvers sign off what will run before a capability is issued. The `Signer` interface stays pluggable, so a customer's own key service can replace SIGNET later. Not built yet: a real list of lending operations, and identity checking for approvers, who are only public keys today. HUMANITY, where the approval rules live, is labelled an experiment.)
 - Whether the Python `cns_interop` Ed25519 signing code (register D-19, not in this repository) becomes the issuer, or a new service does. (Owner decision recorded 2026-11-15, for the library: a new component, `stack-issuer`, which only consumes CNS decisions.) Whichever it is, CNS must not become an authorization or execution authority; the issuer must stay separate from CNS's contract role.
 - ~~Whether to add a capability format version that binds an arguments digest, the worker kind and the limits.~~ Decided and implemented as `stack-capability/2`. Open: when the issuer starts issuing it, and when the kernel's `require_execution_binding` is turned on.
 - The revocation transport and its maximum staleness.
