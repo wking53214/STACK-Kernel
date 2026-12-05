@@ -10,3 +10,6 @@ cpp/Makefile
 cpp/**/*.gch
 cpp/**/*.o
 cpp/**/*.a
+
+# SBOM files written by `cargo cyclonedx` (CI uploads them as artifacts).
+*.cdx.json

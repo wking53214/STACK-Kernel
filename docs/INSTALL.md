@@ -9,7 +9,7 @@ The kernel is a set of Rust libraries plus one small C++ program (the worker). T
 ## Requirements
 
 - Linux on x86-64. The C++ layer compiles with `-mavx2`, and no aarch64 build has been done. The sandbox needs seccomp, POSIX timers and `pidfd`.
-- Rust 1.95 or newer (`rust-version` in `Cargo.toml`).
+- Rust 1.95 or newer (`rust-version` in `Cargo.toml`), on the **stable** channel. Do not build with nightly on a CPU with AVX-512: the signature library in use has a known bug in that combination (RUSTSEC-2026-0620, see `.cargo/audit.toml`).
 - A C++23 compiler (tested with g++ 13.3; older versions are untested), CMake 3.22 or newer, and Catch2 3 for the C++ tests.
 - Network access to github.com when building `stack-signet-signer`: it depends on SIGNET's Rust client at one exact commit.
 - Postgres and Redis are **not** needed for the kernel. They belong to sentinel_os.
