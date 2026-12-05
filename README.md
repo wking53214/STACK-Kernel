@@ -32,7 +32,7 @@ Status: experiment. Last checked 2026-11-19 at commit `4d2287d`. License: Apache
 | Crate | Component |
 |---|---|
 | `stack-inlet` | 1. Inlet Winnowing Filter (UTF-8 + Unicode validation) |
-| `stack-trident` | 2. Inter-Agent Trident (zero-trust envelope verification) |
+| `stack-trident` | 2. Inter-Agent Trident (shared-key HMAC envelope verification; new design, not running anywhere yet) |
 | `stack-minotaur` | 3. Minotaur String (recursion depth + cycle detection) |
 | `stack-greenwave` | 4. Green Wave Routing (fair scheduling + deterministic dispatch) |
 | `stack-transmission` | 5. Transmission Queue (worker pool coordination) |
