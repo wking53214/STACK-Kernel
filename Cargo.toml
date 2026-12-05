@@ -20,6 +20,7 @@ members = [
     "crates/stack-signet-signer",
     "crates/stack-admission",
     "crates/stack-issuer",
+    "crates/stack-lending-exception",
 ]
 
 [workspace.package]

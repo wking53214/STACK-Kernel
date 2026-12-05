@@ -1121,6 +1121,7 @@ dependencies = [
  "stack-admission",
  "stack-authority",
  "stack-ffi",
+ "stack-lending-exception",
  "stack-receipt",
  "stack-sentinel",
  "stack-signet-signer",
@@ -1272,6 +1273,19 @@ dependencies = [
  "sha2",
  "stack-admission",
  "stack-authority",
+ "stack-receipt",
+ "stack-trident",
+ "thiserror",
+]
+
+[[package]]
+name = "stack-lending-exception"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde_json",
+ "sha2",
+ "stack-admission",
  "stack-receipt",
  "stack-trident",
  "thiserror",

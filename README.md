@@ -45,6 +45,7 @@ Status: experiment. Last checked 2026-11-19 at commit `4d2287d`. License: Apache
 | `stack-admission` | End-to-end admission chain: a CNS decision and capability in, a signed receipt out |
 | `stack-authority` | Verify-only authorization boundary: capabilities, scope, revocation |
 | `stack-receipt` | Execution receipts and their independent verifier |
+| `stack-lending-exception` | The first lending operation: a fair-lending exception record, its resource and canonical arguments, and the check a lender runs on a receipt before applying an override |
 | `stack-signet-signer` | Signs the kernel's receipts through SIGNET, a separate signer process, so the kernel never holds the receipt key |
 | `stack-bumpers` | Elastic Bumpers: a new design, see the crate's own status note |
 | `stack-issuer` | Capability issuer as a library. Holds no key, runs no service. See the crate's README. |
