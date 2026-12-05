@@ -1121,6 +1121,7 @@ dependencies = [
  "stack-admission",
  "stack-authority",
  "stack-ffi",
+ "stack-lending-exception",
  "stack-receipt",
  "stack-sentinel",
  "stack-signet-signer",
