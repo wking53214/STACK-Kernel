@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Dependency scan and SBOM in CI
+
+Two new CI jobs. `audit` runs `cargo audit` against `Cargo.lock` and fails on a known vulnerability; warnings are printed. `sbom` builds a CycloneDX bill of materials, one file per crate, and uploads it as an artifact. Both pin their actions to exact commits like the other jobs, and pin the tool versions (`cargo-audit` 0.23.0, `cargo-cyclonedx` 0.5.10).
+
+The first scan found one vulnerability, RUSTSEC-2026-0620 in `curve25519-dalek` 4.1.3 (a scalar-multiplication bug in its AVX-512 backend), which `ed25519-dalek` 2.2.0 pulls in. It is recorded as an accepted exception in `.cargo/audit.toml` with its reasons: the faulty code is compiled in only with a nightly compiler on an AVX-512 CPU, and this repository builds on stable. The fix is `ed25519-dalek` 3.0.0, which renamed its feature flags (a trial build stopped at the missing `std` feature), so it needs its own change. Until then, build on stable. Three warnings remain, all in test and timing crates (`tempfile` through `rustix`, and `tokio` and `pin-project-lite` through the ANC crates), not in the admission, receipt or signing path.
+
 ### Reconciling receipts against SIGNET's log (stack-signet-signer)
 
 `stack_signet_signer::reconcile` (and `reconcile_files`, which reads both logs from disk) compares the kernel's receipts with SIGNET's log. SIGNET records the SHA-256 of every byte string it signs and of each signature. For each receipt the check recomputes both (`SIGNATURE_DOMAIN` plus the record hash, and the signature) and looks them up. It reports a receipt SIGNET never signed (`ReceiptNotInSignetLog`, the serious one: a key in the wrong place, a forged record, or a cut log), a signature that differs from the one SIGNET logged (`SignatureDiffers`), and signatures SIGNET made that no receipt accounts for (`SignatureWithoutReceipt`, expected only at the tail, from a request the kernel made and did not get to write). Several SIGNET entries for the same bytes are retries and are not a finding.

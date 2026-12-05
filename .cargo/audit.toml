@@ -1,0 +1,21 @@
+# Settings for `cargo audit` (the CI job `audit` and anyone running it locally).
+#
+# RUSTSEC-2026-0620, curve25519-dalek 4.1.3, "Scalar Multiplication Arithmetic
+# Bug in AVX-512 Backend". Recorded 2026-12-05, not fixed.
+#
+# Why it is ignored: for the 4.0.0 to 4.1.3 line the faulty AVX-512 code runs
+# only when the crate is compiled with the nightly compiler and the CPU has
+# avx512ifma and avx512vl. This repository builds on stable Rust, sets no
+# RUSTFLAGS and no target-cpu, so the affected backend is not compiled in.
+# Anyone building with a nightly compiler on an AVX-512 machine is affected
+# and must not (see INSTALL.md and SECURITY.md).
+#
+# Why it is not upgraded: the fix is curve25519-dalek 5.1.0, reached through
+# ed25519-dalek 3.0.0. A trial on 2026-12-05 stopped at the first step:
+# ed25519-dalek 3 has no `std` feature, so every crate that names it needs
+# editing, and every signature in the kernel goes through it. That is its own
+# change with its own tests, tracked as follow-up work.
+#
+# Remove this entry when the upgrade lands.
+[advisories]
+ignore = ["RUSTSEC-2026-0620"]

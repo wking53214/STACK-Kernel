@@ -276,3 +276,35 @@ jobs:
           cargo test --release --locked -p stack-anc-ceiling --test lanes --test leak -- \
             --ignored --exact --test-threads=1 --nocapture \
             the_fast_lane_cropped_residual_open_finding calibrated_spin_padding_cropped_residual_open_finding
+
+  audit:
+    # Known-advisory scan of Cargo.lock (RustSec). A vulnerability fails the
+    # job; warnings (unsound, yanked) are printed but do not. Accepted
+    # exceptions, with reasons, are in .cargo/audit.toml.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install cargo-audit
+        run: cargo install cargo-audit --locked --version 0.23.0
+      - name: Scan Cargo.lock for known advisories
+        run: cargo audit
+
+  sbom:
+    # A software bill of materials (CycloneDX, one file per crate), uploaded
+    # as a build artifact so a customer can be handed the list of every
+    # dependency a build contains.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable branch
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Install cargo-cyclonedx
+        run: cargo install cargo-cyclonedx --locked --version 0.5.10
+      - name: Generate the SBOM
+        run: cargo cyclonedx --format json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sbom-cyclonedx
+          path: crates/**/*.cdx.json
