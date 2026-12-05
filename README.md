@@ -37,7 +37,7 @@ Status: experiment. Last checked 2026-11-19 at commit `4d2287d`. License: Apache
 | `stack-greenwave` | 4. Green Wave Routing (fair scheduling + deterministic dispatch) |
 | `stack-transmission` | 5. Transmission Queue (worker pool coordination) |
 | `stack-sentinel` | 6. Sentinel Hash-Chain (Rust verifier; ledger in sentinel_os) |
-| `stack-p3-2` | P3.2 Hard Preemption (hybrid boundary model + trap logging) |
+| `stack-p3-2` | P3.2 Hard Preemption (hybrid boundary model + trap logging; a cooperative flag check, not enforcement, and not called from `stack-admission`) |
 | `stack-anc-ceiling` | ANC strategy 1: deterministic ceiling padding |
 | `stack-anc-adaptive` | ANC strategy 2: adaptive rolling-average blinding |
 | `stack-anc-pipeline` | ANC strategy 3: instruction-level pipeline padding |
@@ -150,7 +150,7 @@ Neither the water nor the banks are static. They are in constant conversation.
 | 4: Orchestration | Composes layers 1 to 3 around a trusted payload (cooperative; not isolation) |
 | 5: Audit | Telemetry ring (placeholder MAC) |
 | 6: Arena | Fixed-size arena; the header says it is not isolation |
-| P3.2: Hard Preemption | Hybrid model: signal sets flag + context-local state → trap events logged for Sentinel |
+| P3.2: Hard Preemption | Hybrid model: signal sets flag + context-local state → trap events logged for Sentinel (cooperative flag check, not enforcement; not called from `stack-admission`) |
 
 Every enforcement event is a data point. The intended design has Sentinel run offline analysis (Q1-Q6 queries on a `trap_events` table) to identify which boundaries trap most, which agents trigger most traps, and what patterns emerge. Based on patterns, boundaries would be reorganized for the next execution. This repository records `TrapEvent`s in `stack-p3-2`, but it does not implement the table or the Q1-Q6 analyses; those are specified in `manual/sections/p3.2_schema_design.md`.
 
