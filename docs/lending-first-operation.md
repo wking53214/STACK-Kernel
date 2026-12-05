@@ -1,6 +1,6 @@
 # First lending operation: a fair-lending exception
 
-Status: draft design, 2026-12-05. Nothing in this document is built. Names below are proposals.
+Status: design, 2026-12-05, with the first part built the same day (see "Build steps"). The operation, its record and the lender's receipt check exist in `crates/stack-lending-exception` and are tested against the real kernel. The issuer side is not built. Names are now fixed in that crate.
 
 ## Decisions recorded
 
@@ -15,7 +15,7 @@ The kernel does not perform the override. The kernel's worker runs in a sealed s
 - the capability binds a digest of the exact arguments (a `stack-capability/2` capability with `require_execution_binding`), so the receipt shows what was approved;
 - the receipt is signed through SIGNET and can be reconciled against SIGNET's log.
 
-What the receipt proves: these approvers authorized this exact exception record at this time, and the kernel admitted it. What it does not prove: that the override was applied, or that the reasons given are true. The arguments and resource "must not be read as what the worker acted on" (admission README). The lender's own system applies the override, and checks the receipt first.
+What the receipt proves: the kernel admitted this exact exception record at this time, under a capability whose issuer signed it. The issuer is meant to sign only after the required approvers have signed, but the receipt does not name the approvers. It records the capability's id, digest and issuer; the approvers are recorded by the issuer and, when the issuer signs through SIGNET, in SIGNET's log, and are joined to the receipt through the capability. What it does not prove: that the override was applied, or that the reasons given are true. The arguments and resource "must not be read as what the worker acted on" (admission README). The lender's own system applies the override, and checks the receipt first.
 
 ## Proposed operation
 
@@ -48,7 +48,8 @@ Approver identity (approvers are public keys, no identity proofing); a real work
 
 ## Build steps, in order
 
-1. Define the operation and arguments, with tests that run the real kernel and the real issuer library.
-2. Configure the SIGNET purpose and approval rule, and run the whole flow against the real SIGNET.
-3. Write the receipt-verification snippet the lender's system runs before applying an override.
-4. Add the issuance-versus-use reconciliation.
+1. Define the operation and arguments, with tests that run the real kernel. **Done, with one difference from the plan.** `stack-lending-exception` defines the operation, resource, worker and record, and six end-to-end tests run the real kernel, pipeline, stores and worker: an exact record is admitted and recorded; a changed record, a missing one, another application, a second use and an unlisted operation are each refused for the right reason. The capability in those tests is issued by the test fixture's key, **not** by `stack-issuer`, so the real issuer library has not yet been exercised on this operation.
+2. Configure the SIGNET purpose and approval rule, and run the whole flow against the real SIGNET. **Not done.**
+3. Write the receipt-verification check the lender's system runs before applying an override. **Done.** `verify_exception` verifies the log against keys and expectations the lender holds, requires a matching attempt that completed cleanly, and returns the authorizing capability. Seven end-to-end tests, including a tampered log, untrusted keys, an unexpected kernel, a different record, a refused request and a crashed worker.
+4. Add the issuance-versus-use reconciliation. **Not done.**
+5. Exercise `stack-issuer` and the approval rule on this operation, so the capability is issued the way a deployment would issue it. **Not done.** This is the largest remaining piece.

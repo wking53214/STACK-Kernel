@@ -40,8 +40,8 @@ Labels. HAVE: built and checked. PARTIAL: some of it. MISSING: not there. UNKNOW
 | Area | What exists | Status | Blocks |
 |---|---|---|---|
 | Automated tests and lint | STACK-Kernel CI runs the Rust and C++ tests and clippy with warnings denied. sentinel_os CI runs ruff, bandit, gitleaks and pip-audit (workflow files, INSPECTED). | HAVE | |
-| Dependency vulnerability scan for the Rust code | CI job `audit` runs `cargo audit` (added 2026-12-05, verified locally, first CI run pending). It found one vulnerability, RUSTSEC-2026-0620 in a signature-library dependency, accepted with written reasons in `.cargo/audit.toml`: the faulty code is compiled in only with a nightly compiler on an AVX-512 CPU, and builds are stable. The fix needs `ed25519-dalek` 3, which is not done. No Dependabot. | PARTIAL | |
-| Software bill of materials | CI job `sbom` builds a CycloneDX file per crate and uploads it as an artifact (added 2026-12-05, verified locally, first CI run pending). | PARTIAL | |
+| Dependency vulnerability scan for the Rust code | CI job `audit` runs `cargo audit` (added 2026-12-05, passed on GitHub in PR #110). It found one vulnerability, RUSTSEC-2026-0620 in a signature-library dependency, accepted with written reasons in `.cargo/audit.toml`: the faulty code is compiled in only with a nightly compiler on an AVX-512 CPU, and builds are stable. The fix needs `ed25519-dalek` 3, which is not done. No Dependabot. | PARTIAL | |
+| Software bill of materials | CI job `sbom` builds a CycloneDX file per crate and uploads it as an artifact (added 2026-12-05, passed on GitHub in PR #110). | HAVE | |
 | Code review by a second person | One maintainer. | PARTIAL | production |
 | Vulnerability disclosure policy | `sentinel_os/SECURITY.md` and `SECURITY.md` in this repository exist. SIGNET has none. GitHub's private vulnerability reporting is switched off on STACK-Kernel and SIGNET, so the main reporting channel does not work until the owner enables it. | PARTIAL | pilot |
 | Supply chain | `signet-client` is pinned to one exact SIGNET commit, and CI builds with `--locked` (INSPECTED). | HAVE | |
@@ -65,11 +65,9 @@ Labels. HAVE: built and checked. PARTIAL: some of it. MISSING: not there. UNKNOW
 
 ## What stands in the way
 
-Of a pilot: the capability issuer key's first operation (designed in `docs/lending-first-operation.md`, not built), a map of what customer data enters the records, an incident plan, support terms, a rotation and archive tool for the receipt log, SIGNET's own disclosure policy, enabling GitHub's private vulnerability reporting, and clarity on legal review for the fair-lending parts. Most are days of work, not months.
+Of a pilot: the issuer side of the first lending operation (the operation, the kernel run and the lender's receipt check are built and tested in `crates/stack-lending-exception`; issuing the capability through `stack-issuer` with approvals in SIGNET is not), a map of what customer data enters the records, an incident plan, support terms, a rotation and archive tool for the receipt log, SIGNET's own disclosure policy, enabling GitHub's private vulnerability reporting, and clarity on legal review for the fair-lending parts. Most are days of work, not months.
 
 Of production: an outside security review, SOC 2, key custody in a device that cannot export keys, the outside anchor, a second reviewer, a tested disaster-recovery plan, and the `ed25519-dalek` 3 upgrade that clears the one accepted advisory.
-
-Not yet confirmed: the new `audit` and `sbom` CI jobs have been run locally but not yet on GitHub.
 
 ## How to use this
 

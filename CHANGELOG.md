@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### The first lending operation (stack-lending-exception)
+
+A new crate beside the domain-blind kernel. `ExceptionRecord` is a fair-lending exception reduced to digests and opaque identifiers, with strict validation; it gives the operation name (`fair_lending.exception`), the resource (`/fair-lending/exceptions/<application digest>`), and the canonical arguments and their SHA-256, which a `stack-capability/2` capability binds. `verify_exception` is the check a lender runs on a receipt before applying an override: it verifies the receipt log against keys and expectations the lender holds, requires an attempt matching the exact operation, resource and argument digest that completed cleanly, and returns the capability that authorized it.
+
+Tested end to end against the real kernel: an exact record is admitted and recorded; a changed record, a missing one, another application, a second use and an unlisted operation are each refused for the specific reason; the lender's check accepts the genuine receipt and refuses a tampered log, untrusted keys, an unexpected kernel, a different record, a refused request and a crashed worker.
+
+What it does not do. The worker is a placeholder, so a receipt proves the kernel admitted this exact record under a capability its issuer signed, not that the override was applied or that the reasons are true. The receipt does not name the approvers. The capabilities in the tests are issued by the test fixture's key, not by `stack-issuer`, and no approval rule or SIGNET purpose is configured for this operation yet. See `docs/lending-first-operation.md`.
+
 ### Dependency scan and SBOM in CI
 
 Two new CI jobs. `audit` runs `cargo audit` against `Cargo.lock` and fails on a known vulnerability; warnings are printed. `sbom` builds a CycloneDX bill of materials, one file per crate, and uploads it as an artifact. Both pin their actions to exact commits like the other jobs, and pin the tool versions (`cargo-audit` 0.23.0, `cargo-cyclonedx` 0.5.10).
