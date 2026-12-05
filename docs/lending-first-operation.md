@@ -1,6 +1,6 @@
 # First lending operation: a fair-lending exception
 
-Status: design, 2026-12-05, with the first part built the same day (see "Build steps"). The operation, its record and the lender's receipt check exist in `crates/stack-lending-exception` and are tested against the real kernel. The issuer side is not built. Names are now fixed in that crate.
+Status: design, 2026-12-05, with the first part built the same day (see "Build steps"). The operation, its record and the lender's receipt check exist in `crates/stack-lending-exception` and are tested against the real kernel. The issuer side is built in the HUMANITY issuer (see steps 2, 4 and 5). Names are now fixed in that crate.
 
 ## Decisions recorded
 
@@ -49,7 +49,7 @@ Approver identity (approvers are public keys, no identity proofing); a real work
 ## Build steps, in order
 
 1. Define the operation and arguments, with tests that run the real kernel. **Done, with one difference from the plan.** `stack-lending-exception` defines the operation, resource, worker and record, and six end-to-end tests run the real kernel, pipeline, stores and worker: an exact record is admitted and recorded; a changed record, a missing one, another application, a second use and an unlisted operation are each refused for the right reason. The capability in those tests is issued by the test fixture's key, **not** by `stack-issuer`, so the real issuer library has not yet been exercised on this operation.
-2. Configure the SIGNET purpose and approval rule, and run the whole flow against the real SIGNET. **Not done.**
+2. Configure the SIGNET purpose and approval rule, and run the whole flow against the real SIGNET. **Done in the HUMANITY issuer** (its `tests/signet.rs`, HUMANITY PR #29): a real SIGNET process with an approval rule signs only after the one hour window, the real kernel runs the slip once, and SIGNET refuses stale approvals. The approvers in those tests are fixture keys, not people.
 3. Write the receipt-verification check the lender's system runs before applying an override. **Done.** `verify_exception` verifies the log against keys and expectations the lender holds, requires a matching attempt that completed cleanly, and returns the authorizing capability. Seven end-to-end tests, including a tampered log, untrusted keys, an unexpected kernel, a different record, a refused request and a crashed worker.
-4. Add the issuance-versus-use reconciliation. **Not done.**
-5. Exercise `stack-issuer` and the approval rule on this operation, so the capability is issued the way a deployment would issue it. **Not done.** This is the largest remaining piece.
+4. Add the issuance-versus-use reconciliation. **Done.** `issued_from_record`, `used_from_receipts` and `reconcile_issuance` in `stack-lending-exception` compare the issuer's record with the capabilities the kernel authorized. A capability used but never recorded, a digest that differs, and a capability used twice are alarms; a slip issued and not used is information. It reads the HUMANITY issuer's record line as text and verifies the receipt log first. It does not yet run on a schedule or alert anyone.
+5. Exercise an issuer and the approval rule on this operation, so the capability is issued the way a deployment would issue it. **Done in the HUMANITY issuer** (`Catalogue::fair_lending`, HUMANITY PR #28 merged and #29): two approvers, a one hour window, the requester excluded, no reversible variant. This crate's own `stack-issuer` was not exercised, and the HUMANITY issuer is pinned to an older kernel commit. Still open: the role list, the `flag_code` format, retention.

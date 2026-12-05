@@ -15,8 +15,10 @@
 //!
 //! The kernel stays domain-blind. Everything lending-specific lives here.
 
+mod issuance;
 mod record;
 mod verify;
 
+pub use issuance::{issued_from_record, reconcile_issuance, used_from_receipts, IssuanceFinding, IssuedSlip, UsedCapability};
 pub use record::{policy_entry, ExceptionError, ExceptionRecord, OPERATION, RESOURCE_PREFIX, WORKER};
 pub use verify::{verify_exception, Approved, NotApproved};

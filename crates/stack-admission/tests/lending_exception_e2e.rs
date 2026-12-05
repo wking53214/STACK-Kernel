@@ -15,7 +15,10 @@ use common::*;
 use serde_json::Value;
 use stack_admission::{execution_binding, KernelPolicy, RefusalReason, Stage, WorkerKind};
 use stack_authority::AuthzError;
-use stack_lending_exception::{policy_entry, verify_exception, ExceptionRecord, NotApproved, OPERATION, WORKER};
+use stack_lending_exception::{
+    issued_from_record, policy_entry, reconcile_issuance, used_from_receipts, verify_exception, ExceptionRecord, IssuanceFinding,
+    NotApproved, OPERATION, WORKER,
+};
 use stack_receipt::Event;
 
 const APP: &str = "aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11aa11";
@@ -296,4 +299,58 @@ fn an_attempt_whose_worker_crashed_is_not_accepted_as_recorded() {
         verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &approved).unwrap_err(),
         NotApproved::NotCompleted
     );
+}
+
+// ---- issued versus used ----
+
+fn issued_line(cap_id: &str, digest_hex: &str, operation: &str) -> String {
+    format!("1800000000000 issued slip {cap_id} digest {digest_hex} operation {operation} approvers [aaaa1111,bbbb2222]\n")
+}
+
+#[test]
+fn a_used_capability_that_the_issuer_recorded_reconciles_cleanly() {
+    let (h, _dir, approved, cap_id, _) = approved_run("lend-issued-ok");
+    let log = receipt_bytes(&h);
+    let digest = verify_exception(&log, &receipt_trust(), &expectations(), &approved).unwrap().cap_digest.to_hex();
+    let used = used_from_receipts(&log, &receipt_trust(), &expectations()).unwrap();
+    assert_eq!(used.len(), 1);
+    let issued = issued_from_record(&issued_line(&cap_id, &digest, OPERATION));
+    assert_eq!(reconcile_issuance(&issued, &used), vec![]);
+}
+
+#[test]
+fn a_capability_the_kernel_used_but_the_issuer_never_recorded_is_an_alarm() {
+    let (h, _dir, _approved, cap_id, _) = approved_run("lend-issued-missing");
+    let used = used_from_receipts(&receipt_bytes(&h), &receipt_trust(), &expectations()).unwrap();
+    let found = reconcile_issuance(&issued_from_record(""), &used);
+    assert_eq!(found, vec![IssuanceFinding::UsedNotIssued { cap_id }]);
+    assert!(found[0].is_alarm());
+}
+
+#[test]
+fn a_slip_the_issuer_signed_that_differs_from_the_one_the_kernel_used_is_an_alarm() {
+    let (h, _dir, _approved, cap_id, _) = approved_run("lend-issued-differs");
+    let used = used_from_receipts(&receipt_bytes(&h), &receipt_trust(), &expectations()).unwrap();
+    let other = "00".repeat(32);
+    let found = reconcile_issuance(&issued_from_record(&issued_line(&cap_id, &other, OPERATION)), &used);
+    assert_eq!(found, vec![IssuanceFinding::DigestDiffers { cap_id }]);
+}
+
+#[test]
+fn a_slip_issued_for_another_operation_does_not_count_as_issued_here() {
+    let (h, _dir, approved, cap_id, _) = approved_run("lend-issued-other-op");
+    let log = receipt_bytes(&h);
+    let digest = verify_exception(&log, &receipt_trust(), &expectations(), &approved).unwrap().cap_digest.to_hex();
+    let used = used_from_receipts(&log, &receipt_trust(), &expectations()).unwrap();
+    let found = reconcile_issuance(&issued_from_record(&issued_line(&cap_id, &digest, "zts.release")), &used);
+    assert_eq!(found, vec![IssuanceFinding::UsedNotIssued { cap_id }]);
+}
+
+#[test]
+fn a_tampered_receipt_log_cannot_be_reconciled() {
+    let (h, _dir, _approved, _, _) = approved_run("lend-issued-tamper");
+    let mut log = receipt_bytes(&h);
+    let mid = log.len() / 2;
+    log[mid] ^= 0x01;
+    assert!(used_from_receipts(&log, &receipt_trust(), &expectations()).is_err());
 }
