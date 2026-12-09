@@ -130,7 +130,7 @@ A second test in the same file, `live_edge_cases_differ_only_as_documented`, fee
 
 ### Public interfaces
 
-The entry points a caller uses (INSPECTED 2026-12-09 in each crate's `lib.rs`). `stack-admission`: `Admission::process(envelope_bytes) -> AdmissionResult`, built from `Parts` and a `KernelPolicy`. `stack-authority`: `Authority` with `ActionRequest` in and `AuthorizedAction` out, plus the `Clock`, `UseStore` and `KeyStatusSource` traits and types. `stack-receipt`: the receipt records, the recorder and the independent verifier (`verify`). `stack-issuer`: `Issuer` with `IssuanceRequest`, and the `Authorizer`, `DecisionVerifier` and `Signer` hooks the deployer supplies. The C++ side is the headers in `cpp/include/` and the worker; `cpp/README.md` has the build commands. Names beyond these are in each crate's `lib.rs`.
+The entry points a caller uses (INSPECTED 2026-12-09 in each crate's `lib.rs`). `stack-admission`: `Admission::process(envelope_bytes) -> AdmissionResult`, built from `Parts` and a `KernelPolicy`. `stack-authority`: `Authority` with `ActionRequest` in and `AuthorizedAction` out, plus the `Clock`, `UseStore` and `KeyStatusSource` traits and types. `stack-receipt`: the receipt records, the recorder and the independent verifier (`verify_log`, `verify_log_bytes` and `verify_receipt_chain`). `stack-issuer`: `Issuer` with `IssuanceRequest`, and the `Authorizer`, `DecisionVerifier` and `Signer` hooks the deployer supplies. The C++ side is the headers in `cpp/include/` and the worker; `cpp/README.md` has the build commands. Names beyond these are in each crate's `lib.rs`.
 
 ## Design analogy: the flywheel (intended, not implemented as described)
 
