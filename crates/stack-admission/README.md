@@ -1,8 +1,8 @@
 # stack-admission: CNS decision to kernel authority to receipt
 
 Status: crate on `main`, Phase 5 of the CNS and
-STACK-Kernel integration (decision E). Nothing outside this crate calls
-it. Every claim below names the test that proves it; anything not tested
+STACK-Kernel integration (decision E). Inside this workspace, `stack-issuer`
+and `stack-lending-exception` depend on it; no other crate here does. Every claim below names the test that proves it; anything not tested
 is listed under "Limits" or marked BLOCKED. The integration contract with
 CNS is `docs/cns-kernel-integration.md` at the repository root.
 
