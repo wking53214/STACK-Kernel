@@ -10,6 +10,10 @@ Tested end to end against the real kernel: an exact record is admitted and recor
 
 What it does not do. The worker is a placeholder, so a receipt proves the kernel admitted this exact record under a capability its issuer signed, not that the override was applied or that the reasons are true. The receipt does not name the approvers. The capabilities in the tests are issued by the test fixture's key, not by `stack-issuer`, and no approval rule or SIGNET purpose is configured for this operation yet. See `docs/lending-first-operation.md`.
 
+### Who may approve a lending exception
+
+New `docs/lending-approver-roles.md`: compliance staff only from a named list, independent of the application's chain, named alternates and no emergency bypass. It says which rules the issuer enforces and which the lender must (who holds a key, and the chain list for each application). The open-questions list in `docs/lending-first-operation.md` records the decisions. No code changed.
+
 ### Dependency scan and SBOM in CI
 
 Two new CI jobs. `audit` runs `cargo audit` against `Cargo.lock` and fails on a known vulnerability; warnings are printed. `sbom` builds a CycloneDX bill of materials, one file per crate, and uploads it as an artifact. Both pin their actions to exact commits like the other jobs, and pin the tool versions (`cargo-audit` 0.23.0, `cargo-cyclonedx` 0.5.10).
