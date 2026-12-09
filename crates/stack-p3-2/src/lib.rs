@@ -1,10 +1,11 @@
 // ≡TACK P3.2: Hard Preemption with Hybrid Boundary Model
 //
-// PURPOSE: Enforce deadline preemption via signal handler + context-local state,
-// with full trap event logging for Sentinel analysis.
+// PURPOSE: A cooperative preemption flag + context-local state, with trap
+// event logging for Sentinel analysis. This crate installs no signal handler
+// and stops nothing: a caller sets the flag and the payload side checks it.
 //
 // HYBRID MODEL:
-// - Signal handler sets preemption flag (signal-safe, no unwinding)
+// - A caller's signal handler may set the preemption flag (signal-safe, no unwinding)
 // - Preemption state travels with execution context (not broadcast flag mesh)
 // - Boundaries are active observers: trap logs what was executing + why
 // - Trap events → Sentinel learns which boundaries to tighten next
