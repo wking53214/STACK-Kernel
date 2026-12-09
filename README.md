@@ -8,6 +8,8 @@ Reference implementation of the ≡TACK governance kernel: Rust crates and C++23
 
 Status: experiment. Last checked 2026-11-19 at commit `4d2287d`; the repository has moved on since (57 commits to `9620393` on 2026-12-09) and that check was not repeated. License: Apache-2.0 (`LICENSE`). Prerequisites: Linux (seccomp, POSIX timers and `pidfd` are used), Rust 1.95 or newer, and for the C++ layer CMake 3.22 or newer, a C++23 compiler (`-fno-exceptions -fno-rtti`, plus `-mavx2` on x86_64) and Catch2 3, which the C++ build requires (`find_package(Catch2 REQUIRED)`). The C++ build and test commands are in `cpp/README.md`. The C++ headers carry syscall tables for x86_64 and aarch64 (INSPECTED).
 
+Contents: [Role Within ≡TACK](#role-within-tack), [Security notes](#security-notes), [What is here](#what-is-here), [Build and test](#build-and-test) (CI jobs are listed at its end), [Design analogy: the flywheel](#design-analogy-the-flywheel-intended-not-implemented-as-described), [Timing residual](#timing-residual-anc-strategy-1), [Known state](#known-state), [Documentation index](#documentation-index).
+
 ## Role Within ≡TACK
 
 - **What it is.** The enforcement-side reference code: an admission chain (a CNS decision and a capability in, a signed receipt out), a verify-only authorization boundary, receipts with an independent verifier, and a supervised worker that runs a payload under limits.
@@ -122,6 +124,14 @@ Python says `VERIFIED`, Rust says `TRUNCATED`). The header of
 
 A second test in the same file, `live_edge_cases_differ_only_as_documented`, feeds both programs twelve hand-built inputs. They agree on six. On the other six Rust is stricter by design: duplicate JSON keys, nesting deeper than 256, a key file over 1 MiB, more than 64 keys, and keys supplied only through the environment.
 
+### CI jobs
+
+`.github/workflows/ci.yml` (INSPECTED 2026-12-09) runs on pushes to `main` and on pull requests, with these jobs: `workspace` (clippy with warnings as errors, pinned to Rust 1.99.0, then the workspace tests without the four ANC crates), `p3-2` (tests `stack-p3-2` and builds its `governed_workload` example), `cns-vectors` (holds `stack-sentinel` to CNS's digest vectors), `crosscheck` (runs the Python and Rust sentinel verifiers on the same inputs), `cpp` (CMake build and `ctest`, with ThreadSanitizer runs), `anc` (the ANC crates, deterministic tests, blocking), `anc-wall-clock` (the ANC wall-clock tests, `continue-on-error`), `audit` (`cargo audit` on `Cargo.lock`) and `sbom` (CycloneDX files uploaded as an artifact). `.github/workflows/loopback-measure.yml` is a manual or branch-only timing run that uploads its results. CI results were not read for this README.
+
+### Public interfaces
+
+The entry points a caller uses (INSPECTED 2026-12-09 in each crate's `lib.rs`). `stack-admission`: `Admission::process(envelope_bytes) -> AdmissionResult`, built from `Parts` and a `KernelPolicy`. `stack-authority`: `Authority` with `ActionRequest` in and `AuthorizedAction` out, plus the `Clock`, `UseStore` and `KeyStatusSource` traits and types. `stack-receipt`: the receipt records, the recorder and the independent verifier (`verify`). `stack-issuer`: `Issuer` with `IssuanceRequest`, and the `Authorizer`, `DecisionVerifier` and `Signer` hooks the deployer supplies. The C++ side is the headers in `cpp/include/` and the worker; `cpp/README.md` has the build commands. Names beyond these are in each crate's `lib.rs`.
+
 ## Design analogy: the flywheel (intended, not implemented as described)
 
 ≡TACK is built on a core principle: **enforcement is visibility**. Every time a boundary prevents execution (a deadline expires, a quota is exhausted, a capability is denied, memory is exceeded), that enforcement event is not logged and forgotten. Instead, it becomes the signal that tightens the next boundary.
@@ -177,5 +187,9 @@ Open and documented, not eliminated. A caller who can time the padded function d
 - ANC cannot make timing difference zero mathematically
   - See "Timing residual (ANC strategy 1)" above for the measured residual and its limits (open for direct callers)
   - Manual's ANC section explains signal detection limits
+
+## Documentation index
+
+In `docs/`: `INSTALL.md` (install and build, written 2026-12-05), `cns-digest-contract.md` (the `cns-digest/1` subject digest), `cns-kernel-integration.md` (the CNS and kernel integration specification), `core-crate-usage-audit.md` (which crates are used where), `issuer-requirements.md` (requirements for a real capability issuer), `lending-first-operation.md` and `lending-readiness.md` (the first lending operation and its checklist), and `retention-policy-draft.md` (a draft). Also: `CHANGELOG.md`, `SECURITY.md`, `cpp/README.md`, `cpp/CONTAINMENT.md`, and the manual in `manual/`.
 
 Maintainer: William N. King.
