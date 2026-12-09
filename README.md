@@ -6,7 +6,7 @@ Reference implementation of the ≡TACK governance kernel: Rust crates and C++23
 
 **Commercial intent (owner statement, 2026-11-30).** ≡TACK, also written STACK, is intended as a commercial product. This repository documents no production customer, and the status below stands.
 
-Status: experiment. Last checked 2026-11-19 at commit `4d2287d`. License: Apache-2.0 (`LICENSE`). Prerequisites: Linux (seccomp, POSIX timers and `pidfd` are used), Rust 1.95 or newer, and for the C++ layer CMake 3.22 or newer, a C++23 compiler (`-fno-exceptions -fno-rtti`, plus `-mavx2` on x86_64) and Catch2 3, which the C++ build requires (`find_package(Catch2 REQUIRED)`). The C++ build and test commands are in `cpp/README.md`. The C++ headers carry syscall tables for x86_64 and aarch64 (INSPECTED).
+Status: experiment. Last checked 2026-11-19 at commit `4d2287d`; the repository has moved on since (57 commits to `9620393` on 2026-12-09) and that check was not repeated. License: Apache-2.0 (`LICENSE`). Prerequisites: Linux (seccomp, POSIX timers and `pidfd` are used), Rust 1.95 or newer, and for the C++ layer CMake 3.22 or newer, a C++23 compiler (`-fno-exceptions -fno-rtti`, plus `-mavx2` on x86_64) and Catch2 3, which the C++ build requires (`find_package(Catch2 REQUIRED)`). The C++ build and test commands are in `cpp/README.md`. The C++ headers carry syscall tables for x86_64 and aarch64 (INSPECTED).
 
 ## Role Within ≡TACK
 
@@ -84,6 +84,8 @@ from the workspace list in `Cargo.toml`. A few crates declare their own external
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace --all-targets --no-fail-fast
 ```
+
+These are the local forms. CI uses `--locked` and runs the workspace tests with the four ANC crates excluded; the ANC crates run in their own release jobs (below).
 
 Some timing tests can fail on a loaded machine, for example `rt_driver_default_config_misses_no_phases`. Rerun a failing test alone before treating it as a regression. The test `shedding_reflects_load_only_for_balanced_dummy` (ANC Strategy 3) records an open finding. It is marked `#[ignore]` (run with `--ignored`) because it asserts a property the brief's design does not have. Measured November 6, 2026 on a 2-vCPU machine: class A was shed more in all 14 runs (sign positive), by about 0.5 to 1.2 percentage points. |t| reached 4.5 in 3 of 14 runs, at 1.5 million probes (6 runs) or 6 million (8 runs). The older notes (8 of 8 detections in the manual; 2 of 2 debug failures) were not reproduced here, and their setup is not recorded. The Summary section lists the open ANC limits.
 
