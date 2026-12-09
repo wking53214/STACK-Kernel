@@ -36,8 +36,8 @@ What the receipt proves: the kernel admitted this exact exception record at this
 
 ## Open questions for the owner
 
-- Who are the approvers by role, and how many are registered? Can the requester also approve?
-- How long is the settling window for a lender?
+- Approvers by role: **decided 2026-12-09.** Compliance staff only, from a named list, independent of the application's chain, with named alternates and no emergency bypass. The requester never approves. See `docs/lending-approver-roles.md`. The people themselves are the lender's to name.
+- Settling window: **decided 2026-12-05**, one hour.
 - What is the format of `flag_code`, and where does the lens expose it?
 - Retention: how long are exception records and receipts kept, and where?
 - Is a version of this needed for the reversible case (one approver)?
