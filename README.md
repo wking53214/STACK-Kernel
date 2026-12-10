@@ -158,7 +158,7 @@ Neither the water nor the banks are static. They are in constant conversation.
 |-------|------|
 | 1: HardwareClock | Measurement foundation (CPU clock ticks) |
 | 2: Preemption | Detects deadline breach (signal-based flag) |
-| 3: RateLimiting | Enforces quota (token bucket) |
+| 3: RateLimiting | Per-domain token bucket (`KineticGovernor`). `GovernedMinotaurHost` takes tokens before a run starts and refuses an empty bucket as rate limited, on the in-process path and on `stack_supervised_run_governed`. It limits how often runs are admitted, not what a run uses. The domain is the caller-supplied `context_id` |
 | 4: Orchestration | Composes layers 1 to 3 around a trusted payload (cooperative; not isolation) |
 | 5: Audit | Telemetry ring (placeholder MAC) |
 | 6: Arena | Fixed-size arena; the header says it is not isolation |
