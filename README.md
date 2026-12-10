@@ -2,11 +2,11 @@
 
 Reference implementation of the ≡TACK governance kernel: Rust crates and C++23 headers that run in user space. It is **not an operating-system kernel** and is not loaded into one. Repository name: STACK-Kernel. The manual is in `manual/`.
 
-**What counts as the kernel (owner confirmation, 2026-11-30).** The enforcement core is built and tested: `stack-admission` depends on `stack-authority`, `stack-receipt`, `stack-ffi` and `stack-trident` (`stack-sentinel` is a test-only dev-dependency, unused in its `src/`), and `stack-issuer` builds on `stack-admission`. Together with the supervised C++ worker, that is the kernel's working core. Ten other crates are not dependencies of the admission path: `stack-inlet`, `stack-minotaur`, `stack-greenwave`, `stack-transmission`, `stack-bumpers`, `stack-p3-2` and the four `stack-anc-*` crates (the harness crate is test tooling). For `stack-inlet`, `stack-minotaur`, `stack-bumpers`, `stack-greenwave` and `stack-transmission`, the only use outside their own crate is one harness test that checks their `GateOutcome` spellings; their own tests are their only other users ([`docs/core-crate-usage-audit.md`](docs/core-crate-usage-audit.md), 2026-12-01). The six-component design is therefore only partly integrated, and `stack-trident` is in the admission path while still carrying a "new design" note.
+**What counts as the kernel (owner confirmation, 2026-11-30).** The enforcement core is built and tested: `stack-admission` depends on `stack-authority`, `stack-receipt`, `stack-ffi` and `stack-trident` (`stack-sentinel` is a test-only dev-dependency, unused in its `src/`), and `stack-issuer` builds on `stack-admission`. `stack-signet-signer` and `stack-lending-exception` are also test-only dev-dependencies of `stack-admission`, used by its end-to-end tests; `stack-lending-exception` itself depends on `stack-admission`. Together with the supervised C++ worker, that is the kernel's working core. Ten other crates are not dependencies of the admission path: `stack-inlet`, `stack-minotaur`, `stack-greenwave`, `stack-transmission`, `stack-bumpers`, `stack-p3-2` and the four `stack-anc-*` crates (the harness crate is test tooling). For `stack-inlet`, `stack-minotaur`, `stack-bumpers`, `stack-greenwave` and `stack-transmission`, the only use outside their own crate is one harness test that checks their `GateOutcome` spellings; their own tests are their only other users ([`docs/core-crate-usage-audit.md`](docs/core-crate-usage-audit.md), 2026-12-01). The six-component design is therefore only partly integrated, and `stack-trident` is in the admission path while still carrying a "new design" note.
 
 **Commercial intent (owner statement, 2026-11-30).** ≡TACK, also written STACK, is intended as a commercial product. This repository documents no production customer, and the status below stands.
 
-Status: experiment. Last checked 2026-11-19 at commit `4d2287d`; the repository has moved on since (57 commits to `9620393` on 2026-12-09) and that check was not repeated. License: Apache-2.0 (`LICENSE`). Prerequisites: Linux (seccomp, POSIX timers and `pidfd` are used), Rust 1.95 or newer, and for the C++ layer CMake 3.22 or newer, a C++23 compiler (`-fno-exceptions -fno-rtti`, plus `-mavx2` on x86_64) and Catch2 3, which the C++ build requires (`find_package(Catch2 REQUIRED)`). The C++ build and test commands are in `cpp/README.md`. The C++ headers carry syscall tables for x86_64 and aarch64 (INSPECTED).
+Status: experiment. Last checked 2026-11-19 at commit `4d2287d`; the repository has moved on since (57 commits to `9620393` on 2026-12-09) and that check was not repeated. License: Apache-2.0 (`LICENSE`). Prerequisites: Linux (seccomp, POSIX timers and `pidfd` are used), Rust 1.95 or newer, and for the C++ layer CMake 3.22 or newer, a C++23 compiler (`-fno-exceptions -fno-rtti`, plus `-mavx2` on x86_64) and Catch2 3, which the C++ build requires (`find_package(Catch2 REQUIRED)`). The C++ build and test commands are in `cpp/README.md`. The C++ headers carry syscall tables for x86_64 and aarch64 (INSPECTED); only x86_64 has been built and run, and no aarch64 build has been done (`cpp/README.md`, `docs/INSTALL.md`).
 
 Contents: [Role Within ≡TACK](#role-within-tack), [Security notes](#security-notes), [What is here](#what-is-here), [Build and test](#build-and-test) (CI jobs are listed at its end), [Design analogy: the flywheel](#design-analogy-the-flywheel-intended-not-implemented-as-described), [Timing residual](#timing-residual-anc-strategy-1), [Known state](#known-state), [Documentation index](#documentation-index).
 
@@ -16,8 +16,8 @@ Contents: [Role Within ≡TACK](#role-within-tack), [Security notes](#security-n
 - **What it owns.** Recomputing the subject digest and decision root, checking a capability against its own trust set, one-time use, write-ahead receipts, and running a worker (the supervised C++ path) under a deadline and a seccomp filter.
 - **What it contributes.** The part of ≡TACK that decides whether a signed capability may run and records what happened.
 - **What it does not own.** The gate vocabulary and digest definition (CNS); deciding that a human approved (HUMANITY's issuer, which signs before the kernel sees anything); a production issuer or signing key (none exists here: tests use fixture keys derived from public labels); custody of the long-term ledger (sentinel_os; this repo holds the Rust verifier); authentication of a person (a shared key proves possession, not a person).
-- **Depends on.** The CNS gate contract (`cns/gate.py`), held to CNS's own digest vectors by `stack-sentinel`'s `cns_vectors` test.
-- **Depended on by.** `HUMANITY/issuer` pins this repo's crates at commit `e2f2134` (INSPECTED in its `Cargo.toml`). Other consumers: UNKNOWN. Inside this workspace, `stack-issuer` and `stack-lending-exception` depend on `stack-admission`.
+- **Depends on.** The CNS gate contract (`cns/gate.py`), held to CNS's own digest vectors by `stack-sentinel`'s `cns_vectors` test. SIGNET's `signet-client` crate, pinned by git rev `5ccad9c` in `crates/stack-signet-signer/Cargo.toml`. sentinel_os's Python verifier (`tools/verify_receipts.py`, checked out at `413a194`), used only by the CI `crosscheck` job. `stack-p3-2` reads per-agent limits over plain HTTP from the governance service in the experimental repository (`scripts/adjudication_server.py`; see `crates/stack-p3-2/src/governed_limits.rs`).
+- **Depended on by.** `HUMANITY/issuer` pins this repo's crates at commit `ca42419` (INSPECTED in its `Cargo.toml` through the GitHub API, 2026-12-10). CNS's `.github/workflows/links.yml` job `kernel-digest` clones this repo, puts CNS's digest files over the vendored copies and runs `cargo test -p stack-sentinel --test cns_vectors` and `-p stack-trident --test cns_digest`. Other consumers: UNKNOWN. Inside this workspace, `stack-issuer` and `stack-lending-exception` depend on `stack-admission`.
 - **Verified versus declared.** Verified by tests that ran in this check: see "Build and test". Declared only: the flywheel below (trap logs feeding tighter boundaries), the `trap_events` table and Q1 to Q6 analyses, and any production deployment.
 - **Governance and control design.** The kernel does not trust a CNS PASS, a matching digest or a decision's HMAC as permission. Permission exists only as an `AuthorizedAction` made by `Authority::authorize`. Evaluation, authorization and enforcement are separate steps here; the issuer that signs is outside this repo.
 
@@ -28,6 +28,9 @@ Contents: [Role Within ≡TACK](#role-within-tack), [Security notes](#security-n
 - `stack_arena.hpp` is a fixed-size arena with a generation counter. Its header says reuse is not isolation.
 - Failure behavior: the admission stages refuse on failure and record where a log is reachable (`crates/stack-admission/README.md`, section 1). A kernel killed during execution leaves an incomplete record (tested).
 - Out of model: a kernel bug in seccomp, side channels, and a payload that runs legitimately for the whole deadline.
+- In-process code is not contained. `AuthorizedAction` is `Clone`, and code in the same process that holds one or builds its own `Authority` can start a worker with no receipt records; the raw C symbols accept any non-zero digest. This is an anti-misuse boundary, not a defence against hostile in-process code (`crates/stack-admission/README.md`, the non-guarantee after the claims table).
+- The `test-executors` feature (`stack-admission`) and the `test-signers` feature (`stack-receipt`) exist for this repository's own tests. Enabling either in a shipped build brings back an unsandboxed executor or an in-process receipt key (`CHANGELOG.md`). Never enable them outside tests.
+- `SECURITY.md` says how to report a vulnerability. `cargo audit` accepts one advisory, RUSTSEC-2026-0620 (curve25519-dalek), with the reasons in `.cargo/audit.toml`.
 
 ## What is here
 
@@ -56,7 +59,7 @@ Contents: [Role Within ≡TACK](#role-within-tack), [Security notes](#security-n
 
 Ten of these crates open their own source with a "Status: new design" note: `stack-inlet`, `stack-trident`, `stack-minotaur`, `stack-greenwave`, `stack-transmission`, `stack-bumpers` and the four `stack-anc-*` crates (INSPECTED 2026-11-15). The notes describe reference implementations of components that are not running in any other ≡TACK repository. Read a crate's note before treating its row above as a working part of a deployed system.
 
-C++ headers (kernel layers 1-6) in `cpp/include/`:
+C++ headers (a foundation file and kernel layers 2-6) in `cpp/include/`:
 
 | File | Component |
 |---|---|
@@ -75,12 +78,12 @@ final reviewer's findings. Whether each finding is reflected in the manual has n
 
 ## Build and test
 
-EXECUTED 2026-11-19 at `4d2287d` (Rust 1.97, one pass, Linux): `cargo test -p stack-admission -p stack-authority -p stack-receipt -p stack-sentinel` gave 491 passed, 0 failed, 2 ignored (the same as the 2026-11-15 run at `14b48a0`). Since then `stack-issuer` and `stack-p3-2` changed (receipt verifier and caps; class-aware deadlines and an opt-in restart snapshot); those two crates were not run in this check, and the statements above about the issuer (a library, no key, no service) and about the host layers were re-read against the new code (INSPECTED 2026-11-19; the C++ headers are unchanged since `14b48a0`). That is four crates, not the workspace. The other crates, the clippy job and the C++ build and `ctest` were not run (UNKNOWN). A passing test shows the tested behavior holds. It is not universal security.
+EXECUTED 2026-11-19 at `4d2287d` (Rust 1.97, one pass, Linux): `cargo test -p stack-admission -p stack-authority -p stack-receipt -p stack-sentinel` gave 491 passed, 0 failed, 2 ignored (the same as the 2026-11-15 run at `14b48a0`). Since then `stack-issuer` and `stack-p3-2` changed (receipt verifier and caps; class-aware deadlines and an opt-in restart snapshot); those two crates were not run in this check, and the statements above about the issuer (a library, no key, no service) and about the host layers were re-read against the new code (INSPECTED 2026-11-19; the C++ headers are unchanged since `14b48a0`). That is four crates, not the workspace. The other crates, clippy and the C++ build and `ctest` were not run in that local check; CI runs them (see "CI jobs"). A passing test shows the tested behavior holds. It is not universal security.
 
-Rust 1.95 or newer is required (`rust-version` in `Cargo.toml`). The CI clippy job pins
-Rust 1.99.0; the other CI jobs use the stable toolchain. Most external dependencies come
+Rust 1.95 or newer is required (`rust-version` in `Cargo.toml`). The CI `workspace` job (clippy and the workspace tests)
+and `loopback-measure.yml` pin Rust 1.99.0; the other CI jobs use the stable toolchain. Most external dependencies come
 from the workspace list in `Cargo.toml`. A few crates declare their own external crates in their `Cargo.toml` files:
-`stack-p3-2` in its normal dependencies, and `stack-ffi` only in its test dependencies.
+`stack-p3-2` in its normal dependencies, `stack-signet-signer` (`signet-client` from SIGNET's git repository at a pinned rev), and `stack-ffi` only in its build dependencies (`cc`).
 
 ```
 cargo clippy --workspace --all-targets -- -D warnings
@@ -99,7 +102,7 @@ which this review did not check.
 each in `ANC_WALL_CLOCK_TESTS` in `.github/workflows/ci.yml`, on pushes to `main`
 and on every pull request. It is marked `continue-on-error` because a shared runner
 can fail them with no code change, so read its result before merging ANC
-changes.
+changes. One name in that list, `shedding_reflects_load_only_for_balanced_dummy`, is `#[ignore]`, so the job reports it as ignored and does not run it (job log of run 48410877446). The job's last step, which measures the open-finding tests, is skipped whenever the wall-clock step fails.
 
 Timing measurements need release builds on a quiet machine:
 
@@ -126,7 +129,7 @@ A second test in the same file, `live_edge_cases_differ_only_as_documented`, fee
 
 ### CI jobs
 
-`.github/workflows/ci.yml` (INSPECTED 2026-12-09) runs on pushes to `main` and on pull requests, with these jobs: `workspace` (clippy with warnings as errors, pinned to Rust 1.99.0, then the workspace tests without the four ANC crates), `p3-2` (tests `stack-p3-2` and builds its `governed_workload` example), `cns-vectors` (holds `stack-sentinel` to CNS's digest vectors), `crosscheck` (runs the Python and Rust sentinel verifiers on the same inputs), `cpp` (CMake build and `ctest`, with ThreadSanitizer runs), `anc` (the ANC crates, deterministic tests, blocking), `anc-wall-clock` (the ANC wall-clock tests, `continue-on-error`), `audit` (`cargo audit` on `Cargo.lock`) and `sbom` (CycloneDX files uploaded as an artifact). `.github/workflows/loopback-measure.yml` is a manual or branch-only timing run that uploads its results. CI results were not read for this README.
+`.github/workflows/ci.yml` (INSPECTED 2026-12-09) runs on pushes to `main` and on pull requests, with these jobs: `workspace` (clippy with warnings as errors, pinned to Rust 1.99.0, then the workspace tests without the four ANC crates), `p3-2` (tests `stack-p3-2` and builds its `governed_workload` example), `cns-vectors` (holds `stack-sentinel` to CNS's digest vectors), `crosscheck` (runs the Python and Rust sentinel verifiers on the same inputs), `cpp` (CMake build and `ctest`, with ThreadSanitizer runs), `anc` (the ANC crates, deterministic tests, blocking), `anc-wall-clock` (the ANC wall-clock tests, `continue-on-error`), `audit` (`cargo audit` on `Cargo.lock`) and `sbom` (CycloneDX files uploaded as an artifact). `.github/workflows/loopback-measure.yml` is a manual or branch-only timing run that uploads its results. On `f61de4e` (Actions run 48410877446, 2026-12-09) every job passed, including clippy in `workspace` and `ctest` in `cpp` (25 of 25 tests passed).
 
 ### Public interfaces
 
@@ -172,14 +175,14 @@ Every enforcement event is a data point. The intended design has Sentinel run of
 
 ## Timing residual (ANC strategy 1)
 
-Open and documented, not eliminated. A caller who can time the padded function directly can detect a small difference between the two secret-dependent paths in minutes (measured November 2026). The per-source guard that limits the damage is a library module and is not wired into any service. Two cropped-percentile checks are recorded as open findings (the fast lane, and the padded leaky validator) and are ignored by default. The loopback harnesses used for the measurements are not committed, so those numbers cannot be reproduced from this repository. Anyone deploying `stack-anc-ceiling` in front of an untrusted network must wire in the guard, set its limits from the legitimate failure rate, and monitor overrun and refusal counts. The full record, `docs/anc-ceiling-residual.md`, was never committed to this repository (checked 2026-12-01: on no branch and in no commit), so `manual/sections/anc_ceiling.md` is the only written record here, and some of its numbers are older than this paragraph.
+Open and documented, not eliminated. A caller who can time the padded function directly can detect a small difference between the two secret-dependent paths in minutes (measured November 2026). The per-source guard that limits the damage is a library module and is not wired into any service. Two cropped-percentile checks are recorded as open findings (the fast lane, and the padded leaky validator) and are ignored by default. The loopback harnesses used for the measurements are not committed, so those numbers cannot be reproduced from this repository. A related harness is committed (`crates/stack-anc-harness/examples/loopback_four_conn.rs`, run by `.github/workflows/loopback-measure.yml`), but it measures the unpadded `leaky_validate` and `ct_validate` victims, not `stack-anc-ceiling`. Anyone deploying `stack-anc-ceiling` in front of an untrusted network must wire in the guard, set its limits from the legitimate failure rate, and monitor overrun and refusal counts. The full record (measurements, attacker-cost estimates, what was tried and what is not claimed) was the README section "Accepted timing residual (ANC strategy 1)", which is in git history at commit `4d2287d` (`git show 4d2287d:README.md`). It is restored verbatim as [`docs/anc-ceiling-residual.md`](docs/anc-ceiling-residual.md). Some numbers in `manual/sections/anc_ceiling.md` are older than that record.
 
 ## Known state
 
 - Defect-fixing phase recorded as complete on October 2, 2026 (historical)
   - All six layers + P3.2 hardened, per the completion log
   - 15 architectural defects and 6 red-team passes, per the completion log (counts not re-verified in November 2026)
-  - Not every test passes on every run. The ANC wall-clock job is non-blocking and failed on the last runs checked. The ANC timing tests fail under load, and one fails in debug builds (see above)
+  - Not every test passes on every run. The ANC wall-clock job is non-blocking; it failed on `9620393` (run 47720624515) and passed on `f61de4e` (run 48410877446). The ANC timing tests fail under load, and one fails in debug builds (see above)
   - See `manual/ELEGANT_COMPLETION_LOG.md` for details
 - ANC timing-sensitive tests may fail under load
   - Run on idle machine for reliable results
@@ -190,6 +193,6 @@ Open and documented, not eliminated. A caller who can time the padded function d
 
 ## Documentation index
 
-In `docs/`: `INSTALL.md` (install and build, written 2026-12-05), `cns-digest-contract.md` (the `cns-digest/1` subject digest), `cns-kernel-integration.md` (the CNS and kernel integration specification), `core-crate-usage-audit.md` (which crates are used where), `issuer-requirements.md` (requirements for a real capability issuer), `lending-first-operation.md` and `lending-readiness.md` (the first lending operation and its checklist), and `retention-policy-draft.md` (a draft). Also: `CHANGELOG.md`, `SECURITY.md`, `cpp/README.md`, `cpp/CONTAINMENT.md`, and the manual in `manual/`.
+In `docs/`: `INSTALL.md` (install and build, written 2026-12-05), `cns-digest-contract.md` (the `cns-digest/1` subject digest), `cns-kernel-integration.md` (the CNS and kernel integration specification), `core-crate-usage-audit.md` (which crates are used where), `anc-ceiling-residual.md` (the ANC strategy 1 timing residual record, restored from `4d2287d`), `issuer-requirements.md` (requirements for a real capability issuer), `lending-first-operation.md` and `lending-readiness.md` (the first lending operation and its checklist), `lending-approver-roles.md` (who may approve a lending exception), and `retention-policy-draft.md` (a draft). Also: `CHANGELOG.md`, `SECURITY.md`, `cpp/README.md`, `cpp/CONTAINMENT.md`, and the manual in `manual/`.
 
 Maintainer: William N. King.
