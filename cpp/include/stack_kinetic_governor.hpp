@@ -7,8 +7,10 @@
  * LAYER 3 OVERVIEW
  *
  * This layer implements token-bucket rate limiting (KineticGovernor) and
- * per-domain execution debt accounting (ComputeDebtTracker). It enforces
- * quota and resource constraints on untrusted execution.
+ * per-domain execution debt accounting (ComputeDebtTracker). The token
+ * bucket limits how often a domain's runs are admitted (GovernedMinotaurHost
+ * refuses an empty bucket before the payload starts); the debt counter is
+ * charged after a run. Neither limits what a running payload uses.
  *
  * Four major defects are visible in this implementation:
  *
