@@ -1,6 +1,6 @@
 # Retention policy (draft)
 
-Status: draft, 2026-12-05. This is a starting point for a lender to adopt or change, not legal advice. How long records must be kept is the lender's decision, made with its compliance team. Where this document names a rule from outside the repository it is from general knowledge and has not been checked against the current text.
+Status: draft, 2026-12-05. Owner decisions for lending recorded 2026-12-11 (see the end of this file). This is a starting point for a lender to adopt or change, not legal advice. How long records must be kept is the lender's decision, made with its compliance team. Where this document names a rule from outside the repository it is from general knowledge and has not been checked against the current text.
 
 ## What the kernel keeps
 
@@ -34,6 +34,13 @@ Status: draft, 2026-12-05. This is a starting point for a lender to adopt or cha
 - Where archives go and who may read them.
 - How file size is watched, and who acts on it.
 - Whether archives are kept in a place the writer cannot rewrite.
+
+## Owner decisions, 2026-12-11 (lending)
+
+- **Period:** a minimum of 25 months for exception and decision records, with the lender free to set longer (for mortgage rules, legal holds or its own policy). The 25 month figure is from general knowledge of Regulation B and has not been checked against the current rule text. The lender and its compliance team confirm it before relying on it. The kernel enforces no period, so this is a rule for the deployment, not something the software checks.
+- **Owner:** the lender's compliance officer owns the retention answer, the same function that holds the approver list (`docs/lending-approver-roles.md`).
+- **Archive location:** archives must be kept where the system that wrote them cannot rewrite them (write-once or separately controlled storage), with a published checkpoint so tampering would show. This is a deployment requirement. There is no archive or rotation tool yet, so nothing in the software does it today.
+- **Still open:** where archives go and who may read them, and how file size is watched and who acts on it.
 
 ## Not covered
 
