@@ -52,4 +52,4 @@ Adding or removing a person is a change to who can authorize overrides, so it ne
 
 ## Not decided here
 
-The `flag_code` format and retention are still open. The people and keys themselves are the lender's, and every approval run so far used fixture keys, not real people.
+The `flag_code` format was decided 2026-12-11 (see `docs/lending-first-operation.md`); retention is still open. The people and keys themselves are the lender's, and every approval run so far used fixture keys, not real people.

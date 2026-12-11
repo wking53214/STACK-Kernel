@@ -71,7 +71,7 @@ fn a_digest_must_be_64_lowercase_hex_characters() {
 
 #[test]
 fn an_identifier_is_strict_so_it_cannot_carry_a_name_or_an_email_or_break_the_resource() {
-    let too_long = "x".repeat(65);
+    let too_long = "x".repeat(97);
     for bad in ["", "two words", "a@b", "a/b", "a:b", "caf\u{e9}", "line\nbreak", too_long.as_str()] {
         assert_eq!(
             ExceptionRecord::new(APP, bad, REASON, "u").unwrap_err(),
@@ -92,4 +92,19 @@ fn the_operation_maps_to_the_placeholder_worker() {
     assert_eq!(OPERATION, "fair_lending.exception");
     assert_eq!(WORKER, WorkerKind::ReturnBytes);
     assert_eq!(policy_entry(), (OPERATION.to_owned(), WorkerKind::ReturnBytes));
+}
+
+#[test]
+fn a_flag_code_may_be_the_lens_check_and_classification_joined_with_a_dot() {
+    // The longest real pairing the Reg B lens produces is over 64 bytes, so
+    // flag_code allows 96. requested_by keeps its 64 byte limit.
+    let real = "statistical_outcome_equity_four_fifths.four_fifths_adverse_impact";
+    assert!(real.len() > 64 && real.len() <= 96);
+    assert!(ExceptionRecord::new(APP, real, REASON, "u").is_ok());
+    assert!(ExceptionRecord::new(APP, &"f".repeat(96), REASON, "u").is_ok());
+    assert!(ExceptionRecord::new(APP, &"f".repeat(97), REASON, "u").is_err());
+    assert_eq!(
+        ExceptionRecord::new(APP, "F", REASON, &"y".repeat(65)).unwrap_err(),
+        ExceptionError::BadId { field: "requested_by" }
+    );
 }
