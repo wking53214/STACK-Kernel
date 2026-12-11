@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The `flag_code` format for lending exceptions
+
+Decided 2026-12-11: `flag_code` is the Reg B lens finding's check name and classification joined with a dot, built from the lens output. The kernel still checks shape only. Because some real pairings are longer than 64 bytes, `flag_code` now allows up to 96 bytes; every other identifier keeps its 64 byte limit. One existing test changed: the strict identifier test now uses a 97 byte string, since a 65 byte `flag_code` is valid under the new limit. Nothing else about it changed.
+
 ### The first lending operation (stack-lending-exception)
 
 A new crate beside the domain-blind kernel. `ExceptionRecord` is a fair-lending exception reduced to digests and opaque identifiers, with strict validation; it gives the operation name (`fair_lending.exception`), the resource (`/fair-lending/exceptions/<application digest>`), and the canonical arguments and their SHA-256, which a `stack-capability/2` capability binds. `verify_exception` is the check a lender runs on a receipt before applying an override: it verifies the receipt log against keys and expectations the lender holds, requires an attempt matching the exact operation, resource and argument digest that completed cleanly, and returns the capability that authorized it.
