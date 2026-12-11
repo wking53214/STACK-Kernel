@@ -24,6 +24,10 @@ pub fn policy_entry() -> (String, WorkerKind) {
 }
 
 const MAX_ID_BYTES: usize = 64;
+/// The most a `flag_code` may hold. It is the lens's check name and
+/// classification joined with a dot, which can pass 64 bytes (the longest
+/// pairing the Reg B lens can produce is about 80).
+const MAX_FLAG_CODE_BYTES: usize = 96;
 
 /// Why a record could not be built.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -53,9 +57,9 @@ fn digest(field: &'static str, value: &str) -> Result<String, ExceptionError> {
     }
 }
 
-fn id(field: &'static str, value: &str) -> Result<String, ExceptionError> {
+fn id(field: &'static str, value: &str, max: usize) -> Result<String, ExceptionError> {
     let ok = !value.is_empty()
-        && value.len() <= MAX_ID_BYTES
+        && value.len() <= max
         && value
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-');
@@ -92,7 +96,7 @@ impl ExceptionRecord {
     ///
     /// # Errors
     /// A digest that is not 64 lowercase hex characters, or an identifier
-    /// that is empty, over 64 bytes, or outside `A-Z a-z 0-9 . _ -`.
+    /// that is empty, over 64 bytes (96 for `flag_code`), or outside `A-Z a-z 0-9 . _ -`.
     pub fn new(
         application_digest: &str,
         flag_code: &str,
@@ -101,9 +105,9 @@ impl ExceptionRecord {
     ) -> Result<Self, ExceptionError> {
         Ok(Self {
             application_digest: digest("application_digest", application_digest)?,
-            flag_code: id("flag_code", flag_code)?,
+            flag_code: id("flag_code", flag_code, MAX_FLAG_CODE_BYTES)?,
             reason_digest: digest("reason_digest", reason_digest)?,
-            requested_by: id("requested_by", requested_by)?,
+            requested_by: id("requested_by", requested_by, MAX_ID_BYTES)?,
         })
     }
 
