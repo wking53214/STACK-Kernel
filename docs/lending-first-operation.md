@@ -39,7 +39,7 @@ What the receipt proves: the kernel admitted this exact exception record at this
 - Approvers by role: **decided 2026-12-09.** Compliance staff only, from a named list, independent of the application's chain, with named alternates and no emergency bypass. The requester never approves. See `docs/lending-approver-roles.md`. The people themselves are the lender's to name.
 - Settling window: **decided 2026-12-05**, one hour.
 - `flag_code` format: **decided 2026-12-11**. It is the Reg B lens finding's `check` and `classification` joined with a dot (for example `statistical_outcome_equity_four_fifths.four_fifths_adverse_impact`). The lens exposes both on every `RegulatoryFinding` (`sentinel_os/regulatory_cassette_interface.py`) and has no single code field, so the lender's side builds the code from the finding and does not type it. The kernel checks shape only (letters, digits, dot, underscore, hyphen). Some real pairings pass 64 bytes, so `flag_code` allows 96; other identifiers stay at 64. A mistyped but well-formed code is accepted, and a lens rename changes the code, so the lender should build it from the lens output.
-- Retention: how long are exception records and receipts kept, and where?
+- Retention: **decided 2026-12-11**. A minimum of 25 months with the lender free to set longer (the figure is unverified against the current rule text and is for the lender's compliance team to confirm), owned by the lender's compliance officer, with archives kept where the writing system cannot rewrite them. No software enforces the period, and no archive or rotation tool exists yet. See `docs/retention-policy-draft.md`.
 - Is a version of this needed for the reversible case (one approver)?
 
 ## Not covered

@@ -33,7 +33,7 @@ Labels. HAVE: built and checked. PARTIAL: some of it. MISSING: not there. UNKNOW
 | Tamper-evident record of each decision | Hash-chained, signed receipts with an independent verifier (`stack-receipt`, EXECUTED). | HAVE | |
 | Check against the signer's own log | `stack_signet_signer::reconcile` (PR #109, EXECUTED). A library only, no command-line tool yet. | PARTIAL | |
 | History that survives a full rewrite | The mechanism is built (`signet_anchor`). Its protected home is not set up, so today it protects nothing (SIGNET README, INSPECTED). | PARTIAL | production |
-| Retention and deletion policy | `docs/retention-policy-draft.md` is a draft for the lender to decide. It found an engineering gap: the receipt log cannot be opened above 1 GiB and no rotation or archive tool exists. SIGNET's log holds digests only, never the bytes signed (INSPECTED). | PARTIAL | pilot |
+| Retention and deletion policy | `docs/retention-policy-draft.md` is a draft; the owner decisions for lending were recorded 2026-12-11 (25 months minimum, compliance officer owns it, write-once archives), and the lender confirms the figure. It found an engineering gap: the receipt log cannot be opened above 1 GiB and no rotation or archive tool exists. SIGNET's log holds digests only, never the bytes signed (INSPECTED). | PARTIAL | pilot |
 
 ## 4. How it is built
 

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Lending retention decisions
+
+Recorded 2026-12-11 in `docs/retention-policy-draft.md`: a minimum of 25 months for exception and decision records with the lender free to set longer (the figure is unverified against the current rule text), owned by the lender's compliance officer, and archives kept where the writing system cannot rewrite them. Documentation only. The software enforces no period, and the archive and rotation tool still does not exist.
+
 ### The `flag_code` format for lending exceptions
 
 Decided 2026-12-11: `flag_code` is the Reg B lens finding's check name and classification joined with a dot, built from the lens output. The kernel still checks shape only. Because some real pairings are longer than 64 bytes, `flag_code` now allows up to 96 bytes; every other identifier keeps its 64 byte limit. One existing test changed: the strict identifier test now uses a 97 byte string, since a 65 byte `flag_code` is valid under the new limit. Nothing else about it changed.
