@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### `stack-reconcile` command (stack-signet-signer)
+
+A command-line wrapper over the existing `reconcile` check: `stack-reconcile --receipt-log LOG --signet-log LOG [--signet-log LOG ...] --purpose NAME`. Repeat `--signet-log` for a rotated SIGNET log, oldest first. Exit 0 when the logs agree, 1 for a receipt SIGNET has no record of or a signature that differs, 3 when only signatures with no receipt remain (expected at the tail), 2 for bad arguments, 4 for an unreadable file. The comparison is unchanged. It does not verify SIGNET's own log chain (`signet verify-log`) or the receipts' signatures, and it is a check you run, not a monitor. Its tests use a real receipt log and SIGNET lines synthesized from it; the shape of a real SIGNET line is held by the existing `real_signet_log` test.
+
 ### Retiring a full receipt log (stack-receipt)
 
 New `stack_receipt::rotate` module and `stack-receipt-archive` tool. With the kernel stopped, `retire` verifies the live log, copies it into an archive directory, checks the copy, writes a handover note (segment number, record count, head hash, file SHA-256, previous note's hash) and only then removes the live file, so the kernel's next open starts a fresh log. `check` re-proves every segment and link, and `status` warns at 70% of the 1 GiB cap. The notes are hash-chained, not signed (the tool holds no key): removal of the newest segments is detected only against a published last-note hash. Offline only. The use store and replay store are untouched. No existing code or test changed.
