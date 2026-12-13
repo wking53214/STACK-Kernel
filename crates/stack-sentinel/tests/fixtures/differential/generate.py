@@ -90,7 +90,10 @@ def decision(i, input_data, **extra):
                policy_parameters={"threshold": 0.7, "ceiling": 1e16, "floor": 1e-05},
                reason="decision \u00e9 with \"quotes\" and a \\ backslash",
                decision_output={"approved": True, "confidence": 0.1 + 0.2,
-                                "gate": {"position": "omega", "outcome": "pass"}},
+                                # the record the sentinel_os writer stamps
+                                # (canonical_fields.gate_record)
+                                "gate": {"name": "ivr:standard-ivr:2.0.3",
+                                         "position": "omega", "outcome": "pass"}},
                previous_value=0.5, applied_value=0.6,
                data={"parameter_changed": True, "note": "caf\u00e9 \u2615"})
     row.update(extra)
@@ -415,6 +418,26 @@ def receipts_cases(base):
     case("edit_input_data_rechained", name, base, ps)
     ps = pairs(base); ps[second][1]["subject_digest"] = None; rechain(ps, second)
     case("strip_subject_digest_rechained", name, base, ps)
+    # The CNS gate record (twin_custody.verify_gate_record) and the binding
+    # cutover (twin_custody.binding_downgrade), each rechained so only the
+    # re-derivation can catch it.
+    gate_edits = [
+        ("gate_outcome_contradicts_output", lambda g: g.update(outcome="terminal_breach")),
+        ("gate_names_another_cassette", lambda g: g.update(name="mortgage:other:1.0.3")),
+        ("gate_position_alpha", lambda g: g.update(position="alpha")),
+        ("gate_name_removed", lambda g: g.pop("name")),
+        ("gate_extra_key", lambda g: g.update(extra=1)),
+    ]
+    for label, edit in gate_edits:
+        ps = pairs(base); edit(ps[second][1]["decision_output"]["gate"]); rechain(ps, second)
+        case(f"{label}_rechained", name, base, ps)
+    ps = pairs(base); ps[second][1]["decision_output"]["approved"] = False; rechain(ps, second)
+    case("output_flipped_under_a_pass_gate_rechained", name, base, ps)
+    ps = pairs(base); del ps[second][1]["decision_output"]["gate"]; rechain(ps, second)
+    case("strip_gate_after_binding_rechained", name, base, ps)
+    ps = pairs(base); del ps[second][1]["decision_output"]["gate"]
+    ps[second][1]["subject_digest"] = None; rechain(ps, second)
+    case("strip_digest_and_gate_after_binding_rechained", name, base, ps)
     for k in (first, second):
         ps = pairs(base); ps[k][1]["shuffle_seed"] = "0" * 64; rechain(ps, k)
         case(f"forge_seed_row{k}_rechained", name, base, ps)

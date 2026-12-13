@@ -62,7 +62,7 @@
 //! |---|---|---|
 //! | `VERIFIED` | every row and the anchor hold | export, anchor, key |
 //! | `TAMPERED` | a hash, a link or a signature does not hold | export (a key for signatures) |
-//! | `TRANSPLANTED` | `subject_digest` is not the CNS digest of the row's own `input_data` | export |
+//! | `TRANSPLANTED` | `subject_digest` is not the CNS digest of the row's own `input_data`, a decision's gate record is not the one its output amounts to, or a decision after the first bound one is unbound | export |
 //! | `SEED_FORGED` | a `shuffle_seed` does not re-derive under a held key | export, key |
 //! | `TRUNCATED` | the chain is shorter than, or differs from, its signed anchor | export, anchor, key |
 //! | `UNATTESTED` | an unsigned claim after the `attestation_policy` marker, or a key the auditor does not trust | export, key |

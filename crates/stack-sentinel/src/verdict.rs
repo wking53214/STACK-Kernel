@@ -186,6 +186,24 @@ pub enum Reason {
     /// is not `UNATTESTED`, which concerns signatures and keys, and no key
     /// or anchor the auditor supplies repairs it, so it is TERMINAL_BREACH.
     SubjectDigestMissing,
+    /// A decision's CNS gate record (`output["gate"]`) is not the one its own
+    /// output and `cassette_version` amount to
+    /// (`twin_custody.verify_gate_record`): a PASS over a refusal, another
+    /// cassette's name, a position other than `omega`, or any other shape.
+    /// Re-derived from the row, never read off it, so recomputing
+    /// `current_hash` does not hide it.
+    GateRecordMismatch,
+    /// A decision carries the writer's own gate record but no
+    /// `subject_digest`: the writer stamps both or neither, so this is what
+    /// stripping the digest from a bound row leaves. A legacy row whose
+    /// output holds a caller's own `"gate"` key (anything other than the
+    /// writer's stamp) is not this.
+    GateWithoutSubjectDigest,
+    /// A decision with no `subject_digest` or no gate record after an earlier
+    /// decision on the chain was bound (`twin_custody.binding_downgrade`).
+    /// Judged by default, as the Python walk does; independent of
+    /// `VerifierConfig::require_subject_digest`.
+    BindingDowngrade,
     /// `shuffle_seed` does not re-derive under any held key.
     SeedNotDerived,
     /// `shuffle_seed` re-derives only under a retired key.
@@ -234,7 +252,12 @@ impl Reason {
         use Reason::*;
         match self {
             ChainBroken | HashMismatch | RecomputeFailed | SignatureInvalid => Verdict::Tampered,
-            SubjectDigestMismatch | SubjectNotEncodable | SubjectDigestMissing => Verdict::Transplanted,
+            SubjectDigestMismatch
+            | SubjectNotEncodable
+            | SubjectDigestMissing
+            | GateRecordMismatch
+            | GateWithoutSubjectDigest
+            | BindingDowngrade => Verdict::Transplanted,
             SeedNotDerived | SeedRetiredKey | SeedUnverifiable => Verdict::SeedForged,
             UnsignedAfterPolicy
             | SignatureUnknownKey
@@ -277,6 +300,9 @@ impl Reason {
             SubjectDigestMismatch => "subject_digest_mismatch",
             SubjectNotEncodable => "subject_not_encodable",
             SubjectDigestMissing => "subject_digest_missing",
+            GateRecordMismatch => "gate_record_mismatch",
+            GateWithoutSubjectDigest => "gate_without_subject_digest",
+            BindingDowngrade => "binding_downgrade",
             SeedNotDerived => "seed_not_derived",
             SeedRetiredKey => "seed_retired_key",
             SeedUnverifiable => "seed_unverifiable",
@@ -298,7 +324,7 @@ impl Reason {
     }
 
     /// Every reason, for exhaustive tests and dashboards.
-    pub const ALL: [Reason; 24] = [
+    pub const ALL: [Reason; 27] = [
         Reason::ChainBroken,
         Reason::HashMismatch,
         Reason::RecomputeFailed,
@@ -306,6 +332,9 @@ impl Reason {
         Reason::SubjectDigestMismatch,
         Reason::SubjectNotEncodable,
         Reason::SubjectDigestMissing,
+        Reason::GateRecordMismatch,
+        Reason::GateWithoutSubjectDigest,
+        Reason::BindingDowngrade,
         Reason::SeedNotDerived,
         Reason::SeedRetiredKey,
         Reason::SeedUnverifiable,

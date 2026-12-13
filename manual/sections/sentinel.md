@@ -52,7 +52,7 @@ def _ledger_dumps(obj: Any) -> bytes:
 |---|---|
 | `VERIFIED` | Every row and the anchor hold. |
 | `TAMPERED` | A hash, a link or a signature does not hold. |
-| `TRANSPLANTED` | A row's `subject_digest` is not the CNS digest of its own `input_data`, so a verdict was moved onto other content. |
+| `TRANSPLANTED` | A row's `subject_digest` is not the CNS digest of its own `input_data`, so a verdict was moved onto other content; or a decision's CNS gate record is not the one its own output amounts to; or a decision after the first bound one carries no digest or no gate record. |
 | `SEED_FORGED` | A `shuffle_seed` does not re-derive under a held key, so the agent, not the server, chose the gate order. |
 | `TRUNCATED` | The chain is shorter than, or differs from, its signed anchor. |
 | `UNATTESTED` | An unsigned claim after the `attestation_policy` marker, or a signature by a key the auditor does not trust. |
@@ -143,9 +143,9 @@ pub(crate) fn digest_matches(key: &SecretKey, msg: &[u8], candidate: &str) -> bo
 
 The last three are deliberate departures from the Python tool, which accepts all three cases. `VerifierConfig::python_compatible()` restores Python's behaviour for parity testing; it is not meant for audits.
 
-**Parity with Python.** A differential test runs two programs on the same inputs and compares the answers. A script ran the real Python tool on 211 mutated exports and recorded its output for the Rust test to replay. Verdict word, row id, anchor note and exit code matched in every case, under `python_compatible()`.
+**Parity with Python.** A differential test runs two programs on the same inputs and compares the answers. A script ran the real Python tool on 219 mutated exports and recorded its output for the Rust test to replay. Verdict word, row id, anchor note and exit code matched in every case, under `python_compatible()`.
 
-Python printed TAMPERED 94 times, VERIFIED 76, TRUNCATED 22, UNATTESTED 10, SEED_FORGED 4 and TRANSPLANTED 3, and refused 2 for lack of a key. A separate corpus of 442 JSON texts matched Python's `json.dumps` byte for byte in both separator styles, and matched the CNS digest.
+Python printed TAMPERED 92 times, VERIFIED 76, TRUNCATED 22, TRANSPLANTED 13, UNATTESTED 10 and SEED_FORGED 4, and refused 2 for lack of a key (regenerated 2026-12-13 against sentinel_os `280a29f`). A separate corpus of 442 JSON texts matched Python's `json.dumps` byte for byte in both separator styles, and matched the CNS digest.
 
 On one tampered export, with row 3's `reason` edited and nothing rechained, Python prints the first line and Rust the second:
 
@@ -198,6 +198,7 @@ RETRY resolves as reject: nothing changed, and the caller may resubmit with the 
 | TAMPERED `recompute_failed`: a required column is missing or has the wrong shape | TERMINAL_BREACH | quarantine | The canonical form cannot be rebuilt, so the row cannot match its hash. Python crashes on two of these shapes. |
 | TAMPERED `signature_invalid`: a signature does not match under the key it names | TERMINAL_BREACH | quarantine | The claim, its chain position or, for `abv3`, the row content changed after signing. A rechained tail trips it too. |
 | TRANSPLANTED `subject_digest_mismatch`, `subject_not_encodable` | TERMINAL_BREACH | quarantine | A verdict was moved onto content it was not issued for. Rechaining does not hide it, because the digest is recomputed from content. |
+| TRANSPLANTED `gate_record_mismatch`, `gate_without_subject_digest`, `binding_downgrade` | TERMINAL_BREACH | quarantine | The decision's gate record is not the one its own output and `cassette_version` amount to, or the binding was stripped from a decision written after binding began. Re-derived from the row, so rechaining does not hide it. |
 | SEED_FORGED `seed_not_derived`, `seed_retired_key` | TERMINAL_BREACH | quarantine | The server did not fix the gate order under a key the auditor trusts. |
 | SEED_FORGED `seed_unverifiable`: a seed is present but no key is held | RETRY | reject | Supplying the key can change the answer. It is reachable only by calling `deep_verify_row` directly. |
 | UNATTESTED `unsigned_after_policy` | TERMINAL_BREACH | quarantine | After the marker every claim must be signed. Stripping a signature and rechaining is exactly this attack. |

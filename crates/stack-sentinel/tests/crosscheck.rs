@@ -470,6 +470,12 @@ fn edge_cases() -> Vec<Edge> {
                 outcome(2, None, None),
                 "Rust refuses more than max_keys (64) keys; Python takes any number",
             )),
+            "nesting_5000_deep" | "integer_5000_digits" | "utf8_bom_prefix" => Some((
+                outcome(1, Some("TAMPERED"), Some("-")),
+                outcome(1, None, None),
+                "both refuse the export (exit 1); since sentinel_os round 6 (R6-6) Python names a malformed export \
+                 TAMPERED row=-, while Rust refuses it as malformed input and prints no verdict",
+            )),
             "env_key_only" => Some((
                 outcome(0, Some("VERIFIED"), None),
                 outcome(2, None, None),
@@ -484,7 +490,7 @@ fn edge_cases() -> Vec<Edge> {
 /// Twelve hand-built inputs that probe where the two parsers and loaders could
 /// differ: duplicate keys, deep nesting, huge integers, lone surrogates, NaN, a
 /// byte-order mark, key-file size and count, and keys given only by the
-/// environment. Six must agree with each other. On the other six the test pins
+/// environment. Three must agree with each other. On the other nine the test pins
 /// exactly how they differ, so a change to either program shows up here.
 #[test]
 #[ignore = "needs SENTINEL_OS_DIR (a sentinel_os checkout) and PYTHON (an interpreter with its dependencies); run with --ignored"]
