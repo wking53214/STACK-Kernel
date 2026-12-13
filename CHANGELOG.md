@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Retiring a full receipt log (stack-receipt)
+
+New `stack_receipt::rotate` module and `stack-receipt-archive` tool. With the kernel stopped, `retire` verifies the live log, copies it into an archive directory, checks the copy, writes a handover note (segment number, record count, head hash, file SHA-256, previous note's hash) and only then removes the live file, so the kernel's next open starts a fresh log. `check` re-proves every segment and link, and `status` warns at 70% of the 1 GiB cap. The notes are hash-chained, not signed (the tool holds no key): removal of the newest segments is detected only against a published last-note hash. Offline only. The use store and replay store are untouched. No existing code or test changed.
+
 ### Lending retention decisions
 
 Recorded 2026-12-11 in `docs/retention-policy-draft.md`: a minimum of 25 months for exception and decision records with the lender free to set longer (the figure is unverified against the current rule text), owned by the lender's compliance officer, and archives kept where the writing system cannot rewrite them. Documentation only. The software enforces no period, and the archive and rotation tool still does not exist.

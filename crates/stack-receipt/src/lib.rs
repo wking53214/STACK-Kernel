@@ -39,6 +39,7 @@ pub mod encode;
 pub mod log;
 pub mod record;
 pub mod recorder;
+pub mod rotate;
 pub mod sign;
 pub mod verify;
 
