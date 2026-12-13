@@ -429,10 +429,16 @@ fn stripped() -> (Vec<Object>, Vec<Object>) {
 }
 
 #[test]
-fn a_stripped_subject_digest_passes_when_not_required_as_today() {
+fn a_stripped_subject_digest_is_transplanted_even_when_not_required() {
+    // The decision keeps the writer's gate record, so stripping its digest
+    // leaves a stamp with nothing binding it, as sentinel_os's
+    // twin_custody.verify_gate_record reports since a4174f5.
     let (rows, anchored) = stripped();
     let s = run_with(requiring(false), POST, &rows, &anchored);
-    assert_eq!(s.report.verdict(), Verdict::Verified, "{}", s.report.render());
+    let f = s.report.finding.as_ref().unwrap();
+    assert_eq!(f.reason, stack_sentinel::Reason::GateWithoutSubjectDigest, "{}", s.report.render());
+    assert_eq!(s.report.verdict(), Verdict::Transplanted);
+    assert_eq!(f.row_id, Some(4));
     let o = json(&s);
     assert_eq!(o["subject_digest_required"], Value::Bool(false));
     let lim = strings(&o["limitations"]);

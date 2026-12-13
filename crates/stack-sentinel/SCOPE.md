@@ -22,6 +22,13 @@ The record states it in a fixed field:
 * every present `subject_digest` is the CNS digest of the row's own
   `input_data`; every present `shuffle_seed` re-derives, and every present
   signature verifies, under a key the auditor trusts;
+* every `governance_decision` carrying a `subject_digest` and a `"gate"`
+  key in its output carries exactly the gate record the writer stamps,
+  re-derived from the row (`name` = `cassette_version`, `position` =
+  `omega`, `outcome` from `approved` then `safe`, `true` only passes); no
+  decision without a digest carries that stamp; and after the first decision
+  carrying a `subject_digest`, every later decision carries both
+  (`twin_custody.verify_gate_record`, `twin_custody.binding_downgrade`);
 * after the chain's first `attestation_policy` marker, no row makes an
   `authorized_by` claim without a signature;
 * a head anchor was supplied, its HMAC verifies under a trusted key (its
@@ -51,7 +58,7 @@ The six words, their exit codes and the default CLI output are unchanged
 |---|---|---|
 | `VERIFIED` (exit 0) | section 1, nothing more | none |
 | `TAMPERED` (exit 1) | a hashed column, a link or a signature does not hold | `chain_broken`, `hash_mismatch`, `recompute_failed`, `signature_invalid` |
-| `TRANSPLANTED` (exit 1) | a decision's subject binding fails | `subject_digest_mismatch`, `subject_not_encodable`, `subject_digest_missing` (only with `require_subject_digest`) |
+| `TRANSPLANTED` (exit 1) | a decision's subject binding or gate record fails | `subject_digest_mismatch`, `subject_not_encodable`, `gate_record_mismatch`, `gate_without_subject_digest`, `binding_downgrade`, `subject_digest_missing` (only with `require_subject_digest`) |
 | `SEED_FORGED` (exit 1) | a `shuffle_seed` does not re-derive under a trusted key | `seed_not_derived`, `seed_retired_key`, `seed_unverifiable` |
 | `TRUNCATED` (exit 1) | the chain is shorter than, or differs from, its anchor; **or no anchor could be judged** | `tail_missing`, `head_mismatch`, `anchor_missing`, `anchor_unreadable`, `anchor_invalid`, `anchor_unknown_key`, `anchor_unverifiable`, `anchor_retired_key`, `anchor_makes_no_claim` |
 | `UNATTESTED` (exit 1) | an unsigned claim after the policy marker, or a key the auditor does not trust | `unsigned_after_policy`, `signature_unknown_key`, `signature_unknown_key_after_policy`, `signature_retired_key`, `signature_unverifiable` |
@@ -191,6 +198,11 @@ edits each of these on a fixture row (`timestamp`, `call_sid`,
 
 ## 6. Options that change what is judged
 
+* Always on, as in the Python: once a decision carrying a `subject_digest`
+  has been passed, a later decision with no digest or no gate record is
+  `TRANSPLANTED` `binding_downgrade`. A chain stripped of every binding from
+  its first bound decision on shows no cutover; the anchor and signatures are
+  what catch that.
 * `VerifierConfig::require_subject_digest` (default false, the Python
   behaviour). When true, a `governance_decision` after the first row that
   shows the receipts layer had begun (an `attestation_policy` marker, or a
@@ -216,8 +228,11 @@ The name itself is not reported in the scope record.
 
 ## 8. Not established by any test here
 
-* That the hashed columns mean what the writer intended: the verifier
-  checks bytes, not semantics.
+* That the hashed columns mean what the writer intended: beyond the subject
+  binding and the gate record (section 1), the verifier checks bytes, not
+  semantics. In particular an output whose `approved` and `safe` disagree
+  is read as `approved` says, as the Python reads every row already
+  written; the sentinel_os writer refuses such an output since `280a29f`.
 * Which person stands behind a key.
 * Cross-language agreement beyond the checked-in differential corpus: the
   live cross-check against `sentinel_os` (`tests/crosscheck.rs`) is ignored

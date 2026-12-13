@@ -127,13 +127,13 @@
    "ai_cost": null,
    "applied_value": 0.6,
    "authorized_by": "harness:production",
-   "authorized_by_sig": "abv3.acdf8e81f938b3ca.66204988048b35f602c2b127bf266bf4d07deadece6baab8b45cb7ae58afedad",
+   "authorized_by_sig": "abv3.acdf8e81f938b3ca.5abffb8fbd304a873c9ba1375442a59954df0e44a1de086ea2f5272615c5efe9",
    "call_sid": null,
    "cassette_code_hash": null,
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "ivr:standard-ivr:2.0.3",
-   "current_hash": "7a0c6031e0bae39b45119bc898f9639fc2b9a419b8e3abeac5a6a47a8c8e9568",
+   "current_hash": "80ebeeb5618203c15bb24b869b28d16bfd86ecde90bdf7c446eeae7ea3e74f7b",
    "data": {
     "note": "caf\u00e9 \u2615",
     "parameter_changed": true
@@ -143,6 +143,7 @@
     "approved": true,
     "confidence": 0.30000000000000004,
     "gate": {
+     "name": "ivr:standard-ivr:2.0.3",
      "outcome": "pass",
      "position": "omega"
     }
@@ -195,7 +196,7 @@
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "ivr:standard-ivr:2.0.3",
-   "current_hash": "ba0beecf4b2e83b68c31d57ce4b9fa7d9dc945f6dff2de6c25287a933fdefa28",
+   "current_hash": "52fbe0d63b6fc2290d69597f2c911d4fb6d3b3d3ee9f1bf1c497dce9b4fd248f",
    "data": {
     "note": "caf\u00e9 \u2615",
     "parameter_changed": true
@@ -205,6 +206,7 @@
     "approved": true,
     "confidence": 0.30000000000000004,
     "gate": {
+     "name": "ivr:standard-ivr:2.0.3",
      "outcome": "pass",
      "position": "omega"
     }
@@ -225,7 +227,7 @@
     "floor": 1e-05,
     "threshold": 0.7
    },
-   "previous_hash": "7a0c6031e0bae39b45119bc898f9639fc2b9a419b8e3abeac5a6a47a8c8e9568",
+   "previous_hash": "80ebeeb5618203c15bb24b869b28d16bfd86ecde90bdf7c446eeae7ea3e74f7b",
    "previous_value": 0.5,
    "reason": "decision \u00e9 with \"quotes\" and a \\ backslash",
    "record_kind": "governance_decision",
@@ -248,7 +250,7 @@
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": null,
-   "current_hash": "0b018ebf25d6732b3899f0dde412f2f7f5283011320091a1b8221d45448f3590",
+   "current_hash": "da35eec062aef52e5857e3f7a7c5e8fde64f11fb88d6a691af73163fee17af16",
    "data": null,
    "decision_hash": null,
    "decision_output": null,
@@ -276,7 +278,7 @@
    "node": "ivr",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "ba0beecf4b2e83b68c31d57ce4b9fa7d9dc945f6dff2de6c25287a933fdefa28",
+   "previous_hash": "52fbe0d63b6fc2290d69597f2c911d4fb6d3b3d3ee9f1bf1c497dce9b4fd248f",
    "previous_value": null,
    "reason": null,
    "record_kind": "observed_event",
@@ -293,13 +295,13 @@
    "ai_cost": null,
    "applied_value": null,
    "authorized_by": "dpo:acme",
-   "authorized_by_sig": "abv2.acdf8e81f938b3ca.e59bb2756500f0a06af489d7fe61670b03732eb50c83c24fdd14dbf285eca82e",
+   "authorized_by_sig": "abv2.acdf8e81f938b3ca.0c8b6f9847ef6b140ef484c4e005ec35ca0d2e7a181c31671f445b354966d4da",
    "call_sid": null,
    "cassette_code_hash": null,
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "contract:v1",
-   "current_hash": "c92458ea9e4803c6a1887961ed4a8a1026bca21dc2bd8307cce03b195fe5f2de",
+   "current_hash": "54b25e5ffa2e7368efab3882233c9dcdf67bd43b9c8177a2d5983fa3f57545dd",
    "data": {
     "approval_reference": "APR-1",
     "counterparty": "acme",
@@ -323,7 +325,7 @@
    "node": "dpo",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "0b018ebf25d6732b3899f0dde412f2f7f5283011320091a1b8221d45448f3590",
+   "previous_hash": "da35eec062aef52e5857e3f7a7c5e8fde64f11fb88d6a691af73163fee17af16",
    "previous_value": null,
    "reason": null,
    "record_kind": "contract_egress",
@@ -340,13 +342,13 @@
    "ai_cost": null,
    "applied_value": null,
    "authorized_by": "auditor:jane-doe",
-   "authorized_by_sig": "abv2.acdf8e81f938b3ca.f4994df698618dfa4766a56c702f2ccbdd3bb023bc8daa05cea36f7a4c14180f",
+   "authorized_by_sig": "abv2.acdf8e81f938b3ca.33fb431bee06c0342834dcbad2356c554d327151c3e057a55354f017d93d571a",
    "call_sid": null,
    "cassette_code_hash": null,
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "ivr:standard-ivr:2.0.3",
-   "current_hash": "6f93c22b90f85d83da731a698b3429fc5c83279447b5f29b887111812b7db5d9",
+   "current_hash": "2861fddfd8c68e4aa260c622efe62aa448ddd80556f2f1d4cc1aa3160631c547",
    "data": null,
    "decision_hash": null,
    "decision_output": {
@@ -358,7 +360,7 @@
    "node": "billing_queue",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "c92458ea9e4803c6a1887961ed4a8a1026bca21dc2bd8307cce03b195fe5f2de",
+   "previous_hash": "54b25e5ffa2e7368efab3882233c9dcdf67bd43b9c8177a2d5983fa3f57545dd",
    "previous_value": null,
    "reason": "corrected",
    "record_kind": "decision_supersession",
@@ -366,7 +368,7 @@
    "shadow_run_hash": null,
    "shuffle_seed": null,
    "subject_digest": null,
-   "supersedes_hash": "7a0c6031e0bae39b45119bc898f9639fc2b9a419b8e3abeac5a6a47a8c8e9568",
+   "supersedes_hash": "80ebeeb5618203c15bb24b869b28d16bfd86ecde90bdf7c446eeae7ea3e74f7b",
    "supersedes_id": 3,
    "timestamp": "2026-09-30T00:00:07+00:00"
   },
@@ -375,13 +377,13 @@
    "ai_cost": null,
    "applied_value": 0.6,
    "authorized_by": "harness:production",
-   "authorized_by_sig": "abv3.acdf8e81f938b3ca.f58d7eae4d297eaf066b50965680ec6309d779034eddeaf2ab2e1c7dd1fdff2d",
+   "authorized_by_sig": "abv3.acdf8e81f938b3ca.06fe9a8c409a8d738404113cf38e469287091897c71fd7bd15c3ff1de0de9b51",
    "call_sid": null,
    "cassette_code_hash": null,
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "ivr:standard-ivr:2.0.3",
-   "current_hash": "1351825d2076dff645522228e306fd7891dbb68ed16f9a3253dda3aff3f42457",
+   "current_hash": "072b60e001f18d121af59320ee103bfdc2490c833816b345f57d100d35bb00cc",
    "data": {
     "note": "caf\u00e9 \u2615",
     "parameter_changed": true
@@ -391,6 +393,7 @@
     "approved": true,
     "confidence": 0.30000000000000004,
     "gate": {
+     "name": "ivr:standard-ivr:2.0.3",
      "outcome": "pass",
      "position": "omega"
     }
@@ -408,13 +411,13 @@
     "floor": 1e-05,
     "threshold": 0.7
    },
-   "previous_hash": "6f93c22b90f85d83da731a698b3429fc5c83279447b5f29b887111812b7db5d9",
+   "previous_hash": "2861fddfd8c68e4aa260c622efe62aa448ddd80556f2f1d4cc1aa3160631c547",
    "previous_value": 0.5,
    "reason": "decision \u00e9 with \"quotes\" and a \\ backslash",
    "record_kind": "governance_decision",
    "replaces_hash": null,
    "shadow_run_hash": null,
-   "shuffle_seed": "91dd574d11c4748f7515d4cb289d6c92807e8c8dc1c5c8989dd9e59187b50250",
+   "shuffle_seed": "59e8ac69284aec7a17b99f41154d2c09066c95bc6f6489e4c8dcb515fcf6ffb1",
    "subject_digest": "1a30d75e49ea10b726ae04a3e72df53df1376d177b9195564e074ab3987d569c",
    "supersedes_hash": null,
    "supersedes_id": null,
@@ -431,12 +434,12 @@
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "ivr:standard-ivr:2.0.3",
-   "current_hash": "0814504aab4bf9ba2d1f805a4c745468f570c82961a8402186dc704505aadcbe",
+   "current_hash": "4ec82c67d513d334fb92a9452bc83d5cc82648eeabb847e31afc0912ac4e27d4",
    "data": {
     "human_selection": "b",
     "rationale": "reviewer \u00e9"
    },
-   "decision_hash": "1351825d2076dff645522228e306fd7891dbb68ed16f9a3253dda3aff3f42457",
+   "decision_hash": "072b60e001f18d121af59320ee103bfdc2490c833816b345f57d100d35bb00cc",
    "decision_output": {
     "recommended": "a"
    },
@@ -446,7 +449,7 @@
    "node": "review",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "1351825d2076dff645522228e306fd7891dbb68ed16f9a3253dda3aff3f42457",
+   "previous_hash": "072b60e001f18d121af59320ee103bfdc2490c833816b345f57d100d35bb00cc",
    "previous_value": null,
    "reason": null,
    "record_kind": "human_selection",
@@ -469,7 +472,7 @@
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "reg:tcpa:1",
-   "current_hash": "f7c2f4526f062ef325c176d8bfed14a6bfc8b32b00dd265207bd9dd89ecca6b9",
+   "current_hash": "ac0da9764253d124a2a58774103b318eef3819fb7ebea5a2205941e4ad6d0bd6",
    "data": {
     "action": "disclose",
     "check": "consent",
@@ -486,7 +489,7 @@
    "node": "reg",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "0814504aab4bf9ba2d1f805a4c745468f570c82961a8402186dc704505aadcbe",
+   "previous_hash": "4ec82c67d513d334fb92a9452bc83d5cc82648eeabb847e31afc0912ac4e27d4",
    "previous_value": null,
    "reason": null,
    "record_kind": "regulatory_disclosure",
@@ -509,7 +512,7 @@
    "cassette_hash": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
    "cassette_snapshot": null,
    "cassette_version": "ivr:standard-ivr:2.0.4",
-   "current_hash": "41344d5ddb9eaff6964bb19496b6e64d3b265048a5163124c2e718d9b349fcad",
+   "current_hash": "53d0d999d8f43ad817361c26e346ee715f380c6c88e5972fa5f4e23776c54e97",
    "data": {
     "parameter_changed": false,
     "record_kind": "cassette_binding"
@@ -522,7 +525,7 @@
    "node": "ivr:standard-ivr:2.0.4",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "f7c2f4526f062ef325c176d8bfed14a6bfc8b32b00dd265207bd9dd89ecca6b9",
+   "previous_hash": "ac0da9764253d124a2a58774103b318eef3819fb7ebea5a2205941e4ad6d0bd6",
    "previous_value": null,
    "reason": null,
    "record_kind": "cassette_binding",
@@ -545,7 +548,7 @@
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "mortgage:v1",
-   "current_hash": "965822ef430dcb524a3969b3a0086fdd2fce984e17d9c191bd4ae625e8a0aeb0",
+   "current_hash": "03735d08e474ff8091c82df8ab54fd50d1aaad0e47eeccbf35980eee4425c80f",
    "data": {
     "recommendation_kind": "loan_mod",
     "subject": "loan-1"
@@ -562,7 +565,7 @@
    "node": "shadow",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "41344d5ddb9eaff6964bb19496b6e64d3b265048a5163124c2e718d9b349fcad",
+   "previous_hash": "53d0d999d8f43ad817361c26e346ee715f380c6c88e5972fa5f4e23776c54e97",
    "previous_value": null,
    "reason": null,
    "record_kind": "recommendation_shadow_run",
@@ -585,7 +588,7 @@
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": null,
-   "current_hash": "e964887322eb0f5b331c2d82a85de85926a21f198566671acc555838787014af",
+   "current_hash": "b7bd743f09159a313abe63a9c3dd6e13c79a1f2bee9c7c779332a52998f0037b",
    "data": null,
    "decision_hash": null,
    "decision_output": {
@@ -599,12 +602,12 @@
    "node": "shadow",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "965822ef430dcb524a3969b3a0086fdd2fce984e17d9c191bd4ae625e8a0aeb0",
+   "previous_hash": "03735d08e474ff8091c82df8ab54fd50d1aaad0e47eeccbf35980eee4425c80f",
    "previous_value": null,
    "reason": null,
    "record_kind": "recommendation_shadow_score",
    "replaces_hash": null,
-   "shadow_run_hash": "965822ef430dcb524a3969b3a0086fdd2fce984e17d9c191bd4ae625e8a0aeb0",
+   "shadow_run_hash": "03735d08e474ff8091c82df8ab54fd50d1aaad0e47eeccbf35980eee4425c80f",
    "shuffle_seed": null,
    "subject_digest": null,
    "supersedes_hash": null,
@@ -622,11 +625,11 @@
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "mortgage:v1",
-   "current_hash": "b8b08d8c8b323cf5485c259f4da329d77f0407334e41e10cbd1388bb78ad71f0",
+   "current_hash": "d8a3d7df44a6952e3ce16002ce823251e4eddbdd3eade3f13d9ff200ae287eb8",
    "data": {
     "discovered_at": "2026-09-30T00:00:00+00:00",
     "harm_kind": "financial",
-    "harmed_decision": "7a0c6031e0bae39b45119bc898f9639fc2b9a419b8e3abeac5a6a47a8c8e9568",
+    "harmed_decision": "80ebeeb5618203c15bb24b869b28d16bfd86ecde90bdf7c446eeae7ea3e74f7b",
     "subject": "loan-1"
    },
    "decision_hash": null,
@@ -639,7 +642,7 @@
    "node": "harm",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "e964887322eb0f5b331c2d82a85de85926a21f198566671acc555838787014af",
+   "previous_hash": "b7bd743f09159a313abe63a9c3dd6e13c79a1f2bee9c7c779332a52998f0037b",
    "previous_value": null,
    "reason": null,
    "record_kind": "outcome_harm_event",
@@ -656,13 +659,13 @@
    "ai_cost": null,
    "applied_value": null,
    "authorized_by": "auditor:jane-doe",
-   "authorized_by_sig": "8007d9304c18c4cf4116186e93151a01dea301681c9b4b88634c2b1d72894eaf",
+   "authorized_by_sig": "bd0de338ff4cd66b1df1dc617e3692095d00f101540c60a0dd4c5507f245b659",
    "call_sid": null,
    "cassette_code_hash": null,
    "cassette_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
    "cassette_snapshot": null,
    "cassette_version": "reg:tcpa:1",
-   "current_hash": "a61c25a4258f15d925e88e963e760d2df1712d6bddb1cec6dc8a1aff30efd3fc",
+   "current_hash": "f93ffc46cbd68f14766d674415133415dd602b23f3628861831b964187c60423",
    "data": {
     "mode": "enforce",
     "regulation": "TCPA"
@@ -675,7 +678,7 @@
    "node": "reg",
    "outcome_obligation": null,
    "policy_parameters": null,
-   "previous_hash": "b8b08d8c8b323cf5485c259f4da329d77f0407334e41e10cbd1388bb78ad71f0",
+   "previous_hash": "d8a3d7df44a6952e3ce16002ce823251e4eddbdd3eade3f13d9ff200ae287eb8",
    "previous_value": null,
    "reason": null,
    "record_kind": "regulatory_cassette_inserted",
@@ -692,13 +695,13 @@
    "ai_cost": null,
    "applied_value": 0.6,
    "authorized_by": "harness:production",
-   "authorized_by_sig": "abv3.acdf8e81f938b3ca.fa954440ee92cbb8aecd674ce3806dbddd3132dc669c55f1bc1323751c1d4ee5",
+   "authorized_by_sig": "abv3.acdf8e81f938b3ca.ded0c1827c030aff219caa269f045a4ee2e7c403cbdb224ac063698109dde351",
    "call_sid": null,
    "cassette_code_hash": null,
    "cassette_hash": null,
    "cassette_snapshot": null,
    "cassette_version": "ivr:standard-ivr:2.0.3",
-   "current_hash": "b0aff3a212e7bea39682f75fabf25e8cc29a9be0f605519721154765c8b88692",
+   "current_hash": "cb697f8acca21052b474f0388ec112bf476418d94f4249d69184a40e4cd2f1a3",
    "data": {
     "note": "caf\u00e9 \u2615",
     "parameter_changed": true
@@ -708,6 +711,7 @@
     "approved": true,
     "confidence": 0.30000000000000004,
     "gate": {
+     "name": "ivr:standard-ivr:2.0.3",
      "outcome": "pass",
      "position": "omega"
     }
@@ -725,7 +729,7 @@
     "floor": 1e-05,
     "threshold": 0.7
    },
-   "previous_hash": "a61c25a4258f15d925e88e963e760d2df1712d6bddb1cec6dc8a1aff30efd3fc",
+   "previous_hash": "f93ffc46cbd68f14766d674415133415dd602b23f3628861831b964187c60423",
    "previous_value": 0.5,
    "reason": "decision \u00e9 with \"quotes\" and a \\ backslash",
    "record_kind": "governance_decision",
