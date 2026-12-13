@@ -194,3 +194,32 @@ fn the_size_warning_starts_at_the_threshold() {
     let s = size_status(&log).unwrap();
     assert!(s.warn && s.cap == MAX_LOG_BYTES);
 }
+
+#[test]
+fn the_command_line_tool_retires_checks_and_reports_size() {
+    use std::process::Command;
+    let exe = env!("CARGO_BIN_EXE_stack-receipt-archive");
+    let (log, archive) = dirs("cli");
+    let keyfile = log.parent().unwrap().join("keys.txt");
+    let key = fixture_public_key(KERNEL);
+    std::fs::write(&keyfile, format!("# receipt key\n{}\n", hex::encode(key.as_bytes()))).unwrap();
+    fill(&log);
+    let run = |args: &[&str]| Command::new(exe).args(args).output().unwrap();
+    let p = |x: &Path| x.to_str().unwrap().to_owned();
+    let (l, a, k) = (p(&log), p(&archive), p(&keyfile));
+
+    let status = run(&["status", "--log", &l]);
+    assert_eq!(status.status.code(), Some(0));
+    let out = run(&["retire", "--log", &l, "--archive", &a, "--kernel-id", KERNEL, "--key-file", &k]);
+    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    let text = String::from_utf8(out.stdout).unwrap();
+    let published = text.rsplit(": ").next().unwrap().trim().to_owned();
+    assert_eq!(published.len(), 64);
+    let ok = run(&["check", "--archive", &a, "--kernel-id", KERNEL, "--key-file", &k, "--expect-last-note", &published]);
+    assert_eq!(ok.status.code(), Some(0));
+    let wrong = "0".repeat(64);
+    let bad = run(&["check", "--archive", &a, "--kernel-id", KERNEL, "--key-file", &k, "--expect-last-note", &wrong]);
+    assert_eq!(bad.status.code(), Some(1));
+    assert_eq!(run(&["check", "--archive", &a]).status.code(), Some(2));
+    assert_eq!(run(&["nonsense"]).status.code(), Some(2));
+}
