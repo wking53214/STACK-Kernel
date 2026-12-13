@@ -6,7 +6,7 @@ Status: draft, 2026-12-05. Owner decisions for lending recorded 2026-12-11 (see 
 
 | Record | Where | What is in it | Behaviour at its limits (INSPECTED unless noted) |
 |---|---|---|---|
-| Receipts | the receipt log file | Signed, hash-chained records of each decision: kernel and execution ids, the operation and resource named, digests, outcome, time | Append-only. A file over 1 GiB cannot be opened (`crates/stack-receipt/src/log.rs`, `MAX_LOG_BYTES`). No rotation or archive code exists. What an append does as the file nears the cap was not tested. |
+| Receipts | the receipt log file | Signed, hash-chained records of each decision: kernel and execution ids, the operation and resource named, digests, outcome, time | Append-only. A file over 1 GiB cannot be opened (`crates/stack-receipt/src/log.rs`, `MAX_LOG_BYTES`). Retire it offline with `stack-receipt-archive` (see `docs/receipt-log-archive.md`). What an append does as the file nears the cap was not tested. |
 | One-time-use record | the use store file | Which capabilities have been used, with their expiry | Append-only and never compacted. Expired entries stay in the file; only the in-memory index forgets them. A fresh file is safe only once every entry in the old one has expired (`crates/stack-authority/src/file_store.rs`). Default index capacity is 1,048,576 entries. What happens at capacity was not checked. |
 | Replay record | the replay store | Which sealed requests have been seen | A durable store plus an in-memory cache (default 65,536, ceiling 4,194,304). Eviction from the cache does not reopen a replay (`crates/stack-trident/src/config.rs`). |
 | Revocation list | memory only | Which capabilities and keys are withdrawn | Not persisted. It must be reloaded from the operator's own source at every start (`docs/issuer-requirements.md`, R-13). |
@@ -16,8 +16,8 @@ Status: draft, 2026-12-05. Owner decisions for lending recorded 2026-12-11 (see 
 ## What this means
 
 - **Deleting is not what these files do.** They are built to show tampering, so removing parts of them is indistinguishable from tampering. Retention here means deciding when to archive a whole file, and starting a new one at a defined cut point.
-- **There is no tool for that cut point yet.** Rotating or archiving the receipt log without breaking its chain is not built. This is an engineering gap, not just a policy choice.
-- **The receipt log has a hard size.** At 1 GiB it cannot be opened. A lender must watch its size, and the cut-point tool must exist before a long-running deployment reaches it.
+- **The cut point is now a tool, for the receipt log only.** `stack-receipt-archive` retires a log into an archive of hash-chained handover notes (`docs/receipt-log-archive.md`). It is offline, the notes are chained but not signed, and removal of the newest segments is detected only against a published last-note hash. The use store and the replay store have no such tool.
+- **The receipt log has a hard size.** At 1 GiB it cannot be opened. A lender must watch its size (`stack-receipt-archive status` warns at 70%) and retire the log with the kernel stopped before it gets there.
 
 ## Proposed rules, for the lender to decide
 
@@ -39,7 +39,7 @@ Status: draft, 2026-12-05. Owner decisions for lending recorded 2026-12-11 (see 
 
 - **Period:** a minimum of 25 months for exception and decision records, with the lender free to set longer (for mortgage rules, legal holds or its own policy). The 25 month figure is from general knowledge of Regulation B and has not been checked against the current rule text. The lender and its compliance team confirm it before relying on it. The kernel enforces no period, so this is a rule for the deployment, not something the software checks.
 - **Owner:** the lender's compliance officer owns the retention answer, the same function that holds the approver list (`docs/lending-approver-roles.md`).
-- **Archive location:** archives must be kept where the system that wrote them cannot rewrite them (write-once or separately controlled storage), with a published checkpoint so tampering would show. This is a deployment requirement. There is no archive or rotation tool yet, so nothing in the software does it today.
+- **Archive location:** archives must be kept where the system that wrote them cannot rewrite them (write-once or separately controlled storage), with a published checkpoint so tampering would show. This is a deployment requirement. `stack-receipt-archive` retires and checks receipt log archives, but it does not choose where they are stored, so the write-once storage is still the lender's to provide.
 - **Still open:** where archives go and who may read them, and how file size is watched and who acts on it.
 
 ## Not covered
