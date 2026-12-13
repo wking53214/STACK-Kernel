@@ -181,9 +181,15 @@ fn small_eq_float(i: i64, f: f64) -> bool {
     f.is_finite() && f.fract() == 0.0 && (-LIMIT..LIMIT).contains(&f) && f as i64 == i
 }
 
-/// Python `==` between two parsed JSON values, or `None` when this verifier
-/// cannot decide it exactly (an integer outside `i64` against a float).
-/// Every caller treats `None` as the answer that fails closed.
+/// Python `==` between two values nested in containers parsed from one
+/// export, or `None` when this verifier cannot decide it exactly (an integer
+/// outside `i64` against a float). Every caller treats `None` as the answer
+/// that fails closed.
+///
+/// Nested is the only case that arises (the gate record is compared as a
+/// whole mapping), and Python compares container items by identity first:
+/// `json.load` hands every `NaN` in a file the same object, so two NaNs are
+/// equal here although a bare `nan == nan` is False.
 fn py_eq(a: &Value, b: &Value) -> Option<bool> {
     fn all(items: impl Iterator<Item = Option<bool>>) -> Option<bool> {
         let mut unsure = false;
@@ -218,7 +224,7 @@ fn py_eq(a: &Value, b: &Value) -> Option<bool> {
         _ => match (py_num(a), py_num(b)) {
             (Some(x), Some(y)) => match (x, y) {
                 (PyNum::Small(x), PyNum::Small(y)) => Some(x == y),
-                (PyNum::Float(x), PyNum::Float(y)) => Some(x == y),
+                (PyNum::Float(x), PyNum::Float(y)) => Some(x == y || (x.is_nan() && y.is_nan())),
                 (PyNum::Small(i), PyNum::Float(f)) | (PyNum::Float(f), PyNum::Small(i)) => Some(small_eq_float(i, f)),
                 (PyNum::Big(x), PyNum::Big(y)) => Some(x == y),
                 // A Big is outside i64 by construction, so it never equals a Small.
@@ -865,7 +871,11 @@ mod gate_tests {
         assert_eq!(py_eq(&v("1"), &v("\"1\"")), Some(false));
         assert_eq!(py_eq(&v("null"), &v("0")), Some(false));
         assert_eq!(py_eq(&v("[]"), &v("{}")), Some(false));
-        assert_eq!(py_eq(&v("NaN"), &v("NaN")), Some(false));
+        // Nested NaNs from one json.load are one object, so Python's
+        // container comparison finds them equal (checked on CPython 3.11).
+        assert_eq!(py_eq(&v("[NaN]"), &v("[NaN]")), Some(true));
+        assert_eq!(py_eq(&v("{\"n\": NaN}"), &v("{\"n\": NaN}")), Some(true));
+        assert_eq!(py_eq(&v("[NaN]"), &v("[0.0]")), Some(false));
         assert_eq!(py_eq(&v("9007199254740993"), &v("9007199254740992.0")), Some(false));
         assert_eq!(py_eq(&v("{\"a\": [1, 2.0]}"), &v("{\"a\": [1.0, 2]}")), Some(true));
         assert_eq!(py_eq(&v("{\"a\": 1}"), &v("{\"a\": 1, \"b\": 2}")), Some(false));
@@ -923,6 +933,13 @@ mod gate_tests {
         assert_eq!(reason(&decision(r#"{"safe": false}"#, false)), None);
         let stamp = r#"{"safe": false, "gate": {"name": "ivr:standard-ivr:2.0.2", "position": "omega", "outcome": "terminal_breach"}}"#;
         assert_eq!(reason(&decision(stamp, false)), Some(Reason::GateWithoutSubjectDigest));
+        // A NaN cassette_version stamped as the gate name is still the
+        // writer's stamp: Python compares the two mappings and finds them equal.
+        let nan = row(
+            r#"{"record_kind": "governance_decision", "cassette_version": NaN,
+                "decision_output": {"safe": false, "gate": {"name": NaN, "position": "omega", "outcome": "terminal_breach"}}}"#,
+        );
+        assert_eq!(reason(&nan), Some(Reason::GateWithoutSubjectDigest));
         // Other record kinds are not decisions and are not judged.
         let mut other = decision(stamp, false);
         other.insert("record_kind".to_owned(), Value::Str("legacy".to_owned()));
