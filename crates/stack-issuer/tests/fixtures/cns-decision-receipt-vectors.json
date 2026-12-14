@@ -1,0 +1,34 @@
+{
+  "schema": "decision-receipt-vectors/1",
+  "comment": "Receipts for stack-issuer's CnsReceiptVerifier (STACK-Kernel). Computed from the format description with Python's cryptography package, independently of both implementations. The key is a TEST FIXTURE derived from a public label, not a production key. cns_composition.decision_receipt and the Rust verifier must reproduce these bytes from these fields; the first is the known-answer receipt in STACK-Kernel's crates/stack-issuer/tests/receipt.rs.",
+  "key": {
+    "label": "cns-attester",
+    "derivation": "seed = SHA-256 of the UTF-8 text 'stack-issuer TEST FIXTURE key: cns-attester'; Ed25519",
+    "public_key": "64e031964a0dc1f78908770036a8290adfee735f4d95c586d4ad1f5b09c619e9"
+  },
+  "domain": "stack-issuer/cns-decision-receipt/1\\n",
+  "vectors": [
+    {
+      "name": "kat_all_pass_300s",
+      "key_id": "e1926fdb585b6b817292a081e3ad2f65e6237a91705e66151d1578c77506b6cb",
+      "subject_digest": "32b57492907675867f122c85ae6c2eee02d9eb6f63c3452eeb3c9bca0576ae2e",
+      "decision_root": "08efae276351fd848c7e16be2d907c72d54b5ba1bf65723891e706c5a5c641be",
+      "issued_at_ms": 1800000000000,
+      "expires_at_ms": 1800000300000,
+      "nonce": "000102030405060708090a0b0c0d0e0f",
+      "signed_region": "737461636b2d6973737565722f636e732d6465636973696f6e2d726563656970742f310a01e1926fdb585b6b817292a081e3ad2f65e6237a91705e66151d1578c77506b6cb32b57492907675867f122c85ae6c2eee02d9eb6f63c3452eeb3c9bca0576ae2e08efae276351fd848c7e16be2d907c72d54b5ba1bf65723891e706c5a5c641be000001a3185c5000000001a31860e3e0000102030405060708090a0b0c0d0e0f",
+      "wire": "01e1926fdb585b6b817292a081e3ad2f65e6237a91705e66151d1578c77506b6cb32b57492907675867f122c85ae6c2eee02d9eb6f63c3452eeb3c9bca0576ae2e08efae276351fd848c7e16be2d907c72d54b5ba1bf65723891e706c5a5c641be000001a3185c5000000001a31860e3e0000102030405060708090a0b0c0d0e0f15d056903724a6335100e7dac83087052231937d5b9dc027b6b80494b9fb538dee4ec62f0ce4c79deedd17a9c590850a182b9850542996ac10a68d2460f7010c"
+    },
+    {
+      "name": "kat_all_pass_1s_nonce_ff",
+      "key_id": "e1926fdb585b6b817292a081e3ad2f65e6237a91705e66151d1578c77506b6cb",
+      "subject_digest": "32b57492907675867f122c85ae6c2eee02d9eb6f63c3452eeb3c9bca0576ae2e",
+      "decision_root": "08efae276351fd848c7e16be2d907c72d54b5ba1bf65723891e706c5a5c641be",
+      "issued_at_ms": 1800000000000,
+      "expires_at_ms": 1800000001000,
+      "nonce": "ffffffffffffffffffffffffffffffff",
+      "signed_region": "737461636b2d6973737565722f636e732d6465636973696f6e2d726563656970742f310a01e1926fdb585b6b817292a081e3ad2f65e6237a91705e66151d1578c77506b6cb32b57492907675867f122c85ae6c2eee02d9eb6f63c3452eeb3c9bca0576ae2e08efae276351fd848c7e16be2d907c72d54b5ba1bf65723891e706c5a5c641be000001a3185c5000000001a3185c53e8ffffffffffffffffffffffffffffffff",
+      "wire": "01e1926fdb585b6b817292a081e3ad2f65e6237a91705e66151d1578c77506b6cb32b57492907675867f122c85ae6c2eee02d9eb6f63c3452eeb3c9bca0576ae2e08efae276351fd848c7e16be2d907c72d54b5ba1bf65723891e706c5a5c641be000001a3185c5000000001a3185c53e8ffffffffffffffffffffffffffffffff4349dc34b83eaecc00e45937b7c8fae6f589d9d42b6ecb430d24c3aad294da63ba1140048ba3900b663adec715c75ceee634c33bd411a18dd56aaf7ddbba2b01"
+    }
+  ]
+}
