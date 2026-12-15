@@ -32,8 +32,8 @@
 //! proof is an HMAC under a key local to the CNS process, so the issuer can
 //! check the decision's structure, roster, positions, subject binding and root,
 //! exactly as the kernel does, but not who produced it. A [`CnsReceiptVerifier`]
-//! answers that with a receipt CNS signs; nothing in CNS produces receipts yet (see the
-//! README).
+//! answers that with a receipt CNS signs (`cns_composition.decision_receipt`); no
+//! deployment signs them until it supplies CNS a signer and pins its key here (see the README).
 #![forbid(unsafe_code)]
 
 mod config;
