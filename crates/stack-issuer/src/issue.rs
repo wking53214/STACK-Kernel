@@ -312,10 +312,29 @@ impl Issuer {
         // Everything bound is recomputed here, never copied from the request.
         let subject_digest = binding::subject_digest(&req.subject, &self.config.canonical)
             .map_err(|e| IssueError::Subject(format!("{e:?}")))?;
-        let (findings, decision_root) = binding::check(&req.decision, &subject_digest, &self.config.roster);
+        let (findings, decision_root) = binding::check_under(
+            &req.decision,
+            &req.subject,
+            &subject_digest,
+            &self.config.roster,
+            self.config.recompute_same_subject,
+            &self.config.canonical,
+        );
         if !findings.is_empty() {
             return Err(IssueError::DecisionRefused(findings));
         }
+        // What CNS decided about, for the verifier. Under the same_subject rule that is the
+        // digest the seats agreed on, which the subject carries and the binding check just held
+        // the agreement verdict to: it is what a CNS decision receipt names for such a decision.
+        // For every other decision it is the subject digest. The capability, the authorizer and
+        // the caps use the subject digest in both cases.
+        let decided_about = if binding::same_subject_applies(&req.decision, &self.config.roster, self.config.recompute_same_subject) {
+            binding::agreed_subject(&req.subject)
+                .and_then(|(_, digest)| stack_authority::Digest32::from_hex(digest))
+                .ok_or_else(|| IssueError::Subject("not an identity and a digest".to_owned()))?
+        } else {
+            subject_digest
+        };
         let canonical_args = to_canonical_bytes(&req.args, &self.config.canonical)
             .map_err(|e| IssueError::Arguments(format!("{e:?}")))?;
         let execution = execution_binding(&canonical_args, kind, &self.config.limits);
@@ -334,7 +353,7 @@ impl Issuer {
             })
             .map_err(|r| IssueError::NotAuthorized(r.0))?;
         self.verifier
-            .verify_with_receipt(&subject_digest, &req.decision, &decision_root, receipt)
+            .verify_with_receipt(&decided_about, &req.decision, &decision_root, receipt)
             .map_err(|r| IssueError::DecisionNotVerified(r.0))?;
         // A non-binding look at the counts, so an exhausted request does not cost a signature.
         // The binding check is the log's `append`.
