@@ -354,6 +354,58 @@
       "root": "82da562ca141f55bfcd0834a9212ede773c9f98d3958cde635abf8881d1cded0",
       "allowed": true,
       "outcome": "pass"
+    },
+    {
+      "name": "same_subject_own_records",
+      "identity": "invoice-42",
+      "subject": {
+        "doc": "invoice-42",
+        "amount": 1200,
+        "lines": [
+          {
+            "sku": "A1",
+            "qty": 2
+          },
+          {
+            "sku": "B7",
+            "qty": 1
+          }
+        ],
+        "approved": true,
+        "note": null
+      },
+      "subject_digest": "32b57492907675867f122c85ae6c2eee02d9eb6f63c3452eeb3c9bca0576ae2e",
+      "seats": [
+        "CNS:same_subject",
+        "Governance_Gateway:door",
+        "DIT:judge"
+      ],
+      "verdicts": [
+        {
+          "gate": "same_subject",
+          "position": "alpha",
+          "outcome": "pass",
+          "subject": "same_subject",
+          "digest": "3af8e0500ddb02e3ec2b477ffea78a2ab778d2361198bb40d64a44605b6a148d"
+        },
+        {
+          "gate": "door",
+          "position": "alpha",
+          "outcome": "pass",
+          "subject": "door-record",
+          "digest": "403f2ceaabe7805e05413c4f64726c7679c7d844fececb2b100daa2d7a1d7086"
+        },
+        {
+          "gate": "judge",
+          "position": "omega",
+          "outcome": "pass",
+          "subject": "judge-record",
+          "digest": "c161827d35bf7ab1b0e20017d4d5d310426f5c2bd6ce3dfcfe48059a1504a68e"
+        }
+      ],
+      "root": "82ddf4d742b192da586d49ed279ef8af2e4d93efbaa68ffd7d6c614a2dd6fdd8",
+      "allowed": true,
+      "outcome": "pass"
     }
   ]
 }

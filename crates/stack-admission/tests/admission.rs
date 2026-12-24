@@ -67,14 +67,19 @@ fn the_kernel_recomputes_what_cns_bound_exactly() {
         for v in case["verdicts"].as_array().unwrap() {
             // CNS:same_subject binds its own object, not the content (R2-X-05).
             if !v["digest"].as_str().unwrap().is_empty() && v["gate"] != "same_subject" {
-                assert_eq!(v["digest"].as_str().unwrap(), recomputed.to_hex(), "{name}: verdict binds the subject");
+                if name == "same_subject_own_records" {
+                    // The spine-shaped case: each seat binds its own record, so no verdict binds the content.
+                    assert_ne!(v["digest"].as_str().unwrap(), recomputed.to_hex(), "{name}: a seat binds its own record");
+                } else {
+                    assert_eq!(v["digest"].as_str().unwrap(), recomputed.to_hex(), "{name}: verdict binds the subject");
+                }
             }
         }
         let mut rerooted = case.clone();
         reroot(&mut rerooted);
         assert_eq!(rerooted["root"], case["root"], "{name}: the root recomputes");
     }
-    assert_eq!(load_cases().len(), 8);
+    assert_eq!(load_cases().len(), 9);
 }
 
 // ---------------------------------------------------------------------------
