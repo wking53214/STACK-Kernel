@@ -46,6 +46,12 @@ pub struct Refusal(pub String);
 pub trait DecisionVerifier: Send + Sync + fmt::Debug {
     /// `subject_digest` and `decision_root` are the values the issuer recomputed,
     /// never the requester's claims. `decision` is the claim as received.
+    ///
+    /// For a decision held to the `same_subject` rule (`KernelPolicy::recompute_same_subject`),
+    /// `subject_digest` is the digest the seats agreed on, which the subject carries and the
+    /// issuer held the recomputed agreement verdict to. That is the digest CNS recorded for the
+    /// decision and the one its decision receipt names. For every other decision it is the
+    /// digest of the subject.
     fn verify(&self, subject_digest: &Digest32, decision: &DecisionClaim, decision_root: &Digest32) -> Result<(), Refusal>;
 
     /// The same question, with the receipt the requester supplied, if any (see

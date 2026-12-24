@@ -359,6 +359,21 @@ fn every_kernel_policy_field_the_issuer_uses_changes_the_digest_and_the_seat_ord
 }
 
 #[test]
+fn the_same_subject_switch_changes_the_digest_only_when_it_is_on() {
+    let base = config_for(&kernel_policy()).policy_digest();
+    let mut p = kernel_policy();
+    assert!(!p.recompute_same_subject, "the test policy leaves the switch off");
+    p.required_seats.push(stack_admission::SAME_SUBJECT_SEAT.to_owned());
+    p.seat_positions.insert(stack_admission::SAME_SUBJECT_SEAT.to_owned(), GatePosition::Alpha);
+    let required_only = config_for(&p).policy_digest();
+    assert_ne!(required_only, base, "requiring the seat is a roster change");
+    p.recompute_same_subject = true;
+    let switched_on = config_for(&p).policy_digest();
+    assert_ne!(switched_on, required_only, "the switch is part of the policy an issuer was built from");
+    assert_ne!(switched_on, base);
+}
+
+#[test]
 fn the_capability_and_the_log_carry_the_policy_ref_with_its_digest() {
     let case = case("all_pass");
     let log = SharedLog::default();

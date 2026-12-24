@@ -95,8 +95,9 @@ additionally reads the receipt FILE from inside the executor call.
 | invalid capability signature | `an_invalid_capability_signature_does_not_execute` |
 | capability for another subject, decision, operation, resource, audience | `a_capability_for_another_subject_decision_operation_resource_or_audience_does_not_execute` |
 | wrong receiver audience in the Trident envelope | `an_envelope_sealed_for_another_receiver_is_refused_by_the_trident` |
-| a real roster with the `CNS:same_subject` seat (known gap, pinned) | `a_real_decision_that_carries_the_same_subject_seat_is_refused_today` |
-| a real roster shaped like CNS's evidence spine, each seat binding its own record (known gap, pinned) | `a_real_decision_whose_seats_bind_their_own_records_is_refused_today` |
+| a real roster with the `CNS:same_subject` seat, `recompute_same_subject` off (pinned) | `a_real_decision_that_carries_the_same_subject_seat_is_refused_today` |
+| a real roster shaped like CNS's evidence spine, each seat binding its own record, `recompute_same_subject` off (pinned) | `a_real_decision_whose_seats_bind_their_own_records_is_refused_today` |
+| the same two rosters with `recompute_same_subject` on: admitted, run, receipt log verified; refused for another document, an added seat, or the content as the subject | `tests/same_subject.rs` |
 | missing, unbound or foreign audience at start | `a_development_trident_or_a_missing_or_foreign_audience_is_refused_at_build`, `the_production_trident_refuses_an_unbound_opt_out_even_with_an_audience` |
 | transplanted subject digest | `a_transplanted_subject_digest_is_refused_because_the_kernel_recomputes_it` |
 | subject changed after the decision | `a_subject_changed_after_the_decision_is_refused` |
@@ -167,12 +168,20 @@ took 431 to 451 ms. The asserted bound is the deadline plus 2 s. These are one m
   digest, the worker kind and the limits). Even so the worker still does not
   receive them, so `args` and `resource` must not be read as what the worker
   acted on.
-* **A roster with the `CNS:same_subject` seat is refused.** A real
-  SuperGate decision built with `same_subject=` carries a pseudo seat whose
-  verdict binds its own object, not the content; the kernel requires every
-  verdict to bind the recomputed digest, so it refuses (R2-X-05,
+* **A roster with the `CNS:same_subject` seat is refused unless
+  `recompute_same_subject` is set.** A real SuperGate decision built with
+  `same_subject=` carries a pseudo seat whose verdict binds its own object,
+  not the content; the strict rule requires every verdict to bind the
+  recomputed digest, so it refuses (R2-X-05,
   `a_real_decision_that_carries_the_same_subject_seat_is_refused_today`).
-  Safe direction; a deployment cannot use that CNS feature yet.
+  With the setting on, for a kernel that requires the seat, the kernel
+  recomputes that verdict from the subject (`{"identity", "digest"}`) and
+  every other seat, and stops comparing the other verdicts with the subject
+  digest (`docs/cns-kernel-integration.md` section 4a,
+  `tests/same_subject.rs`). The agreement verdict is then the only tie
+  between the decision and the document, and the kernel never sees the
+  document. A decision made by CNS's evidence spine itself has not been run
+  through this kernel.
 * **Refusals before the payload parses leave no receipt.** A Trident
   refusal (including a replay) or an unparseable payload is returned to
   the caller but not written to the receipt log: there is no subject to
@@ -272,6 +281,15 @@ use was recorded, and a holder of a few issuer-signed reusable capabilities coul
 fill the store and make honest requests fail with `StoreUnavailable`. The issuer
 should still not issue reusable capabilities (`docs/issuer-requirements.md`, R-7).
 
+A fourth switch, `recompute_same_subject`, is the only one whose `true` setting
+admits something the others refuse. It has no default either. `false` holds
+every decision to the strict binding rule. `true` is refused by validation
+unless `CNS:same_subject` is a required seat, and then holds a decision that
+carries that seat to the rule in `docs/cns-kernel-integration.md` section 4a.
+Set it only for a kernel meant to admit decisions from a CNS roster built with
+`same_subject=`, and read that section's list of what the rule does not check
+first.
+
 ## 7. Defects found while building this crate
 
 | Id | Finding | Evidence | Effect |
@@ -280,7 +298,7 @@ should still not issue reusable capabilities (`docs/issuer-requirements.md`, R-7
 | R2-X-02 | `args` are validated and digested and the `resource` is authorized, but the worker receives neither, and no version 1 capability covers `args` (a version 2 capability does, see section 6); the receipt's `attempted` record was documented as "bytes actually passed" and "exactly what is about to run". | `src/executor.rs` (`_args` unused); `RECEIPT.md` section 2 | the receipt field overstates; harmless while no worker reads arguments; `refuse_arguments` refuses non-empty arguments until they are bound |
 | R2-X-03 | A Trident refusal or an unparseable payload is not written to the receipt log. | `a_malformed_payload_is_refused_before_anything_is_recorded` | an auditor of the log alone does not see refused replays |
 | R2-X-04 | The payload has no version field. | `src/payload.rs` | a future format change cannot be told from a malformed payload |
-| R2-X-05 | A real CNS roster using `same_subject=` is refused. | `a_real_decision_that_carries_the_same_subject_seat_is_refused_today` | safe direction; a CNS feature the kernel cannot admit yet |
+| R2-X-05 | A real CNS roster using `same_subject=` is refused unless `recompute_same_subject` is set. | `a_real_decision_that_carries_the_same_subject_seat_is_refused_today`; with the setting on, `tests/same_subject.rs` | off is the safe direction and the default every test policy states; on, the kernel recomputes the agreement verdict |
 
 Observed and not a defect: a blocked worker does not outlive its killed
 supervisor (`PR_SET_PDEATHSIG`, measured 2.4 ms on 2026-11-06 in

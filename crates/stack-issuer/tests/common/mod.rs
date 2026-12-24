@@ -49,6 +49,7 @@ pub fn kernel_policy() -> KernelPolicy {
         require_one_time_capabilities: true,
         refuse_arguments: false,
         require_execution_binding: true,
+        recompute_same_subject: false,
         provenance: Provenance {
             component: "stack-issuer-test".into(),
             version: "0.1.0-test".into(),

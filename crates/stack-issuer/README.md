@@ -19,7 +19,7 @@ The requester says: a subject, a claimed CNS decision, one operation, the resour
 The issuer's policy is a copy of one `KernelPolicy`, taken when `IssuerConfig::from_kernel_policy` is called: the same required seats, positions, operations and limits. It does not follow later changes to the kernel's policy. If the two drift, the kernel refuses the capability (worker, limits or roster mismatch); it does not accept something broader.
 
 It refuses:
-- a decision the kernel's own `binding::check` refuses (root mismatch, a verdict bound to other content, a missing or misplaced seat), and the shape faults the kernel's payload parser refuses (subject not a map, bad verdict, too many seats);
+- a decision the kernel's own `binding::check_under` refuses (root mismatch, a verdict bound to other content, a missing or misplaced seat; with the kernel policy's `recompute_same_subject` on, a `same_subject` decision whose agreement verdict does not recompute), and the shape faults the kernel's payload parser refuses (subject not a map, bad verdict, too many seats);
 - arguments, when the kernel policy sets `refuse_arguments` and they are not `null` or `{}`;
 - an operation the kernel does not run;
 - no scope, more than 16 scopes, a prefix scope on `/`, and any scope that is not at or under one of the configured **resource roots** (R-6). There is no default list and `/` is not a valid root;
@@ -52,7 +52,7 @@ Both run before the issuer takes entropy, reads the clock or asks the signer for
 
 **Operator reset.** `Issuer::reset_decision(root, operator, reason)` re-allows one decision root: it writes a reset record into the log (so it survives a restart and is auditable), sets the root's count to zero, and takes what it had off its subject's count. It returns the count it had. A reset of an unknown or already-zero root is refused and writes nothing. **Who may call it is the caller's job**: the issuer records `operator` and does not authenticate it. A reset undoes a cap, so treat the ability to call it as you treat the signing key. History segments must be listed oldest first, because a reset applies to the records before it; a reset listed before them is refused.
 
-**`policy_ref`.** The `policy_ref` in every capability is your text, then `@sha256:` and a digest of the kernel policy the issuer was built from (audience, required seats, seat positions, operations and workers, the limits' digest, and three flags; the layout is in `config.rs`, and a test pins it against a value computed independently in Python). If the issuer and the kernel policy drift, the digest in the audit log shows it. Your text may be at most 184 bytes.
+**`policy_ref`.** The `policy_ref` in every capability is your text, then `@sha256:` and a digest of the kernel policy the issuer was built from (audience, required seats, seat positions, operations and workers, the limits' digest, three flags, and one more byte only when `recompute_same_subject` is on; the layout is in `config.rs`, and a test pins it against a value computed independently in Python). If the issuer and the kernel policy drift, the digest in the audit log shows it. Your text may be at most 184 bytes.
 
 ## Signing, entropy and the log
 

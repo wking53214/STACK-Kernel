@@ -737,7 +737,12 @@ impl Admission {
             .map_err(|_| Self::unrecorded(Stage::Binding, RefusalReason::ExecutionIdUnavailable))?;
         let proposed = Proposed {
             subject: Subject {
-                identity: binding::identity(&request.decision),
+                identity: binding::identity_under(
+                    &request.decision,
+                    &request.subject,
+                    &self.policy.roster_policy(),
+                    self.policy.recompute_same_subject,
+                ),
                 digest: subject_digest,
             },
             decision: binding::evidence(&request.decision, binding::recomputed_root(&request.decision)),
@@ -758,7 +763,14 @@ impl Admission {
             .recorder
             .propose(execution_id, proposed)
             .map_err(|e| Self::unrecorded(Stage::Binding, RefusalReason::Receipt(e)))?;
-        let (findings, decision_root) = binding::check(&request.decision, &subject_digest, &self.policy.roster_policy());
+        let (findings, decision_root) = binding::check_under(
+            &request.decision,
+            &request.subject,
+            &subject_digest,
+            &self.policy.roster_policy(),
+            self.policy.recompute_same_subject,
+            &self.limits,
+        );
         if !findings.is_empty() {
             return Err(Self::rejected(exec, Stage::Binding, RefusalReason::Binding(findings)));
         }

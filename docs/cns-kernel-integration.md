@@ -134,6 +134,44 @@ Not recomputable by the kernel: `Decision.proof` (an HMAC under a key local
 to the CNS process) and the decision's `nonce`, `issued_at` and
 `expires_at`. They are not in the payload and nothing depends on them.
 
+## 4a. The same_subject rule (`KernelPolicy::recompute_same_subject`)
+
+Off unless the operator sets it. It applies to a decision only when all
+three hold: the setting is on, this kernel's required seats include
+`CNS:same_subject`, and the decision carries that seat. Otherwise section 4
+applies unchanged, and a decision carrying the seat is refused.
+
+When it applies (`binding::check_under`):
+
+| Check | How |
+|---|---|
+| The subject is the document's name and the digest the seats agreed on | `subject` is exactly `{"identity": text the receipt can record (1 to 1024 bytes, no control character), "digest": 64 lowercase hex}`; anything else is `SubjectNotAgreementShaped` |
+| The agreement verdict is the one CNS bound | exactly one `same_subject` verdict, naming `same_subject`, whose digest equals `cns-digest/1({"identity", "digest", "seats"})` with `seats` every other seat of the decision, sorted; anything else is `AgreementNotRecomputed` |
+| Every seat agreed | the list the kernel recomputes with is every seat of the decision but the pseudo seat. A seat added or left out changes the digest. A decision with no other seat is refused |
+| The root and the roster | as section 4: the root recomputes; every seat is judged once with a bound PASS; required seats present, positions held |
+
+What the rule does not check, and what follows:
+
+* The other verdicts are not compared with the subject digest or with each
+  other's subject. Under section 4 each verdict claims the content digest
+  itself; under this rule only the agreement verdict ties the decision to
+  the document, and the kernel takes CNS's word that each seat's reader
+  returned what the agreement lists. Neither rule authenticates a decision:
+  the capability is the permission, and a deployed issuer checks a CNS
+  decision receipt before signing one.
+* `digest` is whatever the CNS roster's readers return. The kernel does not
+  compute it from the document, and never sees the document. An auditor who
+  holds the document checks `digest` against it by the roster's own rule
+  (CNS's evidence spine uses the SHA-256 of the text).
+* The subject digest, which the capability and the receipt bind, is still
+  `cns-digest/1(subject)`: the digest of the two-field map.
+* The receipt's `Subject.identity` is the subject's `identity`.
+* The issuer applies the same rule from the same setting, and gives its
+  decision verifier the agreed `digest`, which is what a CNS decision
+  receipt names for a `same_subject` decision
+  (`crates/stack-issuer/tests/same_subject.rs`).
+* The setting is part of the issuer's policy digest only when it is on.
+
 ## 5. Compatibility matrix
 
 "Requires" is what the kernel side must do when CNS changes that element.
@@ -153,8 +191,8 @@ refuses, it does not accept something different.
 | `context` digest in the root (CNS `decide(context=...)`) | `super_gate.py::_root`, `digest_context` | none: the payload has no context, and the kernel recomputes the root without one | none | Not supported. A context-bearing decision is refused as a root mismatch. Supporting it needs a payload field, a root input and fixtures, and is a kernel feature with its own review. FC. |
 | Roster `Decision.seats` as `repository:gate` | `SuperGate.seats` | `DecisionEvidence.seats`; matched to `KernelPolicy::required_seats` | `a_missing_required_gate_is_refused_whatever_the_capability_says` | A renamed repository or gate means the kernel's configured required seats no longer match: FC (`RequiredSeatMissing`). Update `KernelPolicy`, a configuration change, not a code change. |
 | The required roster | CNS `required=` argument | NOT consumed from CNS: a CNS root does not commit to it (register D-11) | the missing-seat fixture is `allowed: true` in CNS and is refused here | None, by design. The kernel's policy is the source. A CNS that required fewer seats still cannot lower the kernel's requirement. |
-| `CNS:same_subject` pseudo seat (added by `SuperGate` when `same_subject=` is given) | `super_gate.py::SubjectAgreement` | refused today: its verdict names `same_subject` as its subject and binds `subject_digest({"identity","digest","seats"})`, not the content, so `binding::check` reports `VerdictNotBoundToSubject` and `IdentityDisagreement` | `a_real_decision_that_carries_the_same_subject_seat_is_refused_today` (R2-X-05) | Rosters used with this kernel must not use `same_subject=` until the kernel learns to recompute that verdict (it can: identity, the kernel's digest and the other seats are all known to it). That is a kernel feature with its own review, not a configuration change. FC. |
-| A `same_subject=` roster shaped like CNS's evidence spine: each seat binds its own record (its own verdict subject and digest), and only the pseudo seat ties the records to one document | `chains/evidence_spine.py` (CNS) | refused today, every verdict: `binding::check` reports `VerdictNotBoundToSubject` for each seat as well as the pseudo seat, and `IdentityDisagreement` | `a_real_decision_whose_seats_bind_their_own_records_is_refused_today` (R2-X-05, wider form) | Recomputing the `CNS:same_subject` verdict would not by itself admit such a decision: the kernel would also have to stop requiring every seat's verdict to bind the one recomputed subject digest, and the spine's readers digest the document's text, not `cns-digest/1(subject)`. All of it belongs to the same planned kernel feature and its review. |
+| `CNS:same_subject` pseudo seat (added by `SuperGate` when `same_subject=` is given) | `super_gate.py::SubjectAgreement` | `binding::check_under`. With `KernelPolicy::recompute_same_subject` off (and in every policy that does not require the seat) the decision is refused: its verdict names `same_subject` as its subject and binds `subject_digest({"identity","digest","seats"})`, not the content, so the strict rule reports `VerdictNotBoundToSubject` and `IdentityDisagreement`. With it on, for a kernel that requires the seat, the kernel recomputes that digest and requires the verdict to equal it (section 4a) | off: `a_real_decision_that_carries_the_same_subject_seat_is_refused_today` (R2-X-05). On: `the_kernel_recomputes_the_agreement_verdict_the_real_cns_bound`, `tests/same_subject.rs` | A change to the object `SubjectAgreement` binds on a PASS (its keys, the order of `seats`, or what `digest` is) changes what the kernel must recompute: update `binding::agreement_digest`, regenerate the fixture, and review it as a security change. FC. |
+| A `same_subject=` roster shaped like CNS's evidence spine: each seat binds its own record (its own verdict subject and digest), and only the pseudo seat ties the records to one document | `chains/evidence_spine.py` (CNS) | as the row above. Off: every verdict is refused (`VerdictNotBoundToSubject` for each seat as well as the pseudo seat, and `IdentityDisagreement`). On: admitted when the agreement verdict recomputes, because under the rule the other verdicts are not compared with the subject digest | off: `a_real_decision_whose_seats_bind_their_own_records_is_refused_today` (R2-X-05, wider form). On: `with_the_switch_on_a_same_subject_decision_runs_and_its_receipt_log_verifies` | The fixture case is shaped like the spine; a decision made by the spine itself, with its own seats and readers, has not been run through this kernel (section 8). |
 | `Decision.allowed`, `Decision.outcome` | `super_gate.py` | none | the same fixture | Not consumed. The kernel derives its own verdict from the verdicts. |
 | `Decision.proof` (HMAC), `nonce`, times | `super_gate.py::_proof` | none; not checkable by the kernel | verifier limitation `decision_proof_not_checkable_hmac_is_process_local` | Moving the proof to a signature would let a kernel check issuance. That would be a new row and a new kernel feature; today the issuer carries the trust. |
 | UAI-1 envelopes (`cns_interop`) | `cns_interop`, Node and Python receivers | none | none | BLOCKED (register R2-E-06): different key derivation, no resource scope, no slot for a verdict or terms. A Rust UAI-1 verifier is a separate decision. |
@@ -214,7 +252,8 @@ result is genuine.
 | UAI-1 as the decision carrier | BLOCKED (R2-E-06) |
 | Two or more kernel hosts with shared replay, use and receipt state | BLOCKED (single VM; stores are single-writer) |
 | CNS Node implementation, and the PostgreSQL ledger, in the chain | not exercised |
-| A roster with the `CNS:same_subject` seat | refused today (R2-X-05); PLANNED |
+| A roster with the `CNS:same_subject` seat | refused unless `recompute_same_subject` is set (R2-X-05); with it, admitted under section 4a |
+| A decision made by CNS's evidence spine itself (its own seats and readers, sibling repositories), through this kernel | not exercised: the fixture cases are shaped like it |
 | A payload version field | PLANNED (R2-X-04) |
 | Delivery and authorization of `args` | PLANNED (R2-X-02) |
 | Receipt record of Trident refusals | PLANNED (R2-X-03) |

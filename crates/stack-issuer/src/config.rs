@@ -64,6 +64,7 @@ pub struct IssuerConfig {
     pub(crate) audience: String,
     pub(crate) policy_ref: String,
     pub(crate) roster: RosterPolicy,
+    pub(crate) recompute_same_subject: bool,
     pub(crate) operations: BTreeMap<String, WorkerKind>,
     pub(crate) limits: ExecutionLimits,
     pub(crate) canonical: Limits,
@@ -141,6 +142,7 @@ impl IssuerConfig {
             audience: policy.audience.clone(),
             policy_ref: format!("{policy_ref}@sha256:{}", policy_digest(policy).to_hex()),
             roster: policy.roster_policy(),
+            recompute_same_subject: policy.recompute_same_subject,
             operations: policy.operations.clone(),
             limits: policy.limits,
             canonical,
@@ -161,7 +163,10 @@ fn put(h: &mut Sha256, s: &str) {
 /// SHA-256 over the kernel policy fields the issuer uses, with a domain tag and length-prefixed
 /// fields in a fixed order: the audience; the required seats, sorted; the seat positions and the
 /// operation map in key order; the execution limits' own binding digest; and three flags
-/// (`refuse_arguments`, `require_execution_binding`, `require_one_time_capabilities`).
+/// (`refuse_arguments`, `require_execution_binding`, `require_one_time_capabilities`). When
+/// `recompute_same_subject` is set, one more byte, `1`, follows the three flags; when it is not,
+/// nothing follows, so a policy with the switch off has the digest it had before the switch
+/// existed.
 fn policy_digest(policy: &KernelPolicy) -> Digest32 {
     let mut h = Sha256::new();
     h.update(b"stack-issuer/policy/1\n");
@@ -188,6 +193,9 @@ fn policy_digest(policy: &KernelPolicy) -> Digest32 {
         u8::from(policy.require_execution_binding),
         u8::from(policy.require_one_time_capabilities),
     ]);
+    if policy.recompute_same_subject {
+        h.update([1u8]);
+    }
     Digest32::from_bytes(h.finalize().into())
 }
 
