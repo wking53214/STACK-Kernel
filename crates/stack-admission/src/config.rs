@@ -50,7 +50,18 @@ pub enum ConfigError {
     /// The provenance stamped on every receipt record is invalid.
     #[error("provenance refused: {0}")]
     Provenance(ValidationError),
+    /// `recompute_same_subject` is set and `CNS:same_subject` is not a
+    /// required seat, so the setting could never apply.
+    #[error("recompute_same_subject is set but CNS:same_subject is not a required seat")]
+    SameSubjectNotRequired,
 }
+
+/// The seat CNS's `SuperGate` adds when a roster is built with
+/// `same_subject=`.
+pub const SAME_SUBJECT_SEAT: &str = "CNS:same_subject";
+/// The gate name of that seat's verdict, which is also the subject the
+/// verdict names.
+pub const SAME_SUBJECT_GATE: &str = "same_subject";
 
 /// What this kernel requires and runs. Built by the operator; never read
 /// from a request.
@@ -100,6 +111,16 @@ pub struct KernelPolicy {
     /// not refuse that pair, and a version 1 capability would then run with
     /// arguments nothing covers.
     pub require_execution_binding: bool,
+    /// Recompute the `CNS:same_subject` verdict of a decision that carries
+    /// it, instead of refusing the decision (`binding::check_under`). With
+    /// `false` every decision is held to the strict rule: each verdict binds
+    /// the recomputed subject digest and all verdicts name one identity, so a
+    /// decision carrying `CNS:same_subject` is refused. `false` is the
+    /// setting unless the kernel is meant to admit decisions from a CNS
+    /// roster built with `same_subject=`. There is no default. When it is
+    /// `true`, `required_seats` must contain `CNS:same_subject`: the rule
+    /// applies only to a seat this kernel requires.
+    pub recompute_same_subject: bool,
     /// Who the receipts say produced them.
     pub provenance: Provenance,
 }
@@ -128,6 +149,9 @@ impl KernelPolicy {
         }
         if let Some(extra) = self.seat_positions.keys().find(|k| !self.required_seats.contains(k)) {
             return Err(ConfigError::SeatPositions(extra.clone()));
+        }
+        if self.recompute_same_subject && !self.required_seats.iter().any(|s| s == SAME_SUBJECT_SEAT) {
+            return Err(ConfigError::SameSubjectNotRequired);
         }
         if self.operations.is_empty() {
             return Err(ConfigError::NoOperations);
@@ -173,6 +197,7 @@ mod tests {
             require_one_time_capabilities: true,
             refuse_arguments: true,
             require_execution_binding: false,
+            recompute_same_subject: false,
             provenance: Provenance {
                 component: "stack-admission".into(),
                 version: "0.1.0".into(),
@@ -189,6 +214,19 @@ mod tests {
         assert_eq!(p.worker_for("rm"), None);
         assert_eq!(p.roster_policy().required_seats, p.required_seats);
         assert_eq!(p.roster_policy().seat_positions, p.seat_positions);
+    }
+
+    #[test]
+    fn the_same_subject_switch_is_refused_unless_the_seat_is_required() {
+        let mut p = policy();
+        assert!(!p.recompute_same_subject, "the test policy leaves the switch off");
+        p.recompute_same_subject = true;
+        assert_eq!(p.validate(), Err(ConfigError::SameSubjectNotRequired));
+        p.required_seats.push(SAME_SUBJECT_SEAT.to_owned());
+        p.seat_positions.insert(SAME_SUBJECT_SEAT.to_owned(), GatePosition::Alpha);
+        assert_eq!(p.validate(), Ok(()));
+        p.recompute_same_subject = false;
+        assert_eq!(p.validate(), Ok(()), "requiring the seat with the switch off is allowed: such decisions are refused");
     }
 
     #[test]

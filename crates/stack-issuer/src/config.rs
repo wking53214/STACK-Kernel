@@ -161,7 +161,10 @@ fn put(h: &mut Sha256, s: &str) {
 /// SHA-256 over the kernel policy fields the issuer uses, with a domain tag and length-prefixed
 /// fields in a fixed order: the audience; the required seats, sorted; the seat positions and the
 /// operation map in key order; the execution limits' own binding digest; and three flags
-/// (`refuse_arguments`, `require_execution_binding`, `require_one_time_capabilities`).
+/// (`refuse_arguments`, `require_execution_binding`, `require_one_time_capabilities`). When
+/// `recompute_same_subject` is set, one more byte, `1`, follows the three flags; when it is not,
+/// nothing follows, so a policy with the switch off has the digest it had before the switch
+/// existed.
 fn policy_digest(policy: &KernelPolicy) -> Digest32 {
     let mut h = Sha256::new();
     h.update(b"stack-issuer/policy/1\n");
@@ -188,6 +191,9 @@ fn policy_digest(policy: &KernelPolicy) -> Digest32 {
         u8::from(policy.require_execution_binding),
         u8::from(policy.require_one_time_capabilities),
     ]);
+    if policy.recompute_same_subject {
+        h.update([1u8]);
+    }
     Digest32::from_bytes(h.finalize().into())
 }
 

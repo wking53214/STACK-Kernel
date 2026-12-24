@@ -58,7 +58,7 @@ pub use admission::{
 };
 pub use binding::{cns_value, BindingFinding};
 pub use clock::KernelClock;
-pub use config::{ConfigError, KernelPolicy};
+pub use config::{ConfigError, KernelPolicy, SAME_SUBJECT_GATE, SAME_SUBJECT_SEAT};
 pub use payload::{DecisionClaim, PayloadError, Request};
 pub use executor::{
     execution_binding, ExecutionLimits, Executor, ExecutorError, LimitsError, ObservedRun, RunOutcome, RunReport,

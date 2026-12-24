@@ -194,6 +194,7 @@ pub fn policy() -> KernelPolicy {
         require_one_time_capabilities: false,
         refuse_arguments: false,
         require_execution_binding: false,
+        recompute_same_subject: false,
         provenance: Provenance {
             component: "stack-admission".into(),
             version: "0.1.0-test".into(),
