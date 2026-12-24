@@ -13,6 +13,10 @@ cns.gate.subject_digest(content), which is what the kernel recomputes.
 The subject content is integer-only so it lies inside the Trident's
 restricted digest domain (docs/cns-digest-contract.md). The nonce, proof
 and times of a Decision are process-local and not recorded.
+
+One case is the exception to "each gate judges the governed subject
+itself": same_subject_own_records, whose gates (OwnRecordGate) each bind
+their own record, as the seats of CNS's evidence spine do.
 """
 
 import json
@@ -57,6 +61,22 @@ class GovernedGate:
                           subject_digest=digest)
 
 
+class OwnRecordGate:
+    """A gate shaped like an evidence-spine seat: it judges its own record of the subject, not the subject
+    content. Its verdict names that record and binds the digest of that record, so no two seats bind one
+    thing; the same_subject readers are what say every seat's record is of one document."""
+
+    def __init__(self, name, position):
+        self.name, self.position = name, position
+
+    def record(self, candidate):
+        return {"seat": self.name, "doc": candidate["content"]["doc"]}
+
+    def check(self, candidate):
+        return GateResult(gate=self.name, position=self.position, outcome=PASS, reason=f"{self.name} says pass",
+                          subject=f"{self.name}-record", subject_digest=subject_digest(self.record(candidate)))
+
+
 def case(name, seats, subject, required=None, same_subject=None):
     gate = SuperGate(seats, required=required or tuple(f"{r}:{g.name}" for r, g in seats),
                      same_subject=same_subject)
@@ -80,6 +100,8 @@ def case(name, seats, subject, required=None, same_subject=None):
 
 door_judge = lambda **kw: [("Governance_Gateway", GovernedGate("door", A, **kw.get("door", {}))),  # noqa: E731
                            ("DIT", GovernedGate("judge", OM, **kw.get("judge", {})))]
+own_records = lambda: [("Governance_Gateway", OwnRecordGate("door", A)),  # noqa: E731
+                       ("DIT", OwnRecordGate("judge", OM))]
 cases = [
     case("all_pass", door_judge(), SUBJECT),
     case("other_subject_all_pass", door_judge(), OTHER_SUBJECT),
@@ -98,6 +120,13 @@ cases = [
          required=("CNS:same_subject", "Governance_Gateway:door", "DIT:judge"),
          same_subject={f"{r}:{g.name}": (lambda c: Judged(c["identity"], subject_digest(c["content"])))
                        for r, g in door_judge()}),
+    # The same roster, shaped like the evidence spine (CNS chains/evidence_spine.py): each seat's verdict binds
+    # to its own record, and only the same_subject readers tie the records to one document. The kernel refuses
+    # every verdict of such a decision today (tests/admission.rs).
+    case("same_subject_own_records", own_records(), SUBJECT,
+         required=("CNS:same_subject", "Governance_Gateway:door", "DIT:judge"),
+         same_subject={f"{r}:{g.name}": (lambda c: Judged(c["identity"], subject_digest(c["content"])))
+                       for r, g in own_records()}),
 ]
 
 json.dump({

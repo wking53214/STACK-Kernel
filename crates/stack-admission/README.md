@@ -62,7 +62,7 @@ itself said `allowed: true` for that decision).
 | Use evidence in the receipt: the `Authorized` record binds the use store's record hash and position (`FileUseStore`) or a labeled non-durable marker (version 2) | implemented | `tests/worker_use_native.rs` |
 | Native digest kept apart from the CNS subject digest; each tamper caught by its own expectation | implemented | `tests/worker_use_native.rs` |
 | Independent verification of the log | implemented in tests, with fresh trusted keys and the auditor's own expectations | `tests/execution.rs` |
-| Fixtures from the real CNS SuperGate (8 cases) | committed, regenerates byte for byte | `tests/fixtures/gen_cns_governed_decisions.py` |
+| Fixtures from the real CNS SuperGate (9 cases) | committed, regenerates byte for byte | `tests/fixtures/gen_cns_governed_decisions.py` |
 | Capability issuer | EXPERIMENTAL: exists only as a test helper with fixture seeds | `tests/common/mod.rs` (the only code that signs capabilities; receipt records are signed in `stack-receipt`) |
 | Real worker programs and argument delivery | PLANNED: the C ABI runs a fixed built-in set | see Limits |
 | UAI-1 envelopes as the decision carrier | BLOCKED: decision pending (register R2-E-06) | none |
@@ -96,6 +96,7 @@ additionally reads the receipt FILE from inside the executor call.
 | capability for another subject, decision, operation, resource, audience | `a_capability_for_another_subject_decision_operation_resource_or_audience_does_not_execute` |
 | wrong receiver audience in the Trident envelope | `an_envelope_sealed_for_another_receiver_is_refused_by_the_trident` |
 | a real roster with the `CNS:same_subject` seat (known gap, pinned) | `a_real_decision_that_carries_the_same_subject_seat_is_refused_today` |
+| a real roster shaped like CNS's evidence spine, each seat binding its own record (known gap, pinned) | `a_real_decision_whose_seats_bind_their_own_records_is_refused_today` |
 | missing, unbound or foreign audience at start | `a_development_trident_or_a_missing_or_foreign_audience_is_refused_at_build`, `the_production_trident_refuses_an_unbound_opt_out_even_with_an_audience` |
 | transplanted subject digest | `a_transplanted_subject_digest_is_refused_because_the_kernel_recomputes_it` |
 | subject changed after the decision | `a_subject_changed_after_the_decision_is_refused` |
