@@ -647,6 +647,44 @@ fn a_real_decision_that_carries_the_same_subject_seat_is_refused_today() {
     }
 }
 
+/// The wider form of R2-X-05, shaped like CNS's evidence spine. There each
+/// seat judges its own record (the source, the intake, the root, the door
+/// entry, the claim, the write attempt), so each verdict names its own
+/// subject and binds its own digest, and only `CNS:same_subject` says the
+/// records are of one document. The kernel requires every verdict to bind
+/// the recomputed subject digest and all of them to name one identity, so
+/// it refuses every verdict of such a decision, not only the pseudo seat's.
+/// Teaching the kernel to recompute the `CNS:same_subject` verdict would
+/// not by itself admit this decision. This test pins that, so a change
+/// which starts admitting spine-shaped decisions has to change it on
+/// purpose.
+#[test]
+fn a_real_decision_whose_seats_bind_their_own_records_is_refused_today() {
+    let case = common::case("same_subject_own_records");
+    assert_eq!(case["allowed"], json!(true), "CNS passed it");
+    for required in [
+        vec!["Governance_Gateway:door", "DIT:judge"],
+        vec!["CNS:same_subject", "Governance_Gateway:door", "DIT:judge"],
+    ] {
+        let mut p = policy();
+        p.required_seats = required.iter().map(|s| (*s).to_owned()).collect();
+        p.seat_positions
+            .insert("CNS:same_subject".to_owned(), stack_receipt::GatePosition::Alpha);
+        p.seat_positions.retain(|k, _| p.required_seats.contains(k));
+        let dir = TempDir::new("own-records");
+        let h = Builder::new(dir.path()).policy(p).start();
+        let r = h.refusal(honest_payload(&case, "echo"));
+        let f = binding(&r);
+        for gate in ["same_subject", "door", "judge"] {
+            assert!(f.contains(&BindingFinding::VerdictNotBoundToSubject { gate: gate.into() }), "{gate}: {f:?}");
+        }
+        assert!(f.contains(&BindingFinding::IdentityDisagreement), "{f:?}");
+        h.assert_rejected_recorded(&r);
+        assert_eq!(h.runs(), 0);
+        drop(h);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Roster shape through the pipeline (P2 findings 1 to 3)
 // ---------------------------------------------------------------------------
