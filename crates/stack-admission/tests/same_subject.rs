@@ -93,6 +93,12 @@ fn with_the_switch_on_a_same_subject_decision_runs_and_its_receipt_log_verifies(
         assert_eq!(v.state, State::VerifiedWithLimitations, "{name}: {}", v.to_json());
         assert!(v.findings.is_empty(), "{name}: {}", v.to_json());
         assert_eq!(v.executions.len(), 1, "{name}");
+        if name == "same_subject_own_records" {
+            // No verdict of this decision names the document, so the name can only be in the
+            // log as the recorded subject identity.
+            let log = h.receipt_bytes();
+            assert!(log.windows(b"invoice-42".len()).any(|w| w == b"invoice-42"), "the subject's identity is recorded");
+        }
         drop(h);
     }
 }
@@ -114,6 +120,16 @@ fn the_content_itself_is_not_a_same_subject_subject() {
     let case = common::case("same_subject_own_records");
     let f = refused("same-subject-content", same_subject_policy(true), &case);
     assert_eq!(f, vec![BindingFinding::SubjectNotAgreementShaped]);
+}
+
+#[test]
+fn a_subject_whose_identity_the_receipt_cannot_record_is_refused_and_the_refusal_is_recorded() {
+    let case = common::case("same_subject_own_records");
+    for identity in ["a".repeat(1025), "invoice-42\n".to_owned()] {
+        let subject = json!({"identity": identity, "digest": case["subject_digest"]});
+        let f = refused("same-subject-identity", same_subject_policy(true), &with_subject(&case, subject));
+        assert_eq!(f, vec![BindingFinding::SubjectNotAgreementShaped]);
+    }
 }
 
 #[test]

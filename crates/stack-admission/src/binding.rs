@@ -34,7 +34,10 @@
 
 use serde_json::{json, Value};
 use stack_authority::Digest32;
-use stack_receipt::{check_authorized_decision, decision_root, CnsValue, DecisionEvidence, DecisionFinding, RosterPolicy};
+use stack_receipt::record::check_text;
+use stack_receipt::{
+    check_authorized_decision, decision_root, CnsValue, DecisionEvidence, DecisionFinding, RosterPolicy, MAX_TEXT_BYTES,
+};
 use stack_trident::canonical::{CanonicalError, Limits};
 use stack_trident::cns_digest::subject_digest_raw;
 
@@ -142,8 +145,10 @@ pub fn same_subject_applies(claim: &DecisionClaim, policy: &RosterPolicy, recomp
 }
 
 /// The identity and digest a `same_subject` subject names, when the
-/// subject is exactly `{"identity": non-empty text, "digest": 64 lowercase
-/// hex}` and nothing else.
+/// subject is exactly `{"identity": text, "digest": 64 lowercase hex}` and
+/// nothing else. The identity must be text the receipt can record as
+/// `Subject.identity` (1 to `MAX_TEXT_BYTES` bytes, no control character),
+/// so that a refusal under the rule is always recordable.
 pub fn agreed_subject(subject: &Value) -> Option<(&str, &str)> {
     let map = subject.as_object()?;
     if map.len() != 2 {
@@ -152,7 +157,8 @@ pub fn agreed_subject(subject: &Value) -> Option<(&str, &str)> {
     let identity = map.get("identity")?.as_str()?;
     let digest = map.get("digest")?.as_str()?;
     let hex = digest.len() == 64 && digest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
-    (!identity.is_empty() && hex).then_some((identity, digest))
+    let recordable = check_text("subject.identity", identity, 1, MAX_TEXT_BYTES).is_ok();
+    (recordable && hex).then_some((identity, digest))
 }
 
 /// The digest CNS's `SubjectAgreement` gate binds on a PASS,
@@ -451,6 +457,8 @@ mod tests {
             json!({"identity": "invoice-42"}),
             json!({"identity": "invoice-42", "digest": digest, "extra": 1}),
             json!({"identity": "", "digest": digest}),
+            json!({"identity": "a".repeat(MAX_TEXT_BYTES + 1), "digest": digest}),
+            json!({"identity": "invoice-42\n", "digest": digest}),
             json!({"identity": 42, "digest": digest}),
             json!({"identity": "invoice-42", "digest": digest.to_uppercase()}),
             json!({"identity": "invoice-42", "digest": &digest[..63]}),
@@ -519,13 +527,83 @@ mod tests {
         let f = under(&rerooted(dropped), &subject, &policy, true);
         assert_eq!(f, vec![BindingFinding::AgreementNotRecomputed]);
 
-        // Nothing left to agree: the pseudo seat alone.
+        // Nothing left to agree: the pseudo seat alone, with the agreement digest over an empty
+        // seat list (computed by CNS's own subject_digest, in Python). CNS never makes such a
+        // decision; without the kernel's own refusal this one would recompute.
         let mut alone = claim.clone();
         alone.seats.retain(|s| s == "CNS:same_subject");
         alone.verdicts.retain(|v| v.gate == "same_subject");
+        alone.verdicts[0].digest = "491ed7074fee8dd5dbe12f8c878b1e9da0f96b50a413cabfbbd1f10589fd9f9a".into();
         let policy = same_subject_policy(&["CNS:same_subject"]);
         let f = under(&rerooted(alone), &subject, &policy, true);
         assert_eq!(f, vec![BindingFinding::AgreementNotRecomputed]);
+    }
+
+    #[test]
+    fn the_longest_recordable_identity_is_still_a_subject_and_the_seats_sort_as_cns_sorts_them() {
+        // An identity at the receipt's limit is a subject; it is just not this decision's.
+        let policy = same_subject_policy(&SPINE_SEATS);
+        let (claim, good) = fixture("same_subject_own_records");
+        let long = json!({"identity": "a".repeat(MAX_TEXT_BYTES), "digest": good["digest"]});
+        assert_eq!(under(&claim, &long, &policy, true), vec![BindingFinding::AgreementNotRecomputed]);
+
+        // Seat names outside ASCII, given out of order. The agreement digest is the one CNS's
+        // own subject_digest gives for Python's sorted() of the same names (computed in Python).
+        let names = ["Zeta:z", "😀grin:g", "alpha:a", "Ωmega:o", "éclair:e"];
+        let digest = "ab".repeat(32);
+        let subject = json!({"identity": "doc-1", "digest": digest});
+        let pass = |gate: &str, subject: &str, digest: &str| Verdict {
+            gate: gate.into(),
+            position: GatePosition::Alpha,
+            outcome: GateOutcome::Pass,
+            subject: subject.into(),
+            digest: digest.into(),
+        };
+        let mut seats = vec!["CNS:same_subject".to_owned()];
+        let mut verdicts = vec![pass(
+            "same_subject",
+            "same_subject",
+            "bd886c9374bccdf74966f88cc9f6f9d375993326c1ee616e64276d0f670b730a",
+        )];
+        for name in names {
+            let gate = name.split_once(':').map_or(name, |(_, gate)| gate);
+            seats.push(name.to_owned());
+            verdicts.push(pass(gate, "its-own-record", &"1".repeat(64)));
+        }
+        let claim = DecisionClaim {
+            root: decision_root(&seats, &verdicts),
+            seats,
+            verdicts,
+        };
+        let policy = RosterPolicy::new(["CNS:same_subject"]);
+        let f = under(&claim, &subject, &policy, true);
+        assert!(f.is_empty(), "{f:?}");
+    }
+
+    #[test]
+    fn another_repositorys_same_subject_seat_does_not_count() {
+        let policy = same_subject_policy(&SPINE_SEATS);
+        let (claim, subject) = fixture("same_subject_own_records");
+
+        // In place of the CNS seat: the rule does not apply, and the strict rule refuses.
+        let mut swapped = claim.clone();
+        swapped.seats[0] = "Evil:same_subject".into();
+        let swapped = rerooted(swapped);
+        assert!(!same_subject_applies(&swapped, &policy, true));
+        let f = under(&swapped, &subject, &policy, true);
+        assert!(
+            f.contains(&BindingFinding::Decision(DecisionFinding::RequiredSeatMissing("CNS:same_subject".into()))),
+            "{f:?}"
+        );
+        assert!(f.contains(&BindingFinding::IdentityDisagreement), "{f:?}");
+
+        // Beside the CNS seat: two seats share the gate name, and the agreement no longer
+        // lists every seat.
+        let mut beside = claim.clone();
+        beside.seats.push("Evil:same_subject".into());
+        let f = under(&rerooted(beside), &subject, &policy, true);
+        assert!(f.contains(&BindingFinding::Decision(DecisionFinding::DuplicateGateName("same_subject".into()))), "{f:?}");
+        assert!(f.contains(&BindingFinding::AgreementNotRecomputed), "{f:?}");
     }
 
     #[test]
