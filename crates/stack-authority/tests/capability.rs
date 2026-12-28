@@ -6,12 +6,13 @@
 mod common;
 
 use common::{
-    baseline_capability, fixture_bytes32, fixture_signing_key, issue_with_key_id, sign_region, RawFields, EXACT,
-    PREFIX, T0,
+    baseline_capability, fixture_bytes32, fixture_signing_key, issue_with_key_id, sign_region,
+    RawFields, EXACT, PREFIX, T0,
 };
 use stack_authority::{
     CapabilityDigest, Field, ParseError, ResourceScope, SignedCapability, DOMAIN_TAG, MAX_ID_BYTES,
-    MAX_OPERATIONS, MAX_OPERATION_BYTES, MAX_PATH_BYTES, MAX_POLICY_REF_BYTES, MAX_RESOURCES, MAX_WIRE_BYTES,
+    MAX_OPERATIONS, MAX_OPERATION_BYTES, MAX_PATH_BYTES, MAX_POLICY_REF_BYTES, MAX_RESOURCES,
+    MAX_WIRE_BYTES,
 };
 
 const CAP: usize = MAX_WIRE_BYTES;
@@ -21,7 +22,11 @@ fn key_id() -> [u8; 32] {
 }
 
 fn wire() -> Vec<u8> {
-    issue_with_key_id(&baseline_capability(), &key_id(), &fixture_signing_key("issuer-1"))
+    issue_with_key_id(
+        &baseline_capability(),
+        &key_id(),
+        &fixture_signing_key("issuer-1"),
+    )
 }
 
 fn parse(bytes: &[u8]) -> Result<SignedCapability, ParseError> {
@@ -49,7 +54,10 @@ fn round_trip_preserves_every_field_and_the_bytes() {
     assert_eq!(parsed.digest(), &CapabilityDigest::of_wire(&w));
     // Re-encoding what was parsed gives the same signed region.
     assert_eq!(
-        parsed.capability().encode_signed_region(parsed.key_id()).unwrap(),
+        parsed
+            .capability()
+            .encode_signed_region(parsed.key_id())
+            .unwrap(),
         parsed.signed_region()
     );
 }
@@ -89,7 +97,10 @@ fn normalise_sorts_by_bytes_and_dedups() {
     assert_eq!(cap.operations, vec!["B", "a", "b"]);
     assert_eq!(
         cap.resources,
-        vec![ResourceScope::exact("/a").unwrap(), ResourceScope::prefix("/a").unwrap()]
+        vec![
+            ResourceScope::exact("/a").unwrap(),
+            ResourceScope::prefix("/a").unwrap()
+        ]
     );
 }
 
@@ -118,10 +129,16 @@ fn trailing_bytes_are_refused() {
 #[test]
 fn oversize_input_is_refused_before_reading() {
     let w = wire();
-    assert_eq!(SignedCapability::parse(&w, w.len() - 1).unwrap_err(), ParseError::TooLarge);
+    assert_eq!(
+        SignedCapability::parse(&w, w.len() - 1).unwrap_err(),
+        ParseError::TooLarge
+    );
     assert!(SignedCapability::parse(&w, w.len()).is_ok());
     let huge = vec![0u8; MAX_WIRE_BYTES + 1];
-    assert_eq!(SignedCapability::parse(&huge, usize::MAX).unwrap_err(), ParseError::TooLarge);
+    assert_eq!(
+        SignedCapability::parse(&huge, usize::MAX).unwrap_err(),
+        ParseError::TooLarge
+    );
 }
 
 #[test]
@@ -137,28 +154,49 @@ fn wrong_domain_tag_or_version_is_refused() {
     assert_eq!(parse(&v3).unwrap_err(), ParseError::UnsupportedVersion);
     let mut no_newline = w;
     no_newline[DOMAIN_TAG.len() - 1] = b' ';
-    assert_eq!(parse(&no_newline).unwrap_err(), ParseError::UnsupportedVersion);
+    assert_eq!(
+        parse(&no_newline).unwrap_err(),
+        ParseError::UnsupportedVersion
+    );
     assert_eq!(parse(b"").unwrap_err(), ParseError::BadDomainTag);
-    assert_eq!(parse(b"stack-capability/").unwrap_err(), ParseError::UnsupportedVersion);
+    assert_eq!(
+        parse(b"stack-capability/").unwrap_err(),
+        ParseError::UnsupportedVersion
+    );
 }
 
 #[test]
 fn unsorted_and_duplicate_sets_are_refused() {
     let mut r = raw();
     r.operations = vec![b"write".to_vec(), b"read".to_vec()];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::UnsortedSet(Field::Operations));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::UnsortedSet(Field::Operations)
+    );
     let mut r = raw();
     r.operations = vec![b"read".to_vec(), b"read".to_vec()];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::DuplicateMember(Field::Operations));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::DuplicateMember(Field::Operations)
+    );
     let mut r = raw();
     r.resources = vec![(PREFIX, b"/b".to_vec()), (EXACT, b"/a".to_vec())];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::UnsortedSet(Field::Resources));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::UnsortedSet(Field::Resources)
+    );
     let mut r = raw();
     r.resources = vec![(PREFIX, b"/a".to_vec()), (EXACT, b"/a".to_vec())];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::UnsortedSet(Field::Resources));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::UnsortedSet(Field::Resources)
+    );
     let mut r = raw();
     r.resources = vec![(EXACT, b"/a".to_vec()), (EXACT, b"/a".to_vec())];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::DuplicateMember(Field::Resources));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::DuplicateMember(Field::Resources)
+    );
     // Same path, different kind, in order: two distinct members.
     let mut r = raw();
     r.resources = vec![(EXACT, b"/a".to_vec()), (PREFIX, b"/a".to_vec())];
@@ -169,10 +207,16 @@ fn unsorted_and_duplicate_sets_are_refused() {
 fn empty_sets_are_refused_as_empty_scope() {
     let mut r = raw();
     r.operations = vec![];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::EmptyScope(Field::Operations));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::EmptyScope(Field::Operations)
+    );
     let mut r = raw();
     r.resources = vec![];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::EmptyScope(Field::Resources));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::EmptyScope(Field::Resources)
+    );
     let mut cap = baseline_capability();
     cap.operations.clear();
     assert_eq!(
@@ -191,36 +235,70 @@ fn empty_sets_are_refused_as_empty_scope() {
 fn length_bounds_are_enforced_on_both_paths() {
     let mut r = raw();
     r.cap_id = vec![b'x'; MAX_ID_BYTES + 1];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::CapId));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::CapId)
+    );
     let mut r = raw();
     r.cap_id = vec![];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::CapId));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::CapId)
+    );
     let mut r = raw();
     r.issuer_id = vec![];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::IssuerId));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::IssuerId)
+    );
     let mut r = raw();
     r.audience = vec![b'a'; MAX_ID_BYTES + 1];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::Audience));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::Audience)
+    );
     let mut r = raw();
     r.operations = vec![vec![b'o'; MAX_OPERATION_BYTES + 1]];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::Operation));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::Operation)
+    );
     let mut r = raw();
-    r.operations = (0..=MAX_OPERATIONS).map(|i| format!("op{i:03}").into_bytes()).collect();
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::Operations));
+    r.operations = (0..=MAX_OPERATIONS)
+        .map(|i| format!("op{i:03}").into_bytes())
+        .collect();
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::Operations)
+    );
     let mut r = raw();
-    r.resources = (0..=MAX_RESOURCES).map(|i| (EXACT, format!("/r{i:03}").into_bytes())).collect();
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::Resources));
+    r.resources = (0..=MAX_RESOURCES)
+        .map(|i| (EXACT, format!("/r{i:03}").into_bytes()))
+        .collect();
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::Resources)
+    );
     let mut r = raw();
     r.resources = vec![(EXACT, vec![])];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::ResourcePath));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::ResourcePath)
+    );
     let mut r = raw();
     let mut long = b"/".to_vec();
     long.extend(vec![b'p'; MAX_PATH_BYTES]);
     r.resources = vec![(EXACT, long)];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::ResourcePath));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::ResourcePath)
+    );
     let mut r = raw();
     r.policy_ref = vec![b'p'; MAX_POLICY_REF_BYTES + 1];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::LengthOutOfBounds(Field::PolicyRef));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::LengthOutOfBounds(Field::PolicyRef)
+    );
     let mut r = raw();
     r.policy_ref = vec![];
     assert!(parse_raw(&r).is_ok(), "policy_ref may be empty");
@@ -245,13 +323,19 @@ fn length_bounds_are_enforced_on_both_paths() {
         ParseError::DuplicateMember(Field::Operations)
     );
     let mut cap = baseline_capability();
-    cap.resources = vec![ResourceScope::exact("/b").unwrap(), ResourceScope::exact("/a").unwrap()];
+    cap.resources = vec![
+        ResourceScope::exact("/b").unwrap(),
+        ResourceScope::exact("/a").unwrap(),
+    ];
     assert_eq!(
         cap.encode_signed_region(&key_id()).unwrap_err(),
         ParseError::UnsortedSet(Field::Resources)
     );
     let mut cap = baseline_capability();
-    cap.resources = vec![ResourceScope::exact("/a").unwrap(), ResourceScope::exact("/a").unwrap()];
+    cap.resources = vec![
+        ResourceScope::exact("/a").unwrap(),
+        ResourceScope::exact("/a").unwrap(),
+    ];
     assert_eq!(
         cap.encode_signed_region(&key_id()).unwrap_err(),
         ParseError::DuplicateMember(Field::Resources)
@@ -271,20 +355,35 @@ fn bad_utf8_and_control_characters_are_refused() {
     for (field, set) in cases {
         let mut r = raw();
         set(&mut r, vec![0xff, 0xfe]);
-        assert_eq!(parse_raw(&r).unwrap_err(), ParseError::InvalidUtf8(field), "{field}");
+        assert_eq!(
+            parse_raw(&r).unwrap_err(),
+            ParseError::InvalidUtf8(field),
+            "{field}"
+        );
         let mut r = raw();
         set(&mut r, b"a\nb".to_vec());
-        assert_eq!(parse_raw(&r).unwrap_err(), ParseError::ControlCharacter(field), "{field}");
+        assert_eq!(
+            parse_raw(&r).unwrap_err(),
+            ParseError::ControlCharacter(field),
+            "{field}"
+        );
         let mut r = raw();
         set(&mut r, b"a\x7fb".to_vec());
-        assert_eq!(parse_raw(&r).unwrap_err(), ParseError::ControlCharacter(field), "{field}");
+        assert_eq!(
+            parse_raw(&r).unwrap_err(),
+            ParseError::ControlCharacter(field),
+            "{field}"
+        );
         let mut r = raw();
         set(&mut r, "ünïcode".as_bytes().to_vec());
         assert!(parse_raw(&r).is_ok(), "{field}: non-ASCII UTF-8 is fine");
     }
     let mut r = raw();
     r.resources = vec![(EXACT, vec![b'/', 0xff])];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::InvalidUtf8(Field::ResourcePath));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::InvalidUtf8(Field::ResourcePath)
+    );
     let mut cap = baseline_capability();
     cap.audience = "k\u{1}".into();
     assert_eq!(
@@ -298,17 +397,29 @@ fn bad_paths_scope_kinds_bools_and_windows_are_refused() {
     use stack_authority::PathError;
     let mut r = raw();
     r.resources = vec![(EXACT, b"data/a".to_vec())];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::BadPath(PathError::NotAbsolute));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::BadPath(PathError::NotAbsolute)
+    );
     let mut r = raw();
     r.resources = vec![(EXACT, b"/data/../a".to_vec())];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::BadPath(PathError::DotSegment));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::BadPath(PathError::DotSegment)
+    );
     let mut r = raw();
     r.resources = vec![(EXACT, b"/data//a".to_vec())];
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::BadPath(PathError::EmptySegment));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::BadPath(PathError::EmptySegment)
+    );
     let mut r = raw();
     r.resources = vec![(EXACT, b"/data/a\n".to_vec())];
     // The string rule fires before the path rule; both refuse.
-    assert_eq!(parse_raw(&r).unwrap_err(), ParseError::ControlCharacter(Field::ResourcePath));
+    assert_eq!(
+        parse_raw(&r).unwrap_err(),
+        ParseError::ControlCharacter(Field::ResourcePath)
+    );
     let mut r = raw();
     r.resources = vec![(2, b"/data/a".to_vec())];
     assert_eq!(parse_raw(&r).unwrap_err(), ParseError::BadScopeKind);
@@ -326,7 +437,10 @@ fn bad_paths_scope_kinds_bools_and_windows_are_refused() {
     assert_eq!(parse_raw(&r).unwrap_err(), ParseError::WindowInverted);
     let mut cap = baseline_capability();
     cap.expires_at_ms = cap.not_before_ms;
-    assert_eq!(cap.encode_signed_region(&key_id()).unwrap_err(), ParseError::WindowInverted);
+    assert_eq!(
+        cap.encode_signed_region(&key_id()).unwrap_err(),
+        ParseError::WindowInverted
+    );
 }
 
 #[test]

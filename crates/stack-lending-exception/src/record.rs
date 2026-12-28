@@ -50,7 +50,11 @@ pub enum ExceptionError {
 }
 
 fn digest(field: &'static str, value: &str) -> Result<String, ExceptionError> {
-    if value.len() == 64 && value.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) {
+    if value.len() == 64
+        && value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    {
         Ok(value.to_owned())
     } else {
         Err(ExceptionError::BadDigest { field })

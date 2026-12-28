@@ -52,7 +52,9 @@ use stack_anc_ceiling::{CeilingConfig, CeilingPad, SpinBudgetConfig, Trip, WaitM
 use stack_anc_harness::cpu::thread_cpu_time;
 use stack_anc_harness::stats::{percentile_sorted, welch_slices, Welford};
 use stack_anc_harness::victim::{leaky_validate, TOKEN_LEN};
-use stack_anc_harness::{analyze, env, Class, SplitMix64, TimeUnit, DEFAULT_CROP_PERCENTILES, T_THRESHOLD};
+use stack_anc_harness::{
+    analyze, env, Class, SplitMix64, TimeUnit, DEFAULT_CROP_PERCENTILES, T_THRESHOLD,
+};
 use std::hint::black_box;
 use std::time::{Duration, Instant};
 
@@ -158,11 +160,16 @@ fn to_usize(v: u64) -> Result<usize, String> {
 }
 
 fn mode_from_env() -> Result<WaitMode, String> {
-    match std::env::var("STACK_JITTER_MODE").unwrap_or_else(|_| "spin".into()).as_str() {
+    match std::env::var("STACK_JITTER_MODE")
+        .unwrap_or_else(|_| "spin".into())
+        .as_str()
+    {
         "sleep" => Ok(WaitMode::Sleep),
         "spin" => Ok(WaitMode::Spin),
         "hybrid" => Ok(WaitMode::Hybrid),
-        other => Err(format!("STACK_JITTER_MODE must be sleep, spin or hybrid; got {other}")),
+        other => Err(format!(
+            "STACK_JITTER_MODE must be sleep, spin or hybrid; got {other}"
+        )),
     }
 }
 
@@ -201,8 +208,19 @@ fn draw_level(rng: &mut SplitMix64, levels: usize, smooth: bool) -> usize {
     ((sum / 4.0 * levels as f64) as usize).min(levels - 1)
 }
 
-fn build_pads(cell: Cell, mode: WaitMode, ceiling: Duration, tail: Duration) -> Result<Pads, BoxErr> {
-    let fixed = pad_with(mode, ceiling, tail, DEFAULT_HARD_CEILING_BUCKETS, DEFAULT_MAX_CONCURRENT)?;
+fn build_pads(
+    cell: Cell,
+    mode: WaitMode,
+    ceiling: Duration,
+    tail: Duration,
+) -> Result<Pads, BoxErr> {
+    let fixed = pad_with(
+        mode,
+        ceiling,
+        tail,
+        DEFAULT_HARD_CEILING_BUCKETS,
+        DEFAULT_MAX_CONCURRENT,
+    )?;
     let width_ns = u64::try_from(ceiling.as_nanos())? * cell.width_pct / 100;
     let mut levels = Vec::new();
     match cell.policy {
@@ -250,10 +268,22 @@ fn spin_ns(delta_ns: u64) {
 
 /// One timed request. `Err` carries the trip when the pad refused it.
 #[inline]
-fn run_one(cell: Cell, pads: &Pads, secret: &Token, tok: &Token, level: usize, delta_ns: u64) -> Result<(), Trip> {
+fn run_one(
+    cell: Cell,
+    pads: &Pads,
+    secret: &Token,
+    tok: &Token,
+    level: usize,
+    delta_ns: u64,
+) -> Result<(), Trip> {
     let ok = match cell.policy {
-        Policy::Fixed => pads.fixed.pad(|| leaky_validate(secret, black_box(tok))).map(|_| ()),
-        Policy::Replace => pads.levels[level].pad(|| leaky_validate(secret, black_box(tok))).map(|_| ()),
+        Policy::Fixed => pads
+            .fixed
+            .pad(|| leaky_validate(secret, black_box(tok)))
+            .map(|_| ()),
+        Policy::Replace => pads.levels[level]
+            .pad(|| leaky_validate(secret, black_box(tok)))
+            .map(|_| ()),
         Policy::Add => pads
             .fixed
             .pad(|| leaky_validate(secret, black_box(tok)))
@@ -292,7 +322,9 @@ fn collect(cell: Cell, pads: &Pads, n_total: usize, seed: u64) -> Collected {
     let (secret, a, b) = tokens();
     let mut crng = SplitMix64::new(seed);
     let mut jrng = SplitMix64::new(seed ^ 0x9e37_79b9_7f4a_7c15);
-    let classes: Vec<u8> = (0..n_total).map(|_| draw_below(&mut crng, CLASSES.len()) as u8).collect();
+    let classes: Vec<u8> = (0..n_total)
+        .map(|_| draw_below(&mut crng, CLASSES.len()) as u8)
+        .collect();
     let levels: Vec<u16> = (0..n_total)
         .map(|_| draw_level(&mut jrng, cell.levels, cell.smooth) as u16)
         .collect();
@@ -302,7 +334,14 @@ fn collect(cell: Cell, pads: &Pads, n_total: usize, seed: u64) -> Collected {
     for _ in 0..WARMUP {
         let c = draw_below(&mut wrng, CLASSES.len());
         let l = draw_below(&mut wrng, cell.levels);
-        let _ = black_box(run_one(cell, pads, &secret, &token_for(c as u8), l, CLASSES[c].1));
+        let _ = black_box(run_one(
+            cell,
+            pads,
+            &secret,
+            &token_for(c as u8),
+            l,
+            CLASSES[c].1,
+        ));
     }
 
     let mut out = Collected {
@@ -359,7 +398,13 @@ fn sorted_pcts(xs: &[f64]) -> Value {
     Value::Array(pairs)
 }
 
-fn permutation_p(pooled: &mut [f64], n_a: usize, rng: &mut SplitMix64, perms: usize, observed: f64) -> f64 {
+fn permutation_p(
+    pooled: &mut [f64],
+    n_a: usize,
+    rng: &mut SplitMix64,
+    perms: usize,
+    observed: f64,
+) -> f64 {
     let n = pooled.len();
     let n_x = n - n_a;
     if n_a == 0 || n_x == 0 {
@@ -382,7 +427,12 @@ fn permutation_p(pooled: &mut [f64], n_a: usize, rng: &mut SplitMix64, perms: us
     (1.0 + at_least as f64) / (perms as f64 + 1.0)
 }
 
-fn bootstrap_ci(a: &[f64], x: &[f64], rng: &mut SplitMix64, boots: usize) -> (Option<f64>, Option<f64>, Option<f64>, Option<f64>) {
+fn bootstrap_ci(
+    a: &[f64],
+    x: &[f64],
+    rng: &mut SplitMix64,
+    boots: usize,
+) -> (Option<f64>, Option<f64>, Option<f64>, Option<f64>) {
     if a.is_empty() || x.is_empty() {
         return (None, None, None, None);
     }
@@ -461,13 +511,21 @@ fn pair_json(
     classes.extend(std::iter::repeat_n(Class::B, x.len()));
     let mut both = a.clone();
     both.extend_from_slice(&x);
-    let rep = analyze(&classes, &both, TimeUnit::Nanoseconds, &DEFAULT_CROP_PERCENTILES, 1_000)?;
+    let rep = analyze(
+        &classes,
+        &both,
+        TimeUnit::Nanoseconds,
+        &DEFAULT_CROP_PERCENTILES,
+        1_000,
+    )?;
     let wa = Welford::from_slice(&a);
     let wx = Welford::from_slice(&x);
     let (ma, mx) = (wa.mean(), wx.mean());
     let (va, vx) = (wa.variance(), wx.variance());
     let diff = ma.zip(mx).map(|(p, q)| q - p);
-    let se = va.zip(vx).map(|(p, q)| (p / a.len() as f64 + q / x.len() as f64).sqrt());
+    let se = va
+        .zip(vx)
+        .map(|(p, q)| (p / a.len() as f64 + q / x.len() as f64).sqrt());
     let mut median_diff = None;
     {
         let mut sa = a.clone();
@@ -483,7 +541,13 @@ fn pair_json(
     let adj_t = welch_slices(&a_adj, &x_adj).map(|w| w.t);
     let mut adj_both = a_adj.clone();
     adj_both.extend_from_slice(&x_adj);
-    let adj_rep = analyze(&classes, &adj_both, TimeUnit::Nanoseconds, &DEFAULT_CROP_PERCENTILES, 1_000)?;
+    let adj_rep = analyze(
+        &classes,
+        &adj_both,
+        TimeUnit::Nanoseconds,
+        &DEFAULT_CROP_PERCENTILES,
+        1_000,
+    )?;
     let adj_diff = Welford::from_slice(&a_adj)
         .mean()
         .zip(Welford::from_slice(&x_adj).mean())
@@ -561,20 +625,28 @@ fn main() -> Result<(), BoxErr> {
     let tail = Duration::from_micros(env_u64("STACK_JITTER_TAIL_US", 150, 0, 100_000)?);
     let perms = to_usize(env_u64("STACK_JITTER_PERMS", 2_000, 100, 100_000)?)?;
     let boots = to_usize(env_u64("STACK_JITTER_BOOTS", 1_000, 100, 100_000)?)?;
-    let out_path = std::env::var("STACK_JITTER_OUT").unwrap_or_else(|_| "padding_jitter.json".into());
+    let out_path =
+        std::env::var("STACK_JITTER_OUT").unwrap_or_else(|_| "padding_jitter.json".into());
     let mode_id = match mode {
         WaitMode::Sleep => 1u64,
         WaitMode::Spin => 2,
         WaitMode::Hybrid => 3,
     };
-    let launch_seed = master ^ block.wrapping_mul(0xa076_1d64_78bd_642f) ^ mode_id.wrapping_mul(0xe703_7ed1_a0b4_28db);
+    let launch_seed = master
+        ^ block.wrapping_mul(0xa076_1d64_78bd_642f)
+        ^ mode_id.wrapping_mul(0xe703_7ed1_a0b4_28db);
 
     // "main": fixed plus replace and add at 5, 20 and 100 percent, uniform
     // draw (the recorded main run, 8 levels). "supp": fixed plus replace at
     // 20 and 100 percent with a uniform and a smooth draw (the supplementary
     // run; use more levels, for example STACK_JITTER_LEVELS=256).
     let which = std::env::var("STACK_JITTER_CELLS").unwrap_or_else(|_| "main".into());
-    let levels_env = to_usize(env_u64("STACK_JITTER_LEVELS", DEFAULT_LEVELS as u64, 2, 1_024)?)?;
+    let levels_env = to_usize(env_u64(
+        "STACK_JITTER_LEVELS",
+        DEFAULT_LEVELS as u64,
+        2,
+        1_024,
+    )?)?;
     let ceiling_ns = u64::try_from(ceiling.as_nanos())?;
     let mk = |policy: Policy, width_pct: u64, smooth: bool| {
         let width_ns = ceiling_ns * width_pct / 100;
@@ -583,7 +655,12 @@ fn main() -> Result<(), BoxErr> {
             Policy::Add => levels_env.min(usize::try_from(width_ns / 1_000).unwrap_or(2).max(2)),
             _ => levels_env,
         };
-        Cell { policy, width_pct, levels, smooth }
+        Cell {
+            policy,
+            width_pct,
+            levels,
+            smooth,
+        }
     };
     let mut cells = vec![mk(Policy::Fixed, 0, false)];
     match which.as_str() {
@@ -600,7 +677,9 @@ fn main() -> Result<(), BoxErr> {
                 cells.push(mk(Policy::Replace, width_pct, true));
             }
         }
-        other => return Err(format!("STACK_JITTER_CELLS must be main or supp; got {other}").into()),
+        other => {
+            return Err(format!("STACK_JITTER_CELLS must be main or supp; got {other}").into())
+        }
     }
     // Shuffle the cell order per launch so drift is not confounded with a cell.
     let mut orng = SplitMix64::new(launch_seed ^ 0x1234_5678_9abc_def0);

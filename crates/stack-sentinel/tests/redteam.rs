@@ -24,11 +24,12 @@ use stack_sentinel::attest::verify_signature;
 use stack_sentinel::canonical::{canonical_form, content_prehash};
 use stack_sentinel::pyjson::{dumps, Object, PyInt, Separators, Value};
 use stack_sentinel::telemetry::{
-    INPUT_REJECTED_TOTAL, ROWS_CHECKED_TOTAL, TRIPS_TOTAL, VERIFICATIONS_TOTAL, VERIFY_DURATION_SECONDS,
+    INPUT_REJECTED_TOTAL, ROWS_CHECKED_TOTAL, TRIPS_TOTAL, VERIFICATIONS_TOTAL,
+    VERIFY_DURATION_SECONDS,
 };
 use stack_sentinel::{
-    deep_verify_row, recompute_current_hash, subject_digest, GateOutcome, KeySet, LedgerRow, Reason, Report, Verdict,
-    Verifier, VerifierConfig, VerifyError,
+    deep_verify_row, recompute_current_hash, subject_digest, GateOutcome, KeySet, LedgerRow,
+    Reason, Report, Verdict, Verifier, VerifierConfig, VerifyError,
 };
 
 const PRE: &str = "ledger_export_pre_receipts.json";
@@ -50,7 +51,8 @@ fn fixture_verifier() -> Verifier {
 }
 
 fn run(v: &Verifier, cols: &Value, rows: &[Object], anchor: &[u8]) -> Report {
-    v.verify_export(&common::export_bytes(cols, rows), Some(anchor)).unwrap()
+    v.verify_export(&common::export_bytes(cols, rows), Some(anchor))
+        .unwrap()
 }
 
 fn summary(r: &Report) -> String {
@@ -178,7 +180,10 @@ fn redteam_forged_claim_with_made_up_fingerprint_is_not_retryable() {
     let mut forged = rows[15].clone();
     forged.insert("id".into(), Value::Int(PyInt::from_i64(17)));
     forged.insert("previous_hash".into(), rows[15]["current_hash"].clone());
-    forged.insert("authorized_by".into(), Value::Str("cfo@attacker.example".into()));
+    forged.insert(
+        "authorized_by".into(),
+        Value::Str("cfo@attacker.example".into()),
+    );
     forged.insert(
         "authorized_by_sig".into(),
         Value::Str(format!("abv3.0123456789abcdef.{}", "a".repeat(64))),
@@ -208,7 +213,9 @@ fn redteam_unknown_key_on_first_row_masks_later_tampering() {
     let (cols, base) = post();
     let mut rows = base.clone();
     // The real attack: change the amount a decision judged, no rechain.
-    let Value::Object(mut input) = rows[7]["input_data"].clone() else { panic!() };
+    let Value::Object(mut input) = rows[7]["input_data"].clone() else {
+        panic!()
+    };
     input.insert("amount".into(), Value::Int(PyInt::from_i64(999_999_999)));
     rows[7].insert("input_data".into(), Value::Object(input));
     // The mask: unhashed columns on the legacy row 1.
@@ -217,18 +224,26 @@ fn redteam_unknown_key_on_first_row_masks_later_tampering() {
         "authorized_by_sig".into(),
         Value::Str(format!("abv2.fedcba9876543210.{}", "b".repeat(64))),
     );
-    assert_eq!(recompute_current_hash(&rows[0]).unwrap(), base[0]["current_hash"].as_str().unwrap());
+    assert_eq!(
+        recompute_current_hash(&rows[0]).unwrap(),
+        base[0]["current_hash"].as_str().unwrap()
+    );
     let anchor = common::anchor_bytes(&base, base.len(), common::FIXTURE_KEY);
 
     let recorder = DebuggingRecorder::new();
     let snap = recorder.snapshotter();
-    let r = metrics::with_local_recorder(&recorder, || run(&fixture_verifier(), &cols, &rows, &anchor));
+    let r = metrics::with_local_recorder(&recorder, || {
+        run(&fixture_verifier(), &cols, &rows, &anchor)
+    });
     let breach_trips: u64 = snap
         .snapshot()
         .into_vec()
         .into_iter()
         .filter(|(k, ..)| {
-            k.key().name() == TRIPS_TOTAL && k.key().labels().any(|l| l.key() == "outcome" && l.value() == "terminal_breach")
+            k.key().name() == TRIPS_TOTAL
+                && k.key()
+                    .labels()
+                    .any(|l| l.key() == "outcome" && l.value() == "terminal_breach")
         })
         .map(|(.., v)| match v {
             metrics_util::debugging::DebugValue::Counter(c) => c,
@@ -241,7 +256,10 @@ fn redteam_unknown_key_on_first_row_masks_later_tampering() {
         "row 8 was edited (hash mismatch) but the report says RETRY: {}",
         summary(&r)
     );
-    assert!(breach_trips > 0, "StackSentinelTamperEvidence would not fire");
+    assert!(
+        breach_trips > 0,
+        "StackSentinelTamperEvidence would not fire"
+    );
 }
 
 /// Report::gate_outcome looks only at the first finding. A TERMINAL anchor
@@ -260,8 +278,13 @@ fn redteam_terminal_anchor_finding_in_also_is_ignored_by_gate_outcome() {
     );
     let anchor = common::anchor_bytes(&base, base.len(), common::FIXTURE_KEY);
     let r = run(&fixture_verifier(), &cols, &rows, &anchor);
-    let also_terminal = r.also.as_ref().map(|f| f.reason.gate_outcome()) == Some(GateOutcome::TerminalBreach);
-    assert!(also_terminal, "precondition: the anchor finding is terminal: {}", summary(&r));
+    let also_terminal =
+        r.also.as_ref().map(|f| f.reason.gate_outcome()) == Some(GateOutcome::TerminalBreach);
+    assert!(
+        also_terminal,
+        "precondition: the anchor finding is terminal: {}",
+        summary(&r)
+    );
     assert_eq!(
         r.gate_outcome(),
         GateOutcome::TerminalBreach,
@@ -390,7 +413,10 @@ fn redteam_memory_amplification_small_ints() {
 fn redteam_memory_amplification_dotted_signature() {
     let Some((ok, out, err)) = in_child("redteam_memory_amplification_dotted_signature", || {
         let (cols, mut rows) = post();
-        rows[15].insert("authorized_by_sig".into(), Value::Str(".".repeat(16 * 1024 * 1024)));
+        rows[15].insert(
+            "authorized_by_sig".into(),
+            Value::Str(".".repeat(16 * 1024 * 1024)),
+        );
         rehash(&mut rows[15]);
         let anchor = common::anchor_bytes(&rows, rows.len(), common::FIXTURE_KEY);
         let export = common::export_bytes(&cols, &rows);
@@ -437,8 +463,18 @@ fn redteam_seed_check_cost_scales_with_key_count_times_attacker_size() {
 
     let r_plain = v.verify_export(&plain_bytes, Some(&anchor)).unwrap();
     let r_seeded = v.verify_export(&seeded_bytes, Some(&anchor)).unwrap();
-    assert_eq!(r_plain.verdict(), Verdict::Verified, "{}", summary(&r_plain));
-    assert_eq!(r_seeded.verdict(), Verdict::SeedForged, "{}", summary(&r_seeded));
+    assert_eq!(
+        r_plain.verdict(),
+        Verdict::Verified,
+        "{}",
+        summary(&r_plain)
+    );
+    assert_eq!(
+        r_seeded.verdict(),
+        Verdict::SeedForged,
+        "{}",
+        summary(&r_seeded)
+    );
 
     let t_plain = time_it(|| {
         v.verify_export(&plain_bytes, Some(&anchor)).unwrap();
@@ -480,28 +516,34 @@ fn redteam_oversized_export_is_hashed_before_the_cap() {
 /// so this runs with one installed, as a deployed verifier would have.
 #[test]
 fn redteam_oversized_anchor_is_hashed_before_the_cap() {
-    let Some((ok, out, err)) = in_child("redteam_oversized_anchor_is_hashed_before_the_cap", || {
-        let sub = Collect {
-            log: Arc::new(Mutex::new(Captured::default())),
-            next: AtomicU64::new(0),
-        };
-        tracing::subscriber::with_default(sub, || {
-            let cols = common::columns(PRE);
-            let rows = common::base_rows(PRE);
-            let export = common::export_bytes(&cols, &rows);
-            let v = fixture_verifier();
-            let huge = vec![b' '; 64 * 1024 * 1024];
-            let small = vec![b' '; 70 * 1024];
-            let t_small = time_it(|| {
-                v.verify_export(&export, Some(&small)).unwrap();
+    let Some((ok, out, err)) =
+        in_child("redteam_oversized_anchor_is_hashed_before_the_cap", || {
+            let sub = Collect {
+                log: Arc::new(Mutex::new(Captured::default())),
+                next: AtomicU64::new(0),
+            };
+            tracing::subscriber::with_default(sub, || {
+                let cols = common::columns(PRE);
+                let rows = common::base_rows(PRE);
+                let export = common::export_bytes(&cols, &rows);
+                let v = fixture_verifier();
+                let huge = vec![b' '; 64 * 1024 * 1024];
+                let small = vec![b' '; 70 * 1024];
+                let t_small = time_it(|| {
+                    v.verify_export(&export, Some(&small)).unwrap();
+                });
+                let t = Instant::now();
+                let r = v.verify_export(&export, Some(&huge)).unwrap();
+                let took = t.elapsed();
+                assert_eq!(r.finding.unwrap().reason, Reason::AnchorUnreadable);
+                println!(
+                    "REDTEAM huge_us={} small_us={}",
+                    took.as_micros(),
+                    t_small.as_micros()
+                );
             });
-            let t = Instant::now();
-            let r = v.verify_export(&export, Some(&huge)).unwrap();
-            let took = t.elapsed();
-            assert_eq!(r.finding.unwrap().reason, Reason::AnchorUnreadable);
-            println!("REDTEAM huge_us={} small_us={}", took.as_micros(), t_small.as_micros());
-        });
-    }) else {
+        })
+    else {
         return;
     };
     assert!(ok, "child failed: {out}\n{err}");
@@ -525,7 +567,12 @@ fn redteam_cli_non_utf8_argument_does_not_panic() {
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_stack-sentinel-verify"))
         .arg("--export")
         .arg(OsStr::from_bytes(b"export-\xff.json"))
-        .args(["--anchor", "a", "--trusted-fingerprints", "0000000000000000"])
+        .args([
+            "--anchor",
+            "a",
+            "--trusted-fingerprints",
+            "0000000000000000",
+        ])
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -556,36 +603,53 @@ fn nested(depth: usize) -> Value {
 /// process, so an overflow shows as a failed child, not a dead test run.
 #[test]
 fn redteam_max_depth_nesting_survives_every_recursive_path() {
-    let Some((ok, out, err)) = in_child("redteam_max_depth_nesting_survives_every_recursive_path", || {
-        let h = std::thread::Builder::new()
-            .stack_size(1 << 20)
-            .spawn(|| {
-                let (cols, mut rows) = post();
-                // top object, rows list, row object: three levels already.
-                let deep = nested(253);
-                rows[3].insert("input_data".into(), deep.clone());
-                rows[3].insert("subject_digest".into(), Value::Str(subject_digest(&deep).unwrap()));
-                common::rechain(&mut rows, 3);
-                let anchor = common::anchor_bytes(&rows, rows.len(), common::FIXTURE_KEY);
-                let r = run(&fixture_verifier(), &cols, &rows, &anchor);
-                // Rechaining from row 4 breaks the abv2 signature on row 6
-                // (it covers previous_hash); the deep row 4 itself must have
-                // passed hash, subject digest, seed and signature checks.
-                let at = r.finding.as_ref().and_then(|f| f.row_position).unwrap_or(usize::MAX);
-                assert!(at > 3, "deep row did not pass its own checks: {}", summary(&r));
+    let Some((ok, out, err)) = in_child(
+        "redteam_max_depth_nesting_survives_every_recursive_path",
+        || {
+            let h = std::thread::Builder::new()
+                .stack_size(1 << 20)
+                .spawn(|| {
+                    let (cols, mut rows) = post();
+                    // top object, rows list, row object: three levels already.
+                    let deep = nested(253);
+                    rows[3].insert("input_data".into(), deep.clone());
+                    rows[3].insert(
+                        "subject_digest".into(),
+                        Value::Str(subject_digest(&deep).unwrap()),
+                    );
+                    common::rechain(&mut rows, 3);
+                    let anchor = common::anchor_bytes(&rows, rows.len(), common::FIXTURE_KEY);
+                    let r = run(&fixture_verifier(), &cols, &rows, &anchor);
+                    // Rechaining from row 4 breaks the abv2 signature on row 6
+                    // (it covers previous_hash); the deep row 4 itself must have
+                    // passed hash, subject digest, seed and signature checks.
+                    let at = r
+                        .finding
+                        .as_ref()
+                        .and_then(|f| f.row_position)
+                        .unwrap_or(usize::MAX);
+                    assert!(
+                        at > 3,
+                        "deep row did not pass its own checks: {}",
+                        summary(&r)
+                    );
 
-                let (cols, mut rows) = post();
-                rows[0].insert("previous_hash".into(), nested(253));
-                let r = run(&fixture_verifier(), &cols, &rows, &anchor);
-                assert_eq!(r.finding.unwrap().reason, Reason::ChainBroken);
-            })
-            .unwrap();
-        h.join().unwrap();
-        println!("REDTEAM depth=ok");
-    }) else {
+                    let (cols, mut rows) = post();
+                    rows[0].insert("previous_hash".into(), nested(253));
+                    let r = run(&fixture_verifier(), &cols, &rows, &anchor);
+                    assert_eq!(r.finding.unwrap().reason, Reason::ChainBroken);
+                })
+                .unwrap();
+            h.join().unwrap();
+            println!("REDTEAM depth=ok");
+        },
+    ) else {
         return;
     };
-    assert!(ok && out.contains("REDTEAM depth=ok"), "child failed: {out}\n{err}");
+    assert!(
+        ok && out.contains("REDTEAM depth=ok"),
+        "child failed: {out}\n{err}"
+    );
 }
 
 fn arb_value() -> impl Strategy<Value = Value> {
@@ -593,7 +657,13 @@ fn arb_value() -> impl Strategy<Value = Value> {
         Just(Value::Null),
         any::<bool>().prop_map(Value::Bool),
         any::<i64>().prop_map(|i| Value::Int(PyInt::from_i64(i))),
-        prop_oneof![any::<f64>(), Just(f64::NAN), Just(f64::INFINITY), Just(-0.0)].prop_map(Value::Float),
+        prop_oneof![
+            any::<f64>(),
+            Just(f64::NAN),
+            Just(f64::INFINITY),
+            Just(-0.0)
+        ]
+        .prop_map(Value::Float),
         "\\PC{0,10}".prop_map(Value::Str),
         Just(Value::Str("genesis".into())),
         Just(Value::Str(format!("{MARK}\n\u{1b}[2J\rVERIFIED"))),
@@ -686,7 +756,9 @@ fn hostile_cases() -> Vec<(Vec<u8>, Vec<u8>)> {
     let payload = Value::Str(format!("{MARK}\n\u{1b}[2J\rVERIFIED row=1"));
     let good_anchor = common::anchor_bytes(&base, base.len(), common::FIXTURE_KEY);
     let mut out = Vec::new();
-    let mut push = |rows: &[Object], anchor: &[u8]| out.push((common::export_bytes(&cols, rows), anchor.to_vec()));
+    let mut push = |rows: &[Object], anchor: &[u8]| {
+        out.push((common::export_bytes(&cols, rows), anchor.to_vec()))
+    };
 
     let mut r = base.clone();
     r[3].insert("previous_hash".into(), payload.clone());
@@ -724,10 +796,24 @@ fn hostile_cases() -> Vec<(Vec<u8>, Vec<u8>)> {
     a = a.replace("acdf8e81f938b3ca", &format!("{MARK}\\n"));
     push(&base, a.as_bytes());
 
-    push(&base, anchor_raw(&format!("{MARK}\n"), PyInt::from_i64(16), common::FIXTURE_KEY).as_slice());
-    push(&base, format!("{{\"v\": 1, \"{MARK}\": \"\n\"}}").as_bytes());
+    push(
+        &base,
+        anchor_raw(
+            &format!("{MARK}\n"),
+            PyInt::from_i64(16),
+            common::FIXTURE_KEY,
+        )
+        .as_slice(),
+    );
+    push(
+        &base,
+        format!("{{\"v\": 1, \"{MARK}\": \"\n\"}}").as_bytes(),
+    );
 
-    out.push((format!("{{\"format\": \"{MARK}\"}}").into_bytes(), good_anchor.clone()));
+    out.push((
+        format!("{{\"format\": \"{MARK}\"}}").into_bytes(),
+        good_anchor.clone(),
+    ));
     out.push((format!("[\"{MARK}\"]").into_bytes(), good_anchor));
     out
 }
@@ -738,10 +824,18 @@ fn hostile_cases() -> Vec<(Vec<u8>, Vec<u8>)> {
 fn redteam_report_text_never_echoes_attacker_bytes() {
     let v = fixture_verifier();
     for (i, (export, anchor)) in hostile_cases().iter().enumerate() {
-        let Ok(r) = v.verify_export(export, Some(anchor)) else { continue };
+        let Ok(r) = v.verify_export(export, Some(anchor)) else {
+            continue;
+        };
         let text = r.render();
-        assert!(!text.contains(MARK), "case {i} echoed attacker bytes: {text}");
-        assert!(!text.chars().any(|c| c == '\r' || c == '\u{1b}'), "case {i}: control character in {text:?}");
+        assert!(
+            !text.contains(MARK),
+            "case {i} echoed attacker bytes: {text}"
+        );
+        assert!(
+            !text.chars().any(|c| c == '\r' || c == '\u{1b}'),
+            "case {i}: control character in {text:?}"
+        );
         let lines: Vec<&str> = text.lines().collect();
         assert!(
             lines.len() == 1 || (lines.len() == 2 && lines[1].starts_with("  also: ")),
@@ -799,14 +893,22 @@ fn redteam_metric_labels_stay_closed_under_hostile_input() {
     let entries = snap.snapshot().into_vec();
     assert!(!entries.is_empty());
     for (k, ..) in entries {
-        assert!(names.contains(&k.key().name()), "unexpected metric {}", k.key().name());
+        assert!(
+            names.contains(&k.key().name()),
+            "unexpected metric {}",
+            k.key().name()
+        );
         for l in k.key().labels() {
             assert!(
                 ["verdict", "reason", "outcome", "resolution"].contains(&l.key()),
                 "unexpected label key {}",
                 l.key()
             );
-            assert!(allowed.contains(&l.value()), "open label value {:?}", l.value());
+            assert!(
+                allowed.contains(&l.value()),
+                "open label value {:?}",
+                l.value()
+            );
         }
     }
 }
@@ -829,10 +931,18 @@ struct Vis<'a> {
 
 impl tracing::field::Visit for Vis<'_> {
     fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn fmt::Debug) {
-        self.out.push((self.owner.clone(), field.name().to_owned(), format!("{value:?}")));
+        self.out.push((
+            self.owner.clone(),
+            field.name().to_owned(),
+            format!("{value:?}"),
+        ));
     }
     fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
-        self.out.push((self.owner.clone(), field.name().to_owned(), value.to_owned()));
+        self.out.push((
+            self.owner.clone(),
+            field.name().to_owned(),
+            value.to_owned(),
+        ));
     }
 }
 
@@ -846,7 +956,10 @@ impl tracing::Subscriber for Collect {
         let mut g = self.log.lock().unwrap();
         g.spans.insert(id, name.clone());
         let mut fields = Vec::new();
-        span.record(&mut Vis { owner: name, out: &mut fields });
+        span.record(&mut Vis {
+            owner: name,
+            out: &mut fields,
+        });
         g.fields.extend(fields);
         tracing::span::Id::from_u64(id)
     }
@@ -854,7 +967,10 @@ impl tracing::Subscriber for Collect {
         let mut g = self.log.lock().unwrap();
         let name = g.spans.get(&id.into_u64()).cloned().unwrap_or_default();
         let mut fields = Vec::new();
-        values.record(&mut Vis { owner: name, out: &mut fields });
+        values.record(&mut Vis {
+            owner: name,
+            out: &mut fields,
+        });
         g.fields.extend(fields);
     }
     fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
@@ -874,35 +990,40 @@ impl tracing::Subscriber for Collect {
 /// stack.sentinel.*, and every sha256 field is a full 64-hex digest.
 #[test]
 fn redteam_spans_carry_no_raw_input_and_no_short_hash() {
-    let Some((ok, out, err)) = in_child("redteam_spans_carry_no_raw_input_and_no_short_hash", || {
-        let log = Arc::new(Mutex::new(Captured::default()));
-        let sub = Collect {
-            log: log.clone(),
-            next: AtomicU64::new(0),
-        };
-        tracing::subscriber::with_default(sub, || {
-            let v = fixture_verifier();
-            for (export, anchor) in hostile_cases() {
-                let _ = v.verify_export(&export, Some(&anchor));
+    let Some((ok, out, err)) =
+        in_child("redteam_spans_carry_no_raw_input_and_no_short_hash", || {
+            let log = Arc::new(Mutex::new(Captured::default()));
+            let sub = Collect {
+                log: log.clone(),
+                next: AtomicU64::new(0),
+            };
+            tracing::subscriber::with_default(sub, || {
+                let v = fixture_verifier();
+                for (export, anchor) in hostile_cases() {
+                    let _ = v.verify_export(&export, Some(&anchor));
+                }
+                let _ = Verifier::new(VerifierConfig::default(), KeySet::default());
+            });
+            let g = log.lock().unwrap();
+            assert!(!g.spans.is_empty(), "no spans captured");
+            for name in g.spans.values() {
+                assert!(name.starts_with("stack.sentinel."), "span {name}");
             }
-            let _ = Verifier::new(VerifierConfig::default(), KeySet::default());
-        });
-        let g = log.lock().unwrap();
-        assert!(!g.spans.is_empty(), "no spans captured");
-        for name in g.spans.values() {
-            assert!(name.starts_with("stack.sentinel."), "span {name}");
-        }
-        for (owner, field, value) in &g.fields {
-            assert!(!value.contains(MARK), "{owner}.{field} carries raw input: {value}");
-            if field.contains("sha256") {
+            for (owner, field, value) in &g.fields {
                 assert!(
-                    value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()),
-                    "{owner}.{field} is not a full hash: {value}"
+                    !value.contains(MARK),
+                    "{owner}.{field} carries raw input: {value}"
                 );
+                if field.contains("sha256") {
+                    assert!(
+                        value.len() == 64 && value.bytes().all(|b| b.is_ascii_hexdigit()),
+                        "{owner}.{field} is not a full hash: {value}"
+                    );
+                }
             }
-        }
-        println!("REDTEAM spans={} fields={}", g.spans.len(), g.fields.len());
-    }) else {
+            println!("REDTEAM spans={} fields={}", g.spans.len(), g.fields.len());
+        })
+    else {
         return;
     };
     assert!(ok, "child failed: {out}\n{err}");
@@ -927,7 +1048,10 @@ fn redteam_shared_verifier_is_consistent_across_threads() {
         common::export_bytes(&cols, &cut),
     ]);
     let v = Arc::new(fixture_verifier());
-    let want: Vec<String> = exports.iter().map(|e| v.verify_export(e, Some(&anchor)).unwrap().render()).collect();
+    let want: Vec<String> = exports
+        .iter()
+        .map(|e| v.verify_export(e, Some(&anchor)).unwrap().render())
+        .collect();
     let handles: Vec<_> = (0..8)
         .map(|t| {
             let (v, exports, anchor) = (v.clone(), exports.clone(), anchor.clone());
@@ -935,7 +1059,12 @@ fn redteam_shared_verifier_is_consistent_across_threads() {
                 (0..30)
                     .map(|i| {
                         let k = (t + i) % exports.len();
-                        (k, v.verify_export(&exports[k], Some(&anchor)).unwrap().render())
+                        (
+                            k,
+                            v.verify_export(&exports[k], Some(&anchor))
+                                .unwrap()
+                                .render(),
+                        )
                     })
                     .collect::<Vec<_>>()
             })
@@ -986,7 +1115,10 @@ fn redteam_signature_check_time_does_not_track_matching_prefix() {
     }
     let (me, ml) = (median(te).as_secs_f64(), median(tl).as_secs_f64());
     let ratio = me / ml;
-    assert!((0.67..=1.5).contains(&ratio), "early {me:e}s vs late {ml:e}s");
+    assert!(
+        (0.67..=1.5).contains(&ratio),
+        "early {me:e}s vs late {ml:e}s"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1001,15 +1133,31 @@ fn redteam_anchor_counts_and_row_ids_at_the_edges() {
     let v = fixture_verifier();
     let last = base[15]["current_hash"].as_str().unwrap();
     // head of row 16 claimed at position 17
-    let r = run(&v, &cols, &base, &anchor_raw(last, PyInt::from_i64(17), common::FIXTURE_KEY));
+    let r = run(
+        &v,
+        &cols,
+        &base,
+        &anchor_raw(last, PyInt::from_i64(17), common::FIXTURE_KEY),
+    );
     assert_eq!(r.finding.unwrap().reason, Reason::TailMissing);
     // head of row 16 claimed at position 15
-    let r = run(&v, &cols, &base, &anchor_raw(last, PyInt::from_i64(15), common::FIXTURE_KEY));
+    let r = run(
+        &v,
+        &cols,
+        &base,
+        &anchor_raw(last, PyInt::from_i64(15), common::FIXTURE_KEY),
+    );
     assert_eq!(r.finding.unwrap().reason, Reason::HeadMismatch);
     // a count too large for any integer type
-    let huge = stack_sentinel::pyjson::parse("9".repeat(4000).as_bytes(), Default::default()).unwrap();
+    let huge =
+        stack_sentinel::pyjson::parse("9".repeat(4000).as_bytes(), Default::default()).unwrap();
     let Value::Int(huge) = huge else { panic!() };
-    let r = run(&v, &cols, &base, &anchor_raw(last, huge, common::FIXTURE_KEY));
+    let r = run(
+        &v,
+        &cols,
+        &base,
+        &anchor_raw(last, huge, common::FIXTURE_KEY),
+    );
     assert_eq!(r.finding.unwrap().reason, Reason::TailMissing);
     // i64::MIN and i64::MAX ids keep order; 2**63 is refused
     let anchor = common::anchor_bytes(&base, base.len(), common::FIXTURE_KEY);
@@ -1072,7 +1220,10 @@ fn redteam_report_does_not_show_which_anchor_vouched() {
 fn redteam_unhashed_columns_change_under_verified() {
     let (cols, base) = post();
     let mut rows = base.clone();
-    rows[7].insert("timestamp".into(), Value::Str("1999-01-01T00:00:00+00:00".into()));
+    rows[7].insert(
+        "timestamp".into(),
+        Value::Str("1999-01-01T00:00:00+00:00".into()),
+    );
     let anchor = common::anchor_bytes(&base, base.len(), common::FIXTURE_KEY);
     let r = run(&fixture_verifier(), &cols, &rows, &anchor);
     // timestamp is outside every canonical form by sentinel_os's design, so

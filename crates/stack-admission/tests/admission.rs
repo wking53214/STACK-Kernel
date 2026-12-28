@@ -62,22 +62,38 @@ fn the_kernel_recomputes_what_cns_bound_exactly() {
     let limits = TridentConfig::production(KERNEL).limits();
     for case in load_cases() {
         let name = case["name"].as_str().unwrap();
-        let recomputed = stack_admission::binding::subject_digest(&case["subject"], &limits).unwrap();
-        assert_eq!(recomputed, case_subject_digest(&case), "{name}: subject digest");
+        let recomputed =
+            stack_admission::binding::subject_digest(&case["subject"], &limits).unwrap();
+        assert_eq!(
+            recomputed,
+            case_subject_digest(&case),
+            "{name}: subject digest"
+        );
         for v in case["verdicts"].as_array().unwrap() {
             // CNS:same_subject binds its own object, not the content (R2-X-05).
             if !v["digest"].as_str().unwrap().is_empty() && v["gate"] != "same_subject" {
                 if name == "same_subject_own_records" {
                     // The spine-shaped case: each seat binds its own record, so no verdict binds the content.
-                    assert_ne!(v["digest"].as_str().unwrap(), recomputed.to_hex(), "{name}: a seat binds its own record");
+                    assert_ne!(
+                        v["digest"].as_str().unwrap(),
+                        recomputed.to_hex(),
+                        "{name}: a seat binds its own record"
+                    );
                 } else {
-                    assert_eq!(v["digest"].as_str().unwrap(), recomputed.to_hex(), "{name}: verdict binds the subject");
+                    assert_eq!(
+                        v["digest"].as_str().unwrap(),
+                        recomputed.to_hex(),
+                        "{name}: verdict binds the subject"
+                    );
                 }
             }
         }
         let mut rerooted = case.clone();
         reroot(&mut rerooted);
-        assert_eq!(rerooted["root"], case["root"], "{name}: the root recomputes");
+        assert_eq!(
+            rerooted["root"], case["root"],
+            "{name}: the root recomputes"
+        );
     }
     assert_eq!(load_cases().len(), 9);
 }
@@ -89,18 +105,33 @@ fn the_kernel_recomputes_what_cns_bound_exactly() {
 #[test]
 fn a_development_trident_or_a_missing_or_foreign_audience_is_refused_at_build() {
     let dir = TempDir::new("build");
-    let dev = Builder::new(dir.path()).trident(TridentConfig::unbound_audience()).build();
-    assert!(matches!(dev, Err(BuildError::TridentNotProduction(DeploymentProfile::Development))), "{dev:?}");
+    let dev = Builder::new(dir.path())
+        .trident(TridentConfig::unbound_audience())
+        .build();
+    assert!(
+        matches!(
+            dev,
+            Err(BuildError::TridentNotProduction(
+                DeploymentProfile::Development
+            ))
+        ),
+        "{dev:?}"
+    );
     let dev_with_audience = Builder::new(dir.path())
         .trident(TridentConfig {
             audience: KERNEL.into(),
             ..TridentConfig::default()
         })
         .build();
-    assert!(matches!(dev_with_audience, Err(BuildError::TridentNotProduction(_))));
+    assert!(matches!(
+        dev_with_audience,
+        Err(BuildError::TridentNotProduction(_))
+    ));
 
     // Production with no audience: the Trident itself refuses (field audience).
-    let no_audience = Builder::new(dir.path()).trident(TridentConfig::production("")).build();
+    let no_audience = Builder::new(dir.path())
+        .trident(TridentConfig::production(""))
+        .build();
     match no_audience {
         Err(BuildError::TridentAudienceMismatch) => {}
         other => panic!("{other:?}"),
@@ -111,17 +142,27 @@ fn a_development_trident_or_a_missing_or_foreign_audience_is_refused_at_build() 
         .policy(policy_no_audience)
         .trident(TridentConfig::production(""))
         .build();
-    assert!(matches!(both_empty, Err(BuildError::Policy(_))), "{both_empty:?}");
+    assert!(
+        matches!(both_empty, Err(BuildError::Policy(_))),
+        "{both_empty:?}"
+    );
 
     // Production bound to another receiver than the policy names.
-    let foreign = Builder::new(dir.path()).trident(TridentConfig::production("kernel-b")).build();
-    assert!(matches!(foreign, Err(BuildError::TridentAudienceMismatch)), "{foreign:?}");
+    let foreign = Builder::new(dir.path())
+        .trident(TridentConfig::production("kernel-b"))
+        .build();
+    assert!(
+        matches!(foreign, Err(BuildError::TridentAudienceMismatch)),
+        "{foreign:?}"
+    );
 
     // And a correct one starts; a second on the same files is locked out.
     let h = Builder::new(dir.path()).start();
     let second = Builder::new(dir.path()).build();
     match second {
-        Err(BuildError::Trident(StartError::Store(stack_trident::StoreError::Locked { .. })))
+        Err(BuildError::Trident(StartError::Store(stack_trident::StoreError::Locked {
+            ..
+        })))
         | Err(BuildError::Recorder(_))
         | Err(BuildError::UseStoreNotDurable) => {}
         other => panic!("a second kernel on the same store must not start: {other:?}"),
@@ -139,7 +180,9 @@ fn the_production_trident_refuses_an_unbound_opt_out_even_with_an_audience() {
         })
         .build();
     match r {
-        Err(BuildError::Trident(StartError::Config(e))) => assert_eq!(e.field, "allow_unbound_audience"),
+        Err(BuildError::Trident(StartError::Config(e))) => {
+            assert_eq!(e.field, "allow_unbound_audience")
+        }
         other => panic!("{other:?}"),
     }
 }
@@ -153,8 +196,14 @@ fn an_honest_request_is_admitted_with_the_kernels_own_values_and_nothing_runs_ye
     let dir = TempDir::new("honest");
     let h = Builder::new(dir.path()).start();
     let case = all_pass();
-    let admitted = h.admission.admit(&h.envelope(honest_payload(&case, "echo"))).unwrap();
-    assert_eq!(*admitted.action().subject_digest(), case_subject_digest(&case));
+    let admitted = h
+        .admission
+        .admit(&h.envelope(honest_payload(&case, "echo")))
+        .unwrap();
+    assert_eq!(
+        *admitted.action().subject_digest(),
+        case_subject_digest(&case)
+    );
     assert_eq!(*admitted.action().decision_root(), case_root(&case));
     assert_eq!(admitted.action().operation(), "echo");
     assert_eq!(admitted.action().resource(), RESOURCE);
@@ -167,7 +216,10 @@ fn an_honest_request_is_admitted_with_the_kernels_own_values_and_nothing_runs_ye
     let v = h.verify_log(Expectations::default());
     assert_eq!(v.executions.len(), 1);
     assert_eq!(v.executions[0].state, stack_receipt::State::Incomplete);
-    assert_eq!(v.executions[0].execution.stage_reached, Some(stack_receipt::Stage::Authorized));
+    assert_eq!(
+        v.executions[0].execution.stage_reached,
+        Some(stack_receipt::Stage::Authorized)
+    );
     drop(admitted);
 }
 
@@ -179,11 +231,17 @@ fn an_honest_request_is_admitted_with_the_kernels_own_values_and_nothing_runs_ye
 fn an_envelope_sealed_for_another_receiver_is_refused_by_the_trident() {
     let dir = TempDir::new("env-audience");
     let h = Builder::new(dir.path()).start();
-    let bytes = h.envelope_for(honest_payload(&all_pass(), "echo"), "kernel-b", GateOutcome::Pass);
+    let bytes = h.envelope_for(
+        honest_payload(&all_pass(), "echo"),
+        "kernel-b",
+        GateOutcome::Pass,
+    );
     let r = h.admission.admit(&bytes).unwrap_err();
     assert_eq!(r.stage, Stage::Handoff);
     match &r.reason {
-        RefusalReason::Handoff(refusal) => assert_eq!(refusal.reasons, vec![ReasonCode::MacMismatch]),
+        RefusalReason::Handoff(refusal) => {
+            assert_eq!(refusal.reasons, vec![ReasonCode::MacMismatch])
+        }
         other => panic!("{other:?}"),
     }
     h.assert_unrecorded(&r);
@@ -201,7 +259,10 @@ fn a_replayed_envelope_is_refused_by_the_trident() {
     match &r.reason {
         RefusalReason::Handoff(refusal) => {
             assert!(refusal.has(ReasonCode::Replay), "{refusal:?}");
-            assert!(refusal.has(ReasonCode::SequenceNotIncreasing), "{refusal:?}");
+            assert!(
+                refusal.has(ReasonCode::SequenceNotIncreasing),
+                "{refusal:?}"
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -244,7 +305,10 @@ fn a_malformed_payload_is_refused_before_anything_is_recorded() {
     no_cap.as_object_mut().unwrap().remove("capability");
     let r = h.refusal(no_cap);
     assert_eq!(r.stage, Stage::Payload);
-    assert_eq!(r.reason, RefusalReason::Payload(PayloadError::MissingField("capability")));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Payload(PayloadError::MissingField("capability"))
+    );
     h.assert_unrecorded(&r);
 
     let mut extra = good.clone();
@@ -256,15 +320,24 @@ fn a_malformed_payload_is_refused_before_anything_is_recorded() {
 
     let mut not_map = good.clone();
     not_map["subject"] = json!("invoice-42");
-    assert_eq!(h.refusal(not_map).reason, RefusalReason::Payload(PayloadError::SubjectNotAMap));
+    assert_eq!(
+        h.refusal(not_map).reason,
+        RefusalReason::Payload(PayloadError::SubjectNotAMap)
+    );
 
     let mut bad_root = good.clone();
     bad_root["decision"]["root"] = json!(case["root"].as_str().unwrap().to_uppercase());
-    assert_eq!(h.refusal(bad_root).reason, RefusalReason::Payload(PayloadError::BadRoot));
+    assert_eq!(
+        h.refusal(bad_root).reason,
+        RefusalReason::Payload(PayloadError::BadRoot)
+    );
 
     let mut bad_outcome = good.clone();
     bad_outcome["decision"]["verdicts"][0]["outcome"] = json!("approved");
-    assert_eq!(h.refusal(bad_outcome).reason, RefusalReason::Payload(PayloadError::UnknownOutcome));
+    assert_eq!(
+        h.refusal(bad_outcome).reason,
+        RefusalReason::Payload(PayloadError::UnknownOutcome)
+    );
 
     let mut bad_resource = good.clone();
     bad_resource["resource"] = json!("/data/../a");
@@ -275,11 +348,18 @@ fn a_malformed_payload_is_refused_before_anything_is_recorded() {
 
     let mut upper_cap = good;
     upper_cap["capability"] = json!("ABCD");
-    assert_eq!(h.refusal(upper_cap).reason, RefusalReason::Payload(PayloadError::BadCapabilityHex));
+    assert_eq!(
+        h.refusal(upper_cap).reason,
+        RefusalReason::Payload(PayloadError::BadCapabilityHex)
+    );
 
     assert_eq!(h.runs(), 0);
     let v = h.verify_log(Expectations::default());
-    assert!(v.executions.is_empty(), "nothing was proposed: {}", v.to_json());
+    assert!(
+        v.executions.is_empty(),
+        "nothing was proposed: {}",
+        v.to_json()
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -298,8 +378,12 @@ fn a_transplanted_subject_digest_is_refused_because_the_kernel_recomputes_it() {
     assert_eq!(
         binding(&r),
         vec![
-            BindingFinding::VerdictNotBoundToSubject { gate: "door".into() },
-            BindingFinding::VerdictNotBoundToSubject { gate: "judge".into() },
+            BindingFinding::VerdictNotBoundToSubject {
+                gate: "door".into()
+            },
+            BindingFinding::VerdictNotBoundToSubject {
+                gate: "judge".into()
+            },
         ]
     );
     h.assert_rejected_recorded(&r);
@@ -348,10 +432,16 @@ fn a_decision_changed_after_authorization_is_refused_by_root_or_by_the_capabilit
     // Shape 3: an edit re-rooted by the attacker, so only the binding
     // check catches it: a verdict rebound to other content.
     let mut rebound = case.clone();
-    rebound["verdicts"][0]["digest"] = common::case("other_subject_all_pass")["subject_digest"].clone();
+    rebound["verdicts"][0]["digest"] =
+        common::case("other_subject_all_pass")["subject_digest"].clone();
     reroot(&mut rebound);
     let r = h.refusal(payload_with(&rebound, &cap, "echo", RESOURCE));
-    assert_eq!(binding(&r), vec![BindingFinding::VerdictNotBoundToSubject { gate: "door".into() }]);
+    assert_eq!(
+        binding(&r),
+        vec![BindingFinding::VerdictNotBoundToSubject {
+            gate: "door".into()
+        }]
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0);
 }
@@ -361,11 +451,17 @@ fn a_missing_required_gate_is_refused_whatever_the_capability_says() {
     let dir = TempDir::new("missing-gate");
     let h = Builder::new(dir.path()).start();
     let case = case("missing_required_seat");
-    assert_eq!(case["allowed"], json!(true), "CNS allowed it: its roster never required the judge");
+    assert_eq!(
+        case["allowed"],
+        json!(true),
+        "CNS allowed it: its roster never required the judge"
+    );
     let r = h.refusal(honest_payload(&case, "echo"));
     assert_eq!(
         binding(&r),
-        vec![BindingFinding::Decision(DecisionFinding::RequiredSeatMissing("DIT:judge".into()))]
+        vec![BindingFinding::Decision(
+            DecisionFinding::RequiredSeatMissing("DIT:judge".into())
+        )]
     );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0);
@@ -378,44 +474,62 @@ fn retry_terminal_breach_unbound_and_empty_decisions_are_refused() {
 
     let retry = case("omega_retry");
     let r = h.refusal(honest_payload(&retry, "echo"));
-    assert!(binding(&r).contains(&BindingFinding::Decision(DecisionFinding::VerdictNotPass {
-        gate: "judge".into(),
-        outcome: ReceiptOutcome::Retry,
-    })));
+    assert!(
+        binding(&r).contains(&BindingFinding::Decision(DecisionFinding::VerdictNotPass {
+            gate: "judge".into(),
+            outcome: ReceiptOutcome::Retry,
+        }))
+    );
     h.assert_rejected_recorded(&r);
 
     let breach = case("alpha_breach_omega_not_run");
     let r = h.refusal(honest_payload(&breach, "echo"));
     let f = binding(&r);
-    assert!(f.contains(&BindingFinding::Decision(DecisionFinding::VerdictNotPass {
-        gate: "door".into(),
-        outcome: ReceiptOutcome::TerminalBreach,
-    })));
-    assert!(f.contains(&BindingFinding::Decision(DecisionFinding::VerdictCountMismatch {
-        seats: 2,
-        verdicts: 1,
-    })));
+    assert!(
+        f.contains(&BindingFinding::Decision(DecisionFinding::VerdictNotPass {
+            gate: "door".into(),
+            outcome: ReceiptOutcome::TerminalBreach,
+        }))
+    );
+    assert!(f.contains(&BindingFinding::Decision(
+        DecisionFinding::VerdictCountMismatch {
+            seats: 2,
+            verdicts: 1,
+        }
+    )));
     h.assert_rejected_recorded(&r);
 
     let unbound = case("unbound_pass");
     let r = h.refusal(honest_payload(&unbound, "echo"));
     let f = binding(&r);
-    assert!(f.contains(&BindingFinding::VerdictNotBoundToSubject { gate: "door".into() }));
-    assert!(f.contains(&BindingFinding::Decision(DecisionFinding::VerdictUnbound("door".into()))));
+    assert!(f.contains(&BindingFinding::VerdictNotBoundToSubject {
+        gate: "door".into()
+    }));
+    assert!(
+        f.contains(&BindingFinding::Decision(DecisionFinding::VerdictUnbound(
+            "door".into()
+        )))
+    );
     h.assert_rejected_recorded(&r);
 
     // Empty roster and decision, with the root an attacker would compute
     // for it, and a capability bound to that root.
     let empty_root = decision_root(&[], &[]);
-    let cap = CapSpec::for_digests(case_subject_digest(&all_pass()), empty_root, "echo", RESOURCE).issue();
+    let cap = CapSpec::for_digests(
+        case_subject_digest(&all_pass()),
+        empty_root,
+        "echo",
+        RESOURCE,
+    )
+    .issue();
     let mut p = payload_with(&all_pass(), &cap, "echo", RESOURCE);
     p["decision"] = json!({"seats": [], "verdicts": [], "root": empty_root.to_hex()});
     let r = h.refusal(p);
     let f = binding(&r);
     assert_eq!(f[0], BindingFinding::Decision(DecisionFinding::EmptyRoster));
-    assert!(f.contains(&BindingFinding::Decision(DecisionFinding::RequiredSeatMissing(
-        "Governance_Gateway:door".into()
-    ))));
+    assert!(f.contains(&BindingFinding::Decision(
+        DecisionFinding::RequiredSeatMissing("Governance_Gateway:door".into())
+    )));
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0);
 }
@@ -474,7 +588,13 @@ fn an_invalid_capability_signature_does_not_execute() {
     let mut cap = CapSpec::for_case(&case, "echo", RESOURCE).issue();
     cap[40] ^= 0x01;
     let r = h.refusal(payload_with(&case, &cap, "echo", RESOURCE));
-    assert!(matches!(authz(&r), AuthzError::BadSignature | AuthzError::Malformed(_)), "{r:?}");
+    assert!(
+        matches!(
+            authz(&r),
+            AuthzError::BadSignature | AuthzError::Malformed(_)
+        ),
+        "{r:?}"
+    );
     assert_eq!(h.runs(), 0);
 }
 
@@ -484,13 +604,19 @@ fn a_capability_for_another_subject_decision_operation_resource_or_audience_does
     let h = Builder::new(dir.path()).start();
     let case = all_pass();
 
-    let other_subject = CapSpec::for_case(&common::case("other_subject_all_pass"), "echo", RESOURCE).issue();
+    let other_subject =
+        CapSpec::for_case(&common::case("other_subject_all_pass"), "echo", RESOURCE).issue();
     let r = h.refusal(payload_with(&case, &other_subject, "echo", RESOURCE));
     assert_eq!(authz(&r), AuthzError::SubjectMismatch);
     h.assert_rejected_recorded(&r);
 
-    let other_decision =
-        CapSpec::for_digests(case_subject_digest(&case), Digest32::from_bytes([7; 32]), "echo", RESOURCE).issue();
+    let other_decision = CapSpec::for_digests(
+        case_subject_digest(&case),
+        Digest32::from_bytes([7; 32]),
+        "echo",
+        RESOURCE,
+    )
+    .issue();
     let r = h.refusal(payload_with(&case, &other_decision, "echo", RESOURCE));
     assert_eq!(authz(&r), AuthzError::DecisionMismatch);
 
@@ -509,7 +635,12 @@ fn a_capability_for_another_subject_decision_operation_resource_or_audience_does
 
     let mut other_audience = CapSpec::for_case(&case, "echo", RESOURCE);
     other_audience.audience = "kernel-b".into();
-    let r = h.refusal(payload_with(&case, &other_audience.issue(), "echo", RESOURCE));
+    let r = h.refusal(payload_with(
+        &case,
+        &other_audience.issue(),
+        "echo",
+        RESOURCE,
+    ));
     assert_eq!(authz(&r), AuthzError::AudienceMismatch);
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0);
@@ -562,7 +693,10 @@ fn an_operation_outside_the_kernels_map_is_refused_before_the_capability_is_cons
     h.assert_rejected_recorded(&r);
     // The one-time capability was not consumed: it still admits the mapped
     // operation.
-    let admitted = h.admission.admit(&h.envelope(payload_with(&case, &cap, "echo", RESOURCE))).unwrap();
+    let admitted = h
+        .admission
+        .admit(&h.envelope(payload_with(&case, &cap, "echo", RESOURCE)))
+        .unwrap();
     assert_eq!(admitted.action().operation(), "echo");
     assert_eq!(h.runs(), 0);
     drop(admitted);
@@ -574,7 +708,10 @@ fn a_one_time_capability_presented_in_a_fresh_envelope_is_refused_as_replay() {
     let h = Builder::new(dir.path()).start();
     let case = all_pass();
     let cap = CapSpec::for_case(&case, "echo", RESOURCE).issue();
-    let first = h.admission.admit(&h.envelope(payload_with(&case, &cap, "echo", RESOURCE))).unwrap();
+    let first = h
+        .admission
+        .admit(&h.envelope(payload_with(&case, &cap, "echo", RESOURCE)))
+        .unwrap();
     let r = h.refusal(payload_with(&case, &cap, "echo", RESOURCE));
     assert_eq!(authz(&r), AuthzError::Replay);
     h.assert_rejected_recorded(&r);
@@ -590,10 +727,22 @@ fn every_rejection_is_in_the_receipt_log_with_its_stage() {
     let r1 = h.refusal(honest_payload(&common::case("omega_retry"), "echo"));
     let r2 = h.refusal(payload_with(&case, b"", "echo", RESOURCE));
     let v = h.verify_log(Expectations::default());
-    assert_eq!(v.state, stack_receipt::State::VerifiedWithLimitations, "{}", v.to_json());
+    assert_eq!(
+        v.state,
+        stack_receipt::State::VerifiedWithLimitations,
+        "{}",
+        v.to_json()
+    );
     assert_eq!(v.executions.len(), 2);
-    let ids: Vec<_> = v.executions.iter().map(|e| e.execution.execution_id).collect();
-    assert_eq!(ids, vec![r1.execution_id.unwrap(), r2.execution_id.unwrap()]);
+    let ids: Vec<_> = v
+        .executions
+        .iter()
+        .map(|e| e.execution.execution_id)
+        .collect();
+    assert_eq!(
+        ids,
+        vec![r1.execution_id.unwrap(), r2.execution_id.unwrap()]
+    );
     // The rejection reasons name the stage; read back from the log.
     let parsed = stack_receipt::parse_log(&h.receipt_bytes()).unwrap();
     let reasons: Vec<String> = parsed
@@ -605,8 +754,16 @@ fn every_rejection_is_in_the_receipt_log_with_its_stage() {
         })
         .collect();
     assert_eq!(reasons.len(), 2);
-    assert!(reasons[0].starts_with("binding: cns binding:"), "{}", reasons[0]);
-    assert!(reasons[1].starts_with("authorization: authorization:"), "{}", reasons[1]);
+    assert!(
+        reasons[0].starts_with("binding: cns binding:"),
+        "{}",
+        reasons[0]
+    );
+    assert!(
+        reasons[1].starts_with("authorization: authorization:"),
+        "{}",
+        reasons[1]
+    );
     assert_eq!(h.runs(), 0);
 }
 
@@ -632,14 +789,21 @@ fn a_real_decision_that_carries_the_same_subject_seat_is_refused_today() {
     ] {
         let mut p = policy();
         p.required_seats = required.iter().map(|s| (*s).to_owned()).collect();
-        p.seat_positions
-            .insert("CNS:same_subject".to_owned(), stack_receipt::GatePosition::Alpha);
+        p.seat_positions.insert(
+            "CNS:same_subject".to_owned(),
+            stack_receipt::GatePosition::Alpha,
+        );
         p.seat_positions.retain(|k, _| p.required_seats.contains(k));
         let dir = TempDir::new("same-subject");
         let h = Builder::new(dir.path()).policy(p).start();
         let r = h.refusal(honest_payload(&case, "echo"));
         let f = binding(&r);
-        assert!(f.contains(&BindingFinding::VerdictNotBoundToSubject { gate: "same_subject".into() }), "{f:?}");
+        assert!(
+            f.contains(&BindingFinding::VerdictNotBoundToSubject {
+                gate: "same_subject".into()
+            }),
+            "{f:?}"
+        );
         assert!(f.contains(&BindingFinding::IdentityDisagreement), "{f:?}");
         h.assert_rejected_recorded(&r);
         assert_eq!(h.runs(), 0);
@@ -668,15 +832,20 @@ fn a_real_decision_whose_seats_bind_their_own_records_is_refused_today() {
     ] {
         let mut p = policy();
         p.required_seats = required.iter().map(|s| (*s).to_owned()).collect();
-        p.seat_positions
-            .insert("CNS:same_subject".to_owned(), stack_receipt::GatePosition::Alpha);
+        p.seat_positions.insert(
+            "CNS:same_subject".to_owned(),
+            stack_receipt::GatePosition::Alpha,
+        );
         p.seat_positions.retain(|k, _| p.required_seats.contains(k));
         let dir = TempDir::new("own-records");
         let h = Builder::new(dir.path()).policy(p).start();
         let r = h.refusal(honest_payload(&case, "echo"));
         let f = binding(&r);
         for gate in ["same_subject", "door", "judge"] {
-            assert!(f.contains(&BindingFinding::VerdictNotBoundToSubject { gate: gate.into() }), "{gate}: {f:?}");
+            assert!(
+                f.contains(&BindingFinding::VerdictNotBoundToSubject { gate: gate.into() }),
+                "{gate}: {f:?}"
+            );
         }
         assert!(f.contains(&BindingFinding::IdentityDisagreement), "{f:?}");
         h.assert_rejected_recorded(&r);
@@ -692,7 +861,11 @@ fn a_real_decision_whose_seats_bind_their_own_records_is_refused_today() {
 /// A refused request for `edited`, a hostile edit of a fixture decision that
 /// the attacker re-rooted and holds a capability for, so only the kernel's
 /// binding and policy checks can refuse it.
-fn refused_edit(name: &str, policy: stack_admission::KernelPolicy, edited: &Value) -> Vec<DecisionFinding> {
+fn refused_edit(
+    name: &str,
+    policy: stack_admission::KernelPolicy,
+    edited: &Value,
+) -> Vec<DecisionFinding> {
     let dir = TempDir::new(name);
     let h = Builder::new(dir.path()).policy(policy).start();
     let cap = CapSpec::for_case(edited, "echo", RESOURCE).issue();
@@ -715,8 +888,14 @@ fn a_repeated_door_verdict_cannot_stand_in_for_the_judge() {
     edited["verdicts"][1] = door;
     reroot(&mut edited);
     let f = refused_edit("dup-verdict", policy(), &edited);
-    assert!(f.contains(&DecisionFinding::DuplicateVerdict("door".into())), "{f:?}");
-    assert!(f.contains(&DecisionFinding::SeatNotJudged("DIT:judge".into())), "{f:?}");
+    assert!(
+        f.contains(&DecisionFinding::DuplicateVerdict("door".into())),
+        "{f:?}"
+    );
+    assert!(
+        f.contains(&DecisionFinding::SeatNotJudged("DIT:judge".into())),
+        "{f:?}"
+    );
 }
 
 #[test]
@@ -728,9 +907,15 @@ fn two_seats_sharing_a_gate_name_are_refused_by_the_kernel() {
     reroot(&mut edited);
     let mut p = policy();
     p.required_seats = vec!["DIT:judge".into()];
-    p.seat_positions = std::collections::BTreeMap::from([("DIT:judge".to_owned(), stack_receipt::GatePosition::Omega)]);
+    p.seat_positions = std::collections::BTreeMap::from([(
+        "DIT:judge".to_owned(),
+        stack_receipt::GatePosition::Omega,
+    )]);
     let f = refused_edit("dup-gate", p, &edited);
-    assert!(f.contains(&DecisionFinding::DuplicateGateName("judge".into())), "{f:?}");
+    assert!(
+        f.contains(&DecisionFinding::DuplicateGateName("judge".into())),
+        "{f:?}"
+    );
 }
 
 #[test]
@@ -743,8 +928,10 @@ fn a_required_seat_at_the_wrong_position_is_refused_by_the_kernel() {
     reroot(&mut edited);
     let mut p = policy();
     p.required_seats = vec!["Governance_Gateway:door".into()];
-    p.seat_positions =
-        std::collections::BTreeMap::from([("Governance_Gateway:door".to_owned(), stack_receipt::GatePosition::Alpha)]);
+    p.seat_positions = std::collections::BTreeMap::from([(
+        "Governance_Gateway:door".to_owned(),
+        stack_receipt::GatePosition::Alpha,
+    )]);
     let f = refused_edit("wrong-position", p, &edited);
     assert!(
         f.contains(&DecisionFinding::RequiredSeatWrongPosition {
@@ -760,5 +947,8 @@ fn a_required_seat_at_the_wrong_position_is_refused_by_the_kernel() {
 fn a_policy_that_states_no_position_for_a_required_seat_is_refused() {
     let mut p = policy();
     p.seat_positions.remove("DIT:judge");
-    assert!(matches!(p.validate(), Err(stack_admission::ConfigError::SeatPositions(_))));
+    assert!(matches!(
+        p.validate(),
+        Err(stack_admission::ConfigError::SeatPositions(_))
+    ));
 }

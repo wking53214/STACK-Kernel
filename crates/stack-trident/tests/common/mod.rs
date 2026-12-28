@@ -14,8 +14,8 @@ use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use stack_trident::canonical::{to_canonical_bytes, to_hex};
 use stack_trident::{
-    seal, EnvelopeDraft, Fingerprint, GateOutcome, GatePosition, HandoffEnvelope, KeyRing, ManualClock,
-    Nonce, SecretKey, Trident, TridentConfig, MAC_DOMAIN,
+    seal, EnvelopeDraft, Fingerprint, GateOutcome, GatePosition, HandoffEnvelope, KeyRing,
+    ManualClock, Nonce, SecretKey, Trident, TridentConfig, MAC_DOMAIN,
 };
 
 /// Start of test time (a fixed Unix ms value).
@@ -23,7 +23,8 @@ pub const T0: u64 = 1_800_000_000_000;
 
 /// TEST FIXTURE KEY: SHA-256 of a public label. Not a secret.
 pub fn fixture_key(label: &str) -> SecretKey {
-    let bytes = Sha256::digest(format!("stack-trident TEST FIXTURE key: {label}").as_bytes()).to_vec();
+    let bytes =
+        Sha256::digest(format!("stack-trident TEST FIXTURE key: {label}").as_bytes()).to_vec();
     SecretKey::from_bytes(bytes).unwrap()
 }
 
@@ -121,7 +122,8 @@ pub fn to_value(env: &HandoffEnvelope) -> Value {
 /// canonical encoding of the object without `mac`, behind the domain
 /// separator. Used to build envelopes a key holder signed on purpose.
 pub fn remac(env: &mut HandoffEnvelope, key_bytes_label: &str) {
-    let key = Sha256::digest(format!("stack-trident TEST FIXTURE key: {key_bytes_label}").as_bytes());
+    let key =
+        Sha256::digest(format!("stack-trident TEST FIXTURE key: {key_bytes_label}").as_bytes());
     let mut v = to_value(env);
     v.as_object_mut().unwrap().remove("mac");
     let lim = TridentConfig::unbound_audience().limits();

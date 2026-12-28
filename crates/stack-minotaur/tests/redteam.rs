@@ -51,7 +51,8 @@ struct FieldVisitor<'a>(&'a mut Vec<(String, String)>);
 
 impl Visit for FieldVisitor<'_> {
     fn record_debug(&mut self, field: &Field, value: &dyn Debug) {
-        self.0.push((field.name().to_string(), format!("{value:?}")));
+        self.0
+            .push((field.name().to_string(), format!("{value:?}")));
     }
     fn record_str(&mut self, field: &Field, value: &str) {
         self.0.push((field.name().to_string(), value.to_string()));
@@ -518,7 +519,9 @@ fn redteam_metric_labels_stay_closed_under_hostile_input() {
             let _ = t.record(fp(seed % 17));
             if seed.is_multiple_of(11) {
                 if let Ok(mut g) = t.descend() {
-                    let _ = g.descend().map(|mut g2| g2.descend().map(|mut g3| g3.descend().is_ok()));
+                    let _ = g
+                        .descend()
+                        .map(|mut g2| g2.descend().map(|mut g3| g3.descend().is_ok()));
                 }
             }
             if seed.is_multiple_of(97) {

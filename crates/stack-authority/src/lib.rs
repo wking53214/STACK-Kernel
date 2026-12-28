@@ -45,11 +45,14 @@ pub mod scope;
 pub mod store;
 pub mod trust;
 
-pub use authority::{ActionRequest, AuthorizedAction, Authority, AuthorityConfig, AuthzError, ConfigError};
+pub use authority::{
+    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, AuthzError, ConfigError,
+};
 pub use capability::{
-    Capability, CapabilityDigest, ExecutionBinding, Field, ParseError, SignedCapability, DIGEST_DOMAIN, DOMAIN_TAG,
-    DOMAIN_TAG_V2, KEY_ID_BYTES, MAX_ID_BYTES, MAX_OPERATIONS, MAX_OPERATION_BYTES, MAX_POLICY_REF_BYTES, MAX_RESOURCES, MAX_WIRE_BYTES,
-    MIN_WIRE_BYTES, NONCE_BYTES, SIGNATURE_BYTES,
+    Capability, CapabilityDigest, ExecutionBinding, Field, ParseError, SignedCapability,
+    DIGEST_DOMAIN, DOMAIN_TAG, DOMAIN_TAG_V2, KEY_ID_BYTES, MAX_ID_BYTES, MAX_OPERATIONS,
+    MAX_OPERATION_BYTES, MAX_POLICY_REF_BYTES, MAX_RESOURCES, MAX_WIRE_BYTES, MIN_WIRE_BYTES,
+    NONCE_BYTES, SIGNATURE_BYTES,
 };
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use digest::Digest32;
@@ -58,6 +61,6 @@ pub use key_status::{KeyStatus, KeyStatusSource, MAX_KEY_STATUS_AGE_MS};
 pub use scope::{validate_path, PathError, ResourceScope, ScopeKind, MAX_PATH_BYTES};
 pub use store::{MemoryUseStore, UseError, UseEvidence, UseKey, UseStore};
 pub use trust::{
-    AnchorStatus, BadSignature, KeyId, PublicKey, Purpose, ResolveError, RevocationList, TrustAnchor, TrustError,
-    TrustSet, KEY_ID_DOMAIN,
+    AnchorStatus, BadSignature, KeyId, PublicKey, Purpose, ResolveError, RevocationList,
+    TrustAnchor, TrustError, TrustSet, KEY_ID_DOMAIN,
 };

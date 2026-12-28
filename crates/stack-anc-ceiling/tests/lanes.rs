@@ -2,10 +2,10 @@
 //! lane.
 #![allow(clippy::unwrap_used)]
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
 use stack_anc_ceiling::{CeilingConfig, ConfigError, LanedPad, SpinBudgetConfig, Trip, WaitMode};
 use stack_anc_harness::{measure_pair, Class, MeasureConfig, Report, T_THRESHOLD};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
@@ -38,11 +38,23 @@ fn err(r: Result<LanedPad, ConfigError>) -> &'static str {
 #[test]
 fn wiring_rules_are_enforced() {
     assert!(LanedPad::new(std_cfg(), fast_cfg()).is_ok());
-    let multi = CeilingConfig { hard_ceiling_buckets: 2, ..fast_cfg() };
-    assert_eq!(err(LanedPad::new(std_cfg(), multi)), "fast.hard_ceiling_buckets");
-    let slow = CeilingConfig { hard_ceiling_buckets: 1, ..CeilingConfig::new(ms(20)) };
+    let multi = CeilingConfig {
+        hard_ceiling_buckets: 2,
+        ..fast_cfg()
+    };
+    assert_eq!(
+        err(LanedPad::new(std_cfg(), multi)),
+        "fast.hard_ceiling_buckets"
+    );
+    let slow = CeilingConfig {
+        hard_ceiling_buckets: 1,
+        ..CeilingConfig::new(ms(20))
+    };
     assert_eq!(err(LanedPad::new(std_cfg(), slow)), "fast.ceiling");
-    let longer = CeilingConfig { hard_ceiling_buckets: 1, ..CeilingConfig::new(ms(40)) };
+    let longer = CeilingConfig {
+        hard_ceiling_buckets: 1,
+        ..CeilingConfig::new(ms(40))
+    };
     assert_eq!(err(LanedPad::new(std_cfg(), longer)), "fast.ceiling");
 }
 
@@ -97,9 +109,15 @@ fn a_flood_on_one_lane_does_not_shed_the_other() {
                 shed += 1;
             }
         }
-        assert!(shed > 0, "the fast lane should be shedding under this flood");
+        assert!(
+            shed > 0,
+            "the fast lane should be shedding under this flood"
+        );
         let t = Instant::now();
-        assert!(lanes.standard().pad(|| ()).is_ok(), "standard lane shed by a fast flood");
+        assert!(
+            lanes.standard().pad(|| ()).is_ok(),
+            "standard lane shed by a fast flood"
+        );
         let took = t.elapsed();
         assert!(took >= ms(20) && took < ms(35), "standard took {took:?}");
         stop.store(true, Ordering::Relaxed);
@@ -117,15 +135,24 @@ fn a_flood_on_one_lane_does_not_shed_the_other() {
             });
         }
         std::thread::sleep(ms(30));
-        assert!(lanes.standard().pad(|| ()).is_err(), "standard lane should be shedding");
-        assert!(lanes.fast().pad(|| ()).is_ok(), "fast lane shed by a standard flood");
+        assert!(
+            lanes.standard().pad(|| ()).is_err(),
+            "standard lane should be shedding"
+        );
+        assert!(
+            lanes.fast().pad(|| ()).is_ok(),
+            "fast lane shed by a standard flood"
+        );
         stop.store(true, Ordering::Relaxed);
     });
 }
 
 #[test]
 fn the_async_fast_lane_works() {
-    let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
     rt.block_on(async {
         let lanes = LanedPad::new(std_cfg(), fast_cfg()).unwrap();
         let t = Instant::now();
@@ -227,10 +254,20 @@ fn two_lanes() -> LanedPad {
 #[test]
 fn the_fast_lane_hides_the_cost_of_cheap_operations() {
     let lanes = two_lanes();
-    assert_lane_hides_cost("fast lane", false, |n| lanes.fast().pad(|| cheap_op(n)).map(|p| p.value).unwrap_or(0));
+    assert_lane_hides_cost("fast lane", false, |n| {
+        lanes
+            .fast()
+            .pad(|| cheap_op(n))
+            .map(|p| p.value)
+            .unwrap_or(0)
+    });
     // A debug build on a shared machine can be preempted past a 250 us
     // ceiling now and then; a real mislabel would overrun nearly every time.
-    assert!(lanes.fast_overruns() * 100 < 2 * N_PER_CLASS as u64, "overruns {}", lanes.fast_overruns());
+    assert!(
+        lanes.fast_overruns() * 100 < 2 * N_PER_CLASS as u64,
+        "overruns {}",
+        lanes.fast_overruns()
+    );
 }
 
 /// Open finding, ignored by default. The fast lane's cropped check (the line is 10) failed in 2 of
@@ -248,11 +285,23 @@ fn the_fast_lane_hides_the_cost_of_cheap_operations() {
 #[ignore = "open finding: fast-lane cropped residual, see the comment above this test"]
 fn the_fast_lane_cropped_residual_open_finding() {
     let lanes = two_lanes();
-    assert_lane_hides_cost("fast lane (cropped check)", true, |n| lanes.fast().pad(|| cheap_op(n)).map(|p| p.value).unwrap_or(0));
+    assert_lane_hides_cost("fast lane (cropped check)", true, |n| {
+        lanes
+            .fast()
+            .pad(|| cheap_op(n))
+            .map(|p| p.value)
+            .unwrap_or(0)
+    });
 }
 
 #[test]
 fn the_standard_lane_hides_the_cost_of_cheap_operations() {
     let lanes = two_lanes();
-    assert_lane_hides_cost("standard lane", true, |n| lanes.standard().pad(|| cheap_op(n)).map(|p| p.value).unwrap_or(0));
+    assert_lane_hides_cost("standard lane", true, |n| {
+        lanes
+            .standard()
+            .pad(|| cheap_op(n))
+            .map(|p| p.value)
+            .unwrap_or(0)
+    });
 }

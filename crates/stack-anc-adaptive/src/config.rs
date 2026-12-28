@@ -595,7 +595,8 @@ impl EpochConfig {
                 "above MAX_TOLERATED_SLOW_PERMILLE",
             );
         }
-        if self.leak_lifetime_windows == 0 || self.leak_lifetime_windows > MAX_LEAK_LIFETIME_WINDOWS {
+        if self.leak_lifetime_windows == 0 || self.leak_lifetime_windows > MAX_LEAK_LIFETIME_WINDOWS
+        {
             return bad(
                 "leak_lifetime_windows",
                 "outside 1 ..= MAX_LEAK_LIFETIME_WINDOWS",

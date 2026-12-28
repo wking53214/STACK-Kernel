@@ -203,7 +203,14 @@ mod tests {
 
     #[test]
     fn paths_are_validated() {
-        for ok in ["/", "/a", "/data/a", "/data/a.b/c..d/...", "/Ünïcode/x", "/a%2Fb"] {
+        for ok in [
+            "/",
+            "/a",
+            "/data/a",
+            "/data/a.b/c..d/...",
+            "/Ünïcode/x",
+            "/a%2Fb",
+        ] {
             assert_eq!(validate_path(ok), Ok(()), "{ok}");
         }
         assert_eq!(validate_path(""), Err(PathError::Empty));

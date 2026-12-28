@@ -21,7 +21,7 @@ use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use sha2::{Digest, Sha256};
 
 use crate::encode::{canonical_bytes, decode_record, record_hash, DecodeError, MAX_RECORD_BYTES};
-use crate::record::{check_text, Record, ReceiptKeyId, ValidationError, MAX_ID_BYTES};
+use crate::record::{check_text, ReceiptKeyId, Record, ValidationError, MAX_ID_BYTES};
 
 /// Domain separator hashed in front of a public key to make its id.
 pub const RECEIPT_KEY_ID_DOMAIN: &[u8] = b"stack-receipt/key-id/1\n";
@@ -76,7 +76,11 @@ impl ReceiptPublicKey {
 
     /// Strict verification of `signature` over the signed message for
     /// `hash` (see [`signed_message`]).
-    pub fn verify_hash(&self, hash: &[u8; 32], signature: &[u8; SIGNATURE_BYTES]) -> Result<(), BadSignature> {
+    pub fn verify_hash(
+        &self,
+        hash: &[u8; 32],
+        signature: &[u8; SIGNATURE_BYTES],
+    ) -> Result<(), BadSignature> {
         let sig = Signature::from_bytes(signature);
         self.key
             .verify_strict(&signed_message(hash), &sig)
@@ -134,7 +138,11 @@ impl ReceiptSigner {
         let key = SigningKey::from_bytes(secret);
         let public = ReceiptPublicKey::from_bytes(key.verifying_key().to_bytes())?;
         let key_id = public.key_id();
-        Ok(Self { key, public, key_id })
+        Ok(Self {
+            key,
+            public,
+            key_id,
+        })
     }
 
     /// The verifying key.
@@ -215,7 +223,8 @@ impl RecordSigner for Box<dyn RecordSigner> {
 pub struct ExternalSignFailure;
 
 /// Asks a separate signer for the signature over exactly these bytes.
-pub type ExternalSignFn = Box<dyn Fn(&[u8]) -> Result<[u8; SIGNATURE_BYTES], ExternalSignFailure> + Send + Sync>;
+pub type ExternalSignFn =
+    Box<dyn Fn(&[u8]) -> Result<[u8; SIGNATURE_BYTES], ExternalSignFailure> + Send + Sync>;
 
 /// A signer whose key lives somewhere else.
 ///
@@ -234,7 +243,11 @@ impl ExternalSigner {
     #[must_use]
     pub fn new(public: ReceiptPublicKey, sign_bytes: ExternalSignFn) -> Self {
         let key_id = public.key_id();
-        Self { public, key_id, sign_bytes }
+        Self {
+            public,
+            key_id,
+            sign_bytes,
+        }
     }
 }
 
@@ -251,7 +264,8 @@ impl RecordSigner for ExternalSigner {
         }
         let canonical = canonical_bytes(&record)?;
         let hash = record_hash(&canonical);
-        let signature = (self.sign_bytes)(&signed_message(&hash)).map_err(|_| SignError::SignerUnavailable)?;
+        let signature =
+            (self.sign_bytes)(&signed_message(&hash)).map_err(|_| SignError::SignerUnavailable)?;
         self.public
             .verify_hash(&hash, &signature)
             .map_err(|_| SignError::SignatureRejected)?;
@@ -360,7 +374,11 @@ impl SignedRecord {
     /// the canonical bytes, the signature, the record hash.
     pub fn to_frame(&self) -> Vec<u8> {
         let mut out = Vec::with_capacity(self.canonical.len() + FRAME_OVERHEAD);
-        out.extend_from_slice(&u32::try_from(self.canonical.len()).unwrap_or(u32::MAX).to_be_bytes());
+        out.extend_from_slice(
+            &u32::try_from(self.canonical.len())
+                .unwrap_or(u32::MAX)
+                .to_be_bytes(),
+        );
         out.extend_from_slice(&self.canonical);
         out.extend_from_slice(&self.signature);
         out.extend_from_slice(&self.hash);
@@ -374,8 +392,10 @@ impl SignedRecord {
             declared: 0,
             have: bytes.len(),
         })?;
-        let declared = usize::try_from(u32::from_be_bytes(<[u8; 4]>::try_from(len_bytes).unwrap_or([0; 4])))
-            .unwrap_or(usize::MAX);
+        let declared = usize::try_from(u32::from_be_bytes(
+            <[u8; 4]>::try_from(len_bytes).unwrap_or([0; 4]),
+        ))
+        .unwrap_or(usize::MAX);
         if declared == 0 || declared > MAX_RECORD_BYTES {
             return Err(FrameError::LengthOutOfRange(declared));
         }
@@ -396,10 +416,11 @@ impl SignedRecord {
                 have: bytes.len().saturating_sub(4),
             });
         };
-        let signature = <[u8; SIGNATURE_BYTES]>::try_from(sig).map_err(|_| FrameError::Truncated {
-            declared,
-            have: bytes.len().saturating_sub(4),
-        })?;
+        let signature =
+            <[u8; SIGNATURE_BYTES]>::try_from(sig).map_err(|_| FrameError::Truncated {
+                declared,
+                have: bytes.len().saturating_sub(4),
+            })?;
         let hash = <[u8; 32]>::try_from(hash).map_err(|_| FrameError::Truncated {
             declared,
             have: bytes.len().saturating_sub(4),
@@ -563,7 +584,9 @@ impl TrustedReceiptKeys {
             return Err(TrustError::Duplicate);
         }
         if self.anchors.len() >= self.max_anchors {
-            return Err(TrustError::Full { max: self.max_anchors });
+            return Err(TrustError::Full {
+                max: self.max_anchors,
+            });
         }
         self.anchors.insert(id, anchor);
         Ok(id)
@@ -599,7 +622,12 @@ impl TrustedReceiptKeys {
     /// The anchor for `(kernel_id, key_id)` that is active and whose
     /// window contains `at_ms`, or why there is none. Checked in that
     /// order: identity, then status, then window.
-    pub fn resolve(&self, kernel_id: &str, key_id: &ReceiptKeyId, at_ms: u64) -> Result<&ReceiptKeyAnchor, ResolveError> {
+    pub fn resolve(
+        &self,
+        kernel_id: &str,
+        key_id: &ReceiptKeyId,
+        at_ms: u64,
+    ) -> Result<&ReceiptKeyAnchor, ResolveError> {
         let anchor = self.anchors.get(key_id).ok_or(ResolveError::UntrustedKey)?;
         if anchor.kernel_id != kernel_id {
             return Err(ResolveError::UntrustedKey);

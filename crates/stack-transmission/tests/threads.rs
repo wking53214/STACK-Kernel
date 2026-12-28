@@ -211,7 +211,10 @@ fn panicking_worker_does_not_wedge_the_transmission() {
     let shift_timeout = Duration::from_secs(10);
     let shifter = thread::spawn(move || {
         let started = Instant::now();
-        (ts.shift(Mode::for_epoch(1), shift_timeout), started.elapsed())
+        (
+            ts.shift(Mode::for_epoch(1), shift_timeout),
+            started.elapsed(),
+        )
     });
     wait_until("clutch pressed", || t.status().clutch_pressed);
 
@@ -295,7 +298,6 @@ fn concurrent_shifters_serialize_with_no_lost_or_duplicate_epochs() {
     assert_eq!(t.current_epoch(), THREADS * PER_THREAD);
 }
 
-
 #[test]
 fn stress_ten_thousand_plus_operations() {
     const WORKERS: usize = 8;
@@ -343,8 +345,12 @@ fn stress_ten_thousand_plus_operations() {
     let successes = Arc::new(AtomicU64::new(0));
     let shifters: Vec<_> = (0..2u64)
         .map(|id| {
-            let (t, ops, done, successes) =
-                (t.clone(), Arc::clone(&ops), Arc::clone(&done), Arc::clone(&successes));
+            let (t, ops, done, successes) = (
+                t.clone(),
+                Arc::clone(&ops),
+                Arc::clone(&done),
+                Arc::clone(&successes),
+            );
             thread::spawn(move || {
                 let mut n = 0u64;
                 while !done.load(Ordering::Relaxed) {

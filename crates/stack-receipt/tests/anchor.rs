@@ -11,12 +11,15 @@ use std::path::PathBuf;
 
 use common::*;
 use stack_receipt::{
-    verify_log, verify_log_bytes, Check, Expectations, FileReceiptLog, FindingCode, Head, LogError, Outcome, ReceiptLog,
-    State,
+    verify_log, verify_log_bytes, Check, Expectations, FileReceiptLog, FindingCode, Head, LogError,
+    Outcome, ReceiptLog, State,
 };
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("stack-receipt-anchor-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "stack-receipt-anchor-{}-{name}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("receipts.log");
     let _ = std::fs::remove_file(&path);
@@ -62,8 +65,16 @@ fn an_anchor_still_held_after_the_log_grew_is_accepted() {
         ..Expectations::default()
     };
     let v = verify_log_bytes(&bytes, &baseline_trust(), &exp);
-    assert!(!codes(&v).contains(&FindingCode::LogDoesNotReachAnchor), "{:?}", v.findings);
-    assert!(!codes(&v).contains(&FindingCode::AnchorMismatch), "{:?}", v.findings);
+    assert!(
+        !codes(&v).contains(&FindingCode::LogDoesNotReachAnchor),
+        "{:?}",
+        v.findings
+    );
+    assert!(
+        !codes(&v).contains(&FindingCode::AnchorMismatch),
+        "{:?}",
+        v.findings
+    );
     assert_eq!(v.state, State::VerifiedWithLimitations);
     assert!(v.scope.checked.contains(&Check::AnchorHeld));
 }
@@ -91,7 +102,11 @@ fn a_log_rolled_back_below_the_anchor_is_rejected_and_without_the_anchor_it_is_n
     };
     let v = verify_log_bytes(&three, &baseline_trust(), &with_anchor);
     assert_eq!(v.state, State::Rejected, "{:?}", v.findings);
-    assert!(codes(&v).contains(&FindingCode::LogDoesNotReachAnchor), "{:?}", v.findings);
+    assert!(
+        codes(&v).contains(&FindingCode::LogDoesNotReachAnchor),
+        "{:?}",
+        v.findings
+    );
 
     // Control: the same bytes without the anchor are only incomplete. This is
     // the documented limitation, and it shows the anchor is what catches it.
@@ -108,7 +123,10 @@ fn a_log_whose_history_was_replaced_is_rejected_by_the_anchor() {
     other.pop();
     other.push(terminal(Outcome::Terminated { signal: 9 }));
     let (b_bytes, b_head) = write_log(&temp("replaced-b"), other);
-    assert_eq!(a_head.sequence, b_head.sequence, "same length, different last record");
+    assert_eq!(
+        a_head.sequence, b_head.sequence,
+        "same length, different last record"
+    );
     assert_ne!(a_head.hash, b_head.hash);
 
     let exp = Expectations {
@@ -117,7 +135,11 @@ fn a_log_whose_history_was_replaced_is_rejected_by_the_anchor() {
     };
     let v = verify_log_bytes(&b_bytes, &baseline_trust(), &exp);
     assert_eq!(v.state, State::Rejected, "{:?}", v.findings);
-    assert!(codes(&v).contains(&FindingCode::AnchorMismatch), "{:?}", v.findings);
+    assert!(
+        codes(&v).contains(&FindingCode::AnchorMismatch),
+        "{:?}",
+        v.findings
+    );
 }
 
 #[test]
@@ -131,7 +153,11 @@ fn an_anchor_on_an_empty_log_is_rejected_and_the_genesis_anchor_is_vacuous() {
         ..Expectations::default()
     };
     let v = verify_log(&[], &baseline_trust(), &exp);
-    assert!(codes(&v).contains(&FindingCode::LogDoesNotReachAnchor), "{:?}", v.findings);
+    assert!(
+        codes(&v).contains(&FindingCode::LogDoesNotReachAnchor),
+        "{:?}",
+        v.findings
+    );
     assert_eq!(v.state, State::Rejected);
 
     let genesis = Head::genesis();
@@ -140,7 +166,11 @@ fn an_anchor_on_an_empty_log_is_rejected_and_the_genesis_anchor_is_vacuous() {
         ..Expectations::default()
     };
     let v = verify_log(&[], &baseline_trust(), &exp);
-    assert!(!codes(&v).contains(&FindingCode::LogDoesNotReachAnchor), "{:?}", v.findings);
+    assert!(
+        !codes(&v).contains(&FindingCode::LogDoesNotReachAnchor),
+        "{:?}",
+        v.findings
+    );
 }
 
 #[test]
@@ -159,7 +189,11 @@ fn a_sequence_zero_anchor_must_be_the_genesis_hash_and_the_genesis_anchor_claims
     };
     let v = verify_log_bytes(&bytes, &baseline_trust(), &exp);
     assert_eq!(v.state, State::Rejected, "{:?}", v.findings);
-    assert!(codes(&v).contains(&FindingCode::AnchorMismatch), "{:?}", v.findings);
+    assert!(
+        codes(&v).contains(&FindingCode::AnchorMismatch),
+        "{:?}",
+        v.findings
+    );
 
     // The genuine genesis anchor protects nothing, so the scope must not say it was checked.
     let genesis = Head::genesis();

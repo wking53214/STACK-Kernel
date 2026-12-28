@@ -380,11 +380,20 @@ mod tests {
     #[test]
     fn a_build_without_the_feature_refuses_leaky_validators() {
         for v in [Validator::EarlyExit, Validator::BalancedDummy] {
-            assert_eq!(leaky_permitted(v, true, false), Err(ConfigError::LeakyValidator));
-            assert_eq!(leaky_permitted(v, false, true), Err(ConfigError::LeakyValidator));
+            assert_eq!(
+                leaky_permitted(v, true, false),
+                Err(ConfigError::LeakyValidator)
+            );
+            assert_eq!(
+                leaky_permitted(v, false, true),
+                Err(ConfigError::LeakyValidator)
+            );
             assert_eq!(leaky_permitted(v, true, true), Ok(()));
         }
-        assert_eq!(leaky_permitted(Validator::ConstantTime, false, false), Ok(()));
+        assert_eq!(
+            leaky_permitted(Validator::ConstantTime, false, false),
+            Ok(())
+        );
     }
 
     #[test]

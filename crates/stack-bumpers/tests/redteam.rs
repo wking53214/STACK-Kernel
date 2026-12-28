@@ -23,8 +23,8 @@ use metrics_util::debugging::DebuggingRecorder;
 use proptest::prelude::*;
 use stack_bumpers::telemetry;
 use stack_bumpers::{
-    Bumper, BumperConfig, CorrectionKind, GateOutcome, NormalizedValue, NumericSpec, ParamSpec, ParamValue,
-    Resolution, StringSpec, TrimPolicy, TripReason, UnitScale,
+    Bumper, BumperConfig, CorrectionKind, GateOutcome, NormalizedValue, NumericSpec, ParamSpec,
+    ParamValue, Resolution, StringSpec, TrimPolicy, TripReason, UnitScale,
 };
 use tracing_subscriber::layer::{Context, SubscriberExt};
 use tracing_subscriber::Layer;
@@ -148,7 +148,10 @@ fn arb_text() -> impl Strategy<Value = String> {
 fn arb_value() -> impl Strategy<Value = ParamValue> {
     prop_oneof![
         arb_f64().prop_map(ParamValue::Number),
-        (arb_f64(), prop_oneof![Just("s"), Just("ms"), Just("min"), Just("MS"), Just("")])
+        (
+            arb_f64(),
+            prop_oneof![Just("s"), Just("ms"), Just("min"), Just("MS"), Just("")]
+        )
             .prop_map(|(v, u)| ParamValue::Quantity {
                 value: v,
                 unit: u.to_owned()
@@ -227,7 +230,10 @@ fn redteam_nan_anywhere_is_terminal_non_finite() {
     let b = fixture();
     let cases: Vec<(&str, BTreeMap<String, ParamValue>)> = vec![
         ("NaN to enum param", req(&[("priority", num(f64::NAN))])),
-        ("+inf to string param", req(&[("label", num(f64::INFINITY))])),
+        (
+            "+inf to string param",
+            req(&[("label", num(f64::INFINITY))]),
+        ),
         (
             "NaN quantity to string param",
             req(&[("tenant", qty(f64::NAN, "s"))]),
@@ -243,13 +249,19 @@ fn redteam_nan_anywhere_is_terminal_non_finite() {
                     failures.push(format!(
                         "{name}: outcome={} reasons={:?}",
                         rej.outcome.as_str(),
-                        rej.trips.iter().map(|t| t.reason.as_str()).collect::<Vec<_>>()
+                        rej.trips
+                            .iter()
+                            .map(|t| t.reason.as_str())
+                            .collect::<Vec<_>>()
                     ));
                 }
             }
         }
     }
-    assert!(failures.is_empty(), "non-finite input not TERMINAL non_finite: {failures:#?}");
+    assert!(
+        failures.is_empty(),
+        "non-finite input not TERMINAL non_finite: {failures:#?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -267,7 +279,10 @@ fn redteam_oversized_value_under_unknown_key_is_terminal() {
     let big = "A".repeat(1 << 20);
     let cases = [
         ("1 MiB text under unknown key", req(&[("x", text(&big))])),
-        ("1 MiB unit under unknown key", req(&[("x", qty(1.0, &big))])),
+        (
+            "1 MiB unit under unknown key",
+            req(&[("x", qty(1.0, &big))]),
+        ),
     ];
     let mut failures = Vec::new();
     for (name, r) in &cases {
@@ -276,11 +291,17 @@ fn redteam_oversized_value_under_unknown_key_is_terminal() {
             failures.push(format!(
                 "{name}: outcome={} reasons={:?}",
                 rej.outcome.as_str(),
-                rej.trips.iter().map(|t| t.reason.as_str()).collect::<Vec<_>>()
+                rej.trips
+                    .iter()
+                    .map(|t| t.reason.as_str())
+                    .collect::<Vec<_>>()
             ));
         }
     }
-    assert!(failures.is_empty(), "oversized input not TERMINAL input_too_large: {failures:#?}");
+    assert!(
+        failures.is_empty(),
+        "oversized input not TERMINAL input_too_large: {failures:#?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -295,7 +316,10 @@ fn redteam_required_trim_string_cannot_be_satisfied_by_whitespace() {
     init();
     let b = Bumper::new(
         BumperConfig::default(),
-        [ParamSpec::required("name", StringSpec::new(16, TrimPolicy::Trim).unwrap())],
+        [ParamSpec::required(
+            "name",
+            StringSpec::new(16, TrimPolicy::Trim).unwrap(),
+        )],
     )
     .unwrap();
     let mut passed = Vec::new();
@@ -310,7 +334,10 @@ fn redteam_required_trim_string_cannot_be_satisfied_by_whitespace() {
     for policy in [TrimPolicy::Preserve, TrimPolicy::Trim, TrimPolicy::Reject] {
         let b = Bumper::new(
             BumperConfig::default(),
-            [ParamSpec::required("name", StringSpec::new(16, policy).unwrap())],
+            [ParamSpec::required(
+                "name",
+                StringSpec::new(16, policy).unwrap(),
+            )],
         )
         .unwrap();
         let mut m = BTreeMap::new();
@@ -319,7 +346,10 @@ fn redteam_required_trim_string_cannot_be_satisfied_by_whitespace() {
             passed.push(format!("{policy:?} \"\" -> {:?}", n.get("name")));
         }
     }
-    assert!(passed.is_empty(), "empty value satisfied a required string: {passed:#?}");
+    assert!(
+        passed.is_empty(),
+        "empty value satisfied a required string: {passed:#?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -335,7 +365,10 @@ fn redteam_reject_policy_refuses_invisible_and_control_chars() {
     init();
     let b = Bumper::new(
         BumperConfig::default(),
-        [ParamSpec::required("tenant", StringSpec::new(16, TrimPolicy::Reject).unwrap())],
+        [ParamSpec::required(
+            "tenant",
+            StringSpec::new(16, TrimPolicy::Reject).unwrap(),
+        )],
     )
     .unwrap();
     let mut passed = Vec::new();
@@ -352,7 +385,10 @@ fn redteam_reject_policy_refuses_invisible_and_control_chars() {
             passed.push(id.escape_unicode().to_string());
         }
     }
-    assert!(passed.is_empty(), "look-alike identifiers passed a Reject string: {passed:?}");
+    assert!(
+        passed.is_empty(),
+        "look-alike identifiers passed a Reject string: {passed:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -384,14 +420,25 @@ fn redteam_logs_never_carry_raw_input_or_injection() {
     }
     let l = logs();
     let mut leaked = Vec::new();
-    for marker in ["RTKEY", "RTENUM", "RTUNIT", "RTLONG", "RTWS", "RTBIG", "RTPASS", "forged"] {
+    for marker in [
+        "RTKEY", "RTENUM", "RTUNIT", "RTLONG", "RTWS", "RTBIG", "RTPASS", "forged",
+    ] {
         if l.contains(marker) {
             leaked.push(marker);
         }
     }
-    assert!(leaked.is_empty(), "raw caller text reached logs: {leaked:?}");
-    assert!(l.contains(&telemetry::sha256_hex(m_key.as_bytes())), "unknown key digest missing");
-    assert!(l.contains(&telemetry::sha256_hex(m_enum.as_bytes())), "enum digest missing");
+    assert!(
+        leaked.is_empty(),
+        "raw caller text reached logs: {leaked:?}"
+    );
+    assert!(
+        l.contains(&telemetry::sha256_hex(m_key.as_bytes())),
+        "unknown key digest missing"
+    );
+    assert!(
+        l.contains(&telemetry::sha256_hex(m_enum.as_bytes())),
+        "enum digest missing"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -411,7 +458,10 @@ fn redteam_metric_labels_stay_closed_under_hostile_input() {
             r.insert("priority".into(), text(&format!("v{i}")));
             r.insert("timeout".into(), qty(f64::from(i), &format!("u{i}")));
             let _ = b.normalize(&r);
-            let _ = b.normalize(&req(&[("priority", text(" HI ")), ("label", text(&format!(" l{} ", i % 7)))]));
+            let _ = b.normalize(&req(&[
+                ("priority", text(" HI ")),
+                ("label", text(&format!(" l{} ", i % 7))),
+            ]));
         }
     });
     let reasons: BTreeSet<&str> = TripReason::ALL.iter().map(|r| r.as_str()).collect();
@@ -439,7 +489,11 @@ fn redteam_metric_labels_stay_closed_under_hostile_input() {
         series.insert((name, ls));
     }
     assert!(bad.is_empty(), "open labels: {bad:?}");
-    assert!(series.len() <= 3 + 3 + 12 + 5 + 1, "series grew to {}", series.len());
+    assert!(
+        series.len() <= 3 + 3 + 12 + 5 + 1,
+        "series grew to {}",
+        series.len()
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -455,12 +509,13 @@ fn redteam_one_warn_line_per_request() {
     let names: Vec<String> = (0..64).map(|i| format!("p{i:02}")).collect();
     let b = Bumper::new(
         BumperConfig::default(),
-        names
-            .iter()
-            .map(|n| ParamSpec::optional(n.as_str(), NumericSpec::new(0.0, 0.0, 1.0, 1.0).unwrap())),
+        names.iter().map(|n| {
+            ParamSpec::optional(n.as_str(), NumericSpec::new(0.0, 0.0, 1.0, 1.0).unwrap())
+        }),
     )
     .unwrap();
-    let input: BTreeMap<String, ParamValue> = names.iter().map(|n| (n.clone(), num(f64::NAN))).collect();
+    let input: BTreeMap<String, ParamValue> =
+        names.iter().map(|n| (n.clone(), num(f64::NAN))).collect();
     let before = warn_count();
     let rej = b.normalize(&input).unwrap_err();
     let warns = warn_count() - before;
@@ -479,7 +534,9 @@ fn redteam_one_warn_line_per_request() {
 fn redteam_oversized_unknown_keys_hashed_at_most_once() {
     init();
     let b = fixture();
-    let keys: Vec<String> = (0..32).map(|i| format!("{i:02}{}", "k".repeat(4 << 20))).collect();
+    let keys: Vec<String> = (0..32)
+        .map(|i| format!("{i:02}{}", "k".repeat(4 << 20)))
+        .collect();
     let mut input = req(&[]);
     for k in &keys {
         input.insert(k.clone(), num(1.0));
@@ -495,7 +552,10 @@ fn redteam_oversized_unknown_keys_hashed_at_most_once() {
     });
     let ratio = t_norm.as_secs_f64() / t_hash.as_secs_f64();
     eprintln!("hash-once {t_hash:?}, normalize {t_norm:?}, ratio {ratio:.2}");
-    assert!(ratio <= 1.5, "normalize did {ratio:.2}x the work of hashing the keys once");
+    assert!(
+        ratio <= 1.5,
+        "normalize did {ratio:.2}x the work of hashing the keys once"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -534,7 +594,12 @@ fn redteam_too_many_params_refused_before_reading_entries() {
     init();
     let b = fixture();
     let input: BTreeMap<String, ParamValue> = (0..65)
-        .map(|i| (format!("{i:02}{}", "q".repeat(1 << 20)), text(&"v".repeat(1 << 16))))
+        .map(|i| {
+            (
+                format!("{i:02}{}", "q".repeat(1 << 20)),
+                text(&"v".repeat(1 << 16)),
+            )
+        })
         .collect();
     let t_hash = min_time(3, || {
         for k in input.keys() {
@@ -559,8 +624,20 @@ fn redteam_too_many_params_refused_before_reading_entries() {
 fn redteam_unit_confusion_is_refused_not_guessed() {
     init();
     let b = fixture();
-    for u in ["MS", "Ms", " ms", "ms ", "ms\u{0}", "m\u{200B}s", "\u{FF4D}\u{FF53}", "", "S"] {
-        let r = b.normalize(&req(&[("timeout", qty(1500.0, u))])).unwrap_err();
+    for u in [
+        "MS",
+        "Ms",
+        " ms",
+        "ms ",
+        "ms\u{0}",
+        "m\u{200B}s",
+        "\u{FF4D}\u{FF53}",
+        "",
+        "S",
+    ] {
+        let r = b
+            .normalize(&req(&[("timeout", qty(1500.0, u))]))
+            .unwrap_err();
         assert_eq!(r.outcome, GateOutcome::Retry, "unit {u:?}");
         assert!(r.has(TripReason::UnknownUnit), "unit {u:?}");
     }
@@ -573,9 +650,14 @@ fn redteam_unit_confusion_is_refused_not_guessed() {
     assert!(n.is_err(), "1500 is past hard_max 300");
     let n = b.normalize(&req(&[("timeout", num(200.0))])).unwrap();
     assert_eq!(n.get("timeout").unwrap().as_f64(), Some(30.0));
-    assert!(matches!(n.corrections()[0].kind, CorrectionKind::Clamped { .. }));
+    assert!(matches!(
+        n.corrections()[0].kind,
+        CorrectionKind::Clamped { .. }
+    ));
     // Conversion overflow is TERMINAL, never infinity passed on.
-    let r = b.normalize(&req(&[("timeout", qty(f64::MAX, "min"))])).unwrap_err();
+    let r = b
+        .normalize(&req(&[("timeout", qty(f64::MAX, "min"))]))
+        .unwrap_err();
     assert_eq!(r.outcome, GateOutcome::TerminalBreach);
     assert!(r.has(TripReason::OutsideHardBand));
 }
@@ -598,20 +680,34 @@ fn redteam_negative_zero_never_escapes_through_conversion() {
                 .unwrap()
                 .with_units(
                     "s",
-                    &[("ms", UnitScale::Divide(1000.0)), ("tiny", UnitScale::Multiply(1e-300))],
+                    &[
+                        ("ms", UnitScale::Divide(1000.0)),
+                        ("tiny", UnitScale::Multiply(1e-300)),
+                    ],
                 )
                 .unwrap(),
         )],
     )
     .unwrap();
-    for v in [qty(-1e-320, "ms"), qty(-1e-30, "tiny"), num(-0.0), qty(-0.0, "s")] {
-        let budget_free = matches!(v, ParamValue::Number(_)) || matches!(&v, ParamValue::Quantity { unit, .. } if unit == "s");
+    for v in [
+        qty(-1e-320, "ms"),
+        qty(-1e-30, "tiny"),
+        num(-0.0),
+        qty(-0.0, "s"),
+    ] {
+        let budget_free = matches!(v, ParamValue::Number(_))
+            || matches!(&v, ParamValue::Quantity { unit, .. } if unit == "s");
         let mut m = BTreeMap::new();
         m.insert("x".to_owned(), v.clone());
         match b.normalize(&m) {
             Ok(n) => {
                 let x = n.get("x").unwrap().as_f64().unwrap();
-                assert_eq!(x.to_bits(), 0.0f64.to_bits(), "{v:?} produced {x:e} bits {:x}", x.to_bits());
+                assert_eq!(
+                    x.to_bits(),
+                    0.0f64.to_bits(),
+                    "{v:?} produced {x:e} bits {:x}",
+                    x.to_bits()
+                );
             }
             Err(r) => {
                 // Budget 0 refuses the unit conversion; that is allowed.
@@ -634,16 +730,37 @@ fn redteam_negative_zero_never_escapes_through_conversion() {
     // -5e-324 (the smallest negative subnormal) divided by 1000 underflows
     // to exactly -0.0, which must come out as +0.0.
     let underflow = -5e-324f64 / std::hint::black_box(1000.0);
-    assert_eq!(underflow.to_bits(), (-0.0f64).to_bits(), "fixture: division must underflow to -0.0");
+    assert_eq!(
+        underflow.to_bits(),
+        (-0.0f64).to_bits(),
+        "fixture: division must underflow to -0.0"
+    );
     let mut m = BTreeMap::new();
     m.insert("x".to_owned(), qty(-5e-324, "ms"));
-    let x = loose.normalize(&m).unwrap().get("x").unwrap().as_f64().unwrap();
-    assert_eq!(x.to_bits(), 0.0f64.to_bits(), "negative zero escaped: bits {:x}", x.to_bits());
+    let x = loose
+        .normalize(&m)
+        .unwrap()
+        .get("x")
+        .unwrap()
+        .as_f64()
+        .unwrap();
+    assert_eq!(
+        x.to_bits(),
+        0.0f64.to_bits(),
+        "negative zero escaped: bits {:x}",
+        x.to_bits()
+    );
     // A negative subnormal that does NOT underflow is a real value and must
     // pass unchanged (subnormals are never flushed to zero).
     let mut m = BTreeMap::new();
     m.insert("x".to_owned(), qty(-1e-320, "ms"));
-    let x = loose.normalize(&m).unwrap().get("x").unwrap().as_f64().unwrap();
+    let x = loose
+        .normalize(&m)
+        .unwrap()
+        .get("x")
+        .unwrap()
+        .as_f64()
+        .unwrap();
     assert_eq!(x.to_bits(), (-1e-320f64 / 1000.0).to_bits());
 }
 
@@ -657,7 +774,10 @@ fn redteam_budget_cannot_be_exceeded_by_stacking() {
     let b = fixture();
     // 3 (trim, fold, alias) + 2 (unit, clamp) = 5 > 3.
     let r = b
-        .normalize(&req(&[("priority", text(" HI ")), ("timeout", qty(200_000.0, "ms"))]))
+        .normalize(&req(&[
+            ("priority", text(" HI ")),
+            ("timeout", qty(200_000.0, "ms")),
+        ]))
         .unwrap_err();
     assert_eq!(r.outcome, GateOutcome::Retry);
     assert!(r.has(TripReason::CorrectionBudgetExceeded));
@@ -666,7 +786,11 @@ fn redteam_budget_cannot_be_exceeded_by_stacking() {
     assert_eq!(n.corrections().len(), 3);
     // A NaN alongside budget exhaustion still wins as TERMINAL.
     let r = b
-        .normalize(&req(&[("priority", text(" HI ")), ("label", text(" a ")), ("ratio", num(f64::NAN))]))
+        .normalize(&req(&[
+            ("priority", text(" HI ")),
+            ("label", text(" a ")),
+            ("ratio", num(f64::NAN)),
+        ]))
         .unwrap_err();
     assert_eq!(r.outcome, GateOutcome::TerminalBreach);
     assert!(r.has(TripReason::CorrectionBudgetExceeded) && r.has(TripReason::NonFinite));
@@ -765,8 +889,14 @@ fn redteam_rejection_never_echoes_raw_input() {
         ]))
         .unwrap_err();
     let shown = format!("{r} || {r:?}");
-    assert!(!shown.contains("RAW"), "rejection echoed raw input: {shown}");
-    assert!(shown.contains(&telemetry::sha256_hex(secret_key.as_bytes())), "unknown key digest missing");
+    assert!(
+        !shown.contains("RAW"),
+        "rejection echoed raw input: {shown}"
+    );
+    assert!(
+        shown.contains(&telemetry::sha256_hex(secret_key.as_bytes())),
+        "unknown key digest missing"
+    );
     assert_eq!(r.trips.len(), 4);
 }
 
@@ -785,11 +915,15 @@ fn redteam_metrics_fire_on_every_path() {
     let snap = recorder.snapshotter();
     metrics::with_local_recorder(&recorder, || {
         let b = fixture();
-        let over: BTreeMap<String, ParamValue> = (0..65).map(|i| (format!("k{i}"), num(1.0))).collect();
+        let over: BTreeMap<String, ParamValue> =
+            (0..65).map(|i| (format!("k{i}"), num(1.0))).collect();
         let _ = b.normalize(&over).unwrap_err();
         // 5 corrections computed, refused on budget: nothing applied.
         let r = b
-            .normalize(&req(&[("priority", text(" HI ")), ("timeout", qty(200_000.0, "ms"))]))
+            .normalize(&req(&[
+                ("priority", text(" HI ")),
+                ("timeout", qty(200_000.0, "ms")),
+            ]))
             .unwrap_err();
         assert!(r.has(TripReason::CorrectionBudgetExceeded));
     });
@@ -797,7 +931,10 @@ fn redteam_metrics_fire_on_every_path() {
     for (ck, _, _, v) in snap.snapshot().into_vec() {
         let key = ck.key();
         let mut id = key.name().to_owned();
-        let mut labels: Vec<String> = key.labels().map(|l| format!("{}={}", l.key(), l.value())).collect();
+        let mut labels: Vec<String> = key
+            .labels()
+            .map(|l| format!("{}={}", l.key(), l.value()))
+            .collect();
         labels.sort();
         id.push_str(&format!("{{{}}}", labels.join(",")));
         if let metrics_util::debugging::DebugValue::Counter(c) = v {
@@ -814,9 +951,15 @@ fn redteam_metrics_fire_on_every_path() {
         Some(&1),
         "{counters:#?}"
     );
-    assert_eq!(counters.get("stack_bumpers_requests_total{outcome=retry}"), Some(&1), "{counters:#?}");
+    assert_eq!(
+        counters.get("stack_bumpers_requests_total{outcome=retry}"),
+        Some(&1),
+        "{counters:#?}"
+    );
     assert!(
-        !counters.keys().any(|k| k.starts_with("stack_bumpers_corrections_total")),
+        !counters
+            .keys()
+            .any(|k| k.starts_with("stack_bumpers_corrections_total")),
         "refused corrections were counted: {counters:#?}"
     );
 }
@@ -843,15 +986,29 @@ fn redteam_enum_fold_is_ascii_only() {
         )],
     )
     .unwrap();
-    for bad in ["\u{212A}ill", "K\u{0130}LL", "stra\u{00DF}e", "\u{FF4B}ill", "kil\u{0301}l", "kill\u{0}"] {
+    for bad in [
+        "\u{212A}ill",
+        "K\u{0130}LL",
+        "stra\u{00DF}e",
+        "\u{FF4B}ill",
+        "kil\u{0301}l",
+        "kill\u{0}",
+    ] {
         let mut m = BTreeMap::new();
         m.insert("mode".to_owned(), text(bad));
         let r = b.normalize(&m).unwrap_err();
-        assert!(r.has(TripReason::UnknownVariant), "{} was not unknown_variant", bad.escape_unicode());
+        assert!(
+            r.has(TripReason::UnknownVariant),
+            "{} was not unknown_variant",
+            bad.escape_unicode()
+        );
     }
     let mut m = BTreeMap::new();
     m.insert("mode".to_owned(), text("KILL"));
-    assert_eq!(b.normalize(&m).unwrap().get("mode").unwrap().as_str(), Some("kill"));
+    assert_eq!(
+        b.normalize(&m).unwrap().get("mode").unwrap().as_str(),
+        Some("kill")
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -873,10 +1030,16 @@ fn redteam_extreme_config_values_do_not_panic() {
     };
     let b = common::fixture_with(cfg);
     let n = b
-        .normalize(&req(&[("priority", text(" HI ")), ("timeout", qty(200_000.0, "ms")), ("label", text(" a "))]))
+        .normalize(&req(&[
+            ("priority", text(" HI ")),
+            ("timeout", qty(200_000.0, "ms")),
+            ("label", text(" a ")),
+        ]))
         .unwrap();
     assert_eq!(n.corrections().len(), 6);
-    let _ = b.normalize(&req(&[("zz", text(&"z".repeat(1 << 16)))])).unwrap_err();
+    let _ = b
+        .normalize(&req(&[("zz", text(&"z".repeat(1 << 16)))]))
+        .unwrap_err();
 }
 
 // ---------------------------------------------------------------------------
@@ -890,11 +1053,19 @@ fn redteam_extreme_config_values_do_not_panic() {
 fn redteam_ambiguous_specs_refused_at_build() {
     init();
     use stack_bumpers::{EnumSpec, SpecError, VariantSpec};
-    let e = EnumSpec::new([VariantSpec::new("allow"), VariantSpec::new("deny").alias("ALLOW")]);
+    let e = EnumSpec::new([
+        VariantSpec::new("allow"),
+        VariantSpec::new("deny").alias("ALLOW"),
+    ]);
     assert!(matches!(e, Err(SpecError::AliasCollision { .. })), "{e:?}");
     let e = EnumSpec::new([VariantSpec::new("allow").alias("Allow")]);
     assert!(matches!(e, Err(SpecError::AliasCollision { .. })), "{e:?}");
-    let many = (0..3).map(|i| ParamSpec::optional(format!("p{i}"), NumericSpec::new(0.0, 0.0, 1.0, 1.0).unwrap()));
+    let many = (0..3).map(|i| {
+        ParamSpec::optional(
+            format!("p{i}"),
+            NumericSpec::new(0.0, 0.0, 1.0, 1.0).unwrap(),
+        )
+    });
     let r = Bumper::new(
         BumperConfig {
             max_params: 2,

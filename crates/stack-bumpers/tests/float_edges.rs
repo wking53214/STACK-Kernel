@@ -5,13 +5,17 @@ mod common;
 
 use common::{fixture, num, qty, req};
 use stack_bumpers::{
-    Bumper, BumperConfig, CorrectionKind, GateOutcome, NumericSpec, ParamSpec, ParamValue, SoftEdge, TripReason,
+    Bumper, BumperConfig, CorrectionKind, GateOutcome, NumericSpec, ParamSpec, ParamValue,
+    SoftEdge, TripReason,
 };
 
 fn nans() -> Vec<f64> {
     // NaN produced by arithmetic at run time, as it would be upstream.
     let (zero_a, zero_b) = (std::hint::black_box(0.0f64), std::hint::black_box(0.0f64));
-    let (inf_a, inf_b) = (std::hint::black_box(f64::INFINITY), std::hint::black_box(f64::INFINITY));
+    let (inf_a, inf_b) = (
+        std::hint::black_box(f64::INFINITY),
+        std::hint::black_box(f64::INFINITY),
+    );
     vec![
         f64::NAN,
         -f64::NAN,
@@ -36,14 +40,18 @@ fn every_nan_is_terminal_and_never_clamped() {
 
 #[test]
 fn nan_quantity_is_terminal_even_with_a_valid_unit() {
-    let r = fixture().normalize(&req(&[("timeout", qty(f64::NAN, "ms"))])).unwrap_err();
+    let r = fixture()
+        .normalize(&req(&[("timeout", qty(f64::NAN, "ms"))]))
+        .unwrap_err();
     assert_eq!(r.outcome, GateOutcome::TerminalBreach);
     assert!(r.has(TripReason::NonFinite));
 }
 
 #[test]
 fn nan_quantity_with_unknown_unit_is_still_terminal() {
-    let r = fixture().normalize(&req(&[("timeout", qty(f64::NAN, "furlongs"))])).unwrap_err();
+    let r = fixture()
+        .normalize(&req(&[("timeout", qty(f64::NAN, "furlongs"))]))
+        .unwrap_err();
     assert_eq!(r.outcome, GateOutcome::TerminalBreach);
     assert!(r.has(TripReason::NonFinite));
 }
@@ -51,10 +59,14 @@ fn nan_quantity_with_unknown_unit_is_still_terminal() {
 #[test]
 fn infinities_are_terminal() {
     for x in [f64::INFINITY, f64::NEG_INFINITY] {
-        let r = fixture().normalize(&req(&[("timeout", num(x))])).unwrap_err();
+        let r = fixture()
+            .normalize(&req(&[("timeout", num(x))]))
+            .unwrap_err();
         assert_eq!(r.outcome, GateOutcome::TerminalBreach);
         assert!(r.has(TripReason::NonFinite));
-        let r = fixture().normalize(&req(&[("timeout", qty(x, "ms"))])).unwrap_err();
+        let r = fixture()
+            .normalize(&req(&[("timeout", qty(x, "ms"))]))
+            .unwrap_err();
         assert!(r.has(TripReason::NonFinite));
     }
 }
@@ -66,13 +78,18 @@ fn negative_zero_is_canonicalized_without_a_correction() {
     let v = n.get("ratio").unwrap().as_f64().unwrap();
     assert_eq!(v, 0.0);
     assert!(v.is_sign_positive(), "output must be +0.0");
-    assert!(n.corrections().is_empty(), "-0.0 to +0.0 is not a value change");
+    assert!(
+        n.corrections().is_empty(),
+        "-0.0 to +0.0 is not a value change"
+    );
 }
 
 #[test]
 fn negative_zero_below_a_positive_soft_min_is_clamped() {
     // timeout: hard [0, 300], soft [0.5, 30]. -0.0 equals hard_min 0.0.
-    let n = fixture().normalize(&req(&[("timeout", num(-0.0))])).unwrap();
+    let n = fixture()
+        .normalize(&req(&[("timeout", num(-0.0))]))
+        .unwrap();
     assert_eq!(n.get("timeout").unwrap().as_f64(), Some(0.5));
     assert_eq!(
         n.corrections()[0].kind,
@@ -96,10 +113,17 @@ fn negative_zero_is_idempotent_bitwise() {
 
 #[test]
 fn subnormals_inside_the_band_pass_unchanged() {
-    for x in [f64::from_bits(1), -f64::from_bits(1), f64::MIN_POSITIVE / 2.0] {
+    for x in [
+        f64::from_bits(1),
+        -f64::from_bits(1),
+        f64::MIN_POSITIVE / 2.0,
+    ] {
         assert!(x.is_subnormal());
         let n = fixture().normalize(&req(&[("ratio", num(x))])).unwrap();
-        assert_eq!(n.get("ratio").unwrap().as_f64().unwrap().to_bits(), x.to_bits());
+        assert_eq!(
+            n.get("ratio").unwrap().as_f64().unwrap().to_bits(),
+            x.to_bits()
+        );
         assert!(n.corrections().is_empty());
     }
 }
@@ -115,7 +139,9 @@ fn subnormal_below_soft_min_is_clamped_not_flushed() {
 #[test]
 fn negative_subnormal_below_hard_min_zero_is_terminal() {
     let x = -f64::from_bits(1);
-    let r = fixture().normalize(&req(&[("timeout", num(x))])).unwrap_err();
+    let r = fixture()
+        .normalize(&req(&[("timeout", num(x))]))
+        .unwrap_err();
     assert_eq!(r.outcome, GateOutcome::TerminalBreach);
     assert!(r.has(TripReason::OutsideHardBand));
 }
@@ -135,14 +161,18 @@ fn subnormal_bounds_are_honored() {
 fn unit_conversion_into_subnormal_range_is_accepted() {
     // 1e-310 ms is a subnormal number of seconds once divided; timeout
     // hard_min is 0 so it is inside the hard band and clamps to 0.5.
-    let n = fixture().normalize(&req(&[("timeout", qty(1e-310, "ms"))])).unwrap();
+    let n = fixture()
+        .normalize(&req(&[("timeout", qty(1e-310, "ms"))]))
+        .unwrap();
     assert_eq!(n.get("timeout").unwrap().as_f64(), Some(0.5));
 }
 
 #[test]
 fn extreme_finite_values_outside_hard_band_are_terminal() {
     for x in [f64::MAX, f64::MIN, 300.000_000_000_1, -1e-300] {
-        let r = fixture().normalize(&req(&[("timeout", num(x))])).unwrap_err();
+        let r = fixture()
+            .normalize(&req(&[("timeout", num(x))]))
+            .unwrap_err();
         assert_eq!(r.outcome, GateOutcome::TerminalBreach, "{x:e}");
         assert!(r.has(TripReason::OutsideHardBand));
     }

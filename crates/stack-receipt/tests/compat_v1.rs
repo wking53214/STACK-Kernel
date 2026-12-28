@@ -21,7 +21,9 @@ const V1_LOG: &[u8] = include_bytes!("fixtures/v1_log.bin");
 
 fn write_current_log(path: &std::path::Path) {
     let _ = std::fs::remove_file(path);
-    let mut log = stack_receipt::FileReceiptLog::open(path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
+    let mut log =
+        stack_receipt::FileReceiptLog::open(path, "kernel-1", &[fixture_public_key("kernel-1")])
+            .unwrap();
     for s in sign_chain(honest_events()) {
         stack_receipt::ReceiptLog::append(&mut log, &s).unwrap();
     }
@@ -38,7 +40,11 @@ fn the_v1_fixture_matches_what_the_writer_produces_for_v1_events() {
     write_current_log(&path);
     let now = std::fs::read(&path).unwrap();
     if std::env::var_os("STACK_RECEIPT_WRITE_V1_FIXTURE").is_some() {
-        std::fs::write(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/v1_log.bin"), &now).unwrap();
+        std::fs::write(
+            concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/v1_log.bin"),
+            &now,
+        )
+        .unwrap();
     }
     assert_eq!(now, V1_LOG, "the writer changed the bytes of a v1 log");
 }
@@ -47,15 +53,24 @@ fn the_v1_fixture_matches_what_the_writer_produces_for_v1_events() {
 fn a_v1_log_still_verifies_and_names_the_facts_it_cannot_show() {
     let v = verify_log_bytes(V1_LOG, &baseline_trust(), &Expectations::default());
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
-    assert!(v.findings.is_empty(), "a v1 receipt is not a failure: {:?}", v.findings);
+    assert!(
+        v.findings.is_empty(),
+        "a v1 receipt is not a failure: {:?}",
+        v.findings
+    );
     let e = &v.executions[0];
     assert_eq!(e.execution.outcome, Some(OutcomeKind::Completed));
     assert!(
-        e.scope.not_checked.contains(&Limitation::SupervisorObservedFactsNotRecorded),
+        e.scope
+            .not_checked
+            .contains(&Limitation::SupervisorObservedFactsNotRecorded),
         "{:?}",
         e.scope.not_checked
     );
-    assert!(v.scope.not_checked.contains(&Limitation::SupervisorObservedFactsNotRecorded));
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::SupervisorObservedFactsNotRecorded));
 }
 
 #[test]

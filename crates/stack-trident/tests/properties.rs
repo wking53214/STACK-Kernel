@@ -7,7 +7,9 @@ use common::*;
 use proptest::prelude::*;
 use serde_json::{Map, Value};
 use stack_trident::canonical::{parse_strict, to_canonical_bytes};
-use stack_trident::{seal, EnvelopeDraft, GateOutcome, GatePosition, Nonce, TridentConfig, MAX_SAFE_INTEGER};
+use stack_trident::{
+    seal, EnvelopeDraft, GateOutcome, GatePosition, Nonce, TridentConfig, MAX_SAFE_INTEGER,
+};
 
 fn json_value() -> impl Strategy<Value = Value> {
     let safe = MAX_SAFE_INTEGER as i64;
@@ -38,8 +40,16 @@ fn draft() -> impl Strategy<Value = EnvelopeDraft> {
             sequence,
             issued_at_unix_ms: 0, // filled in against the fixture clock
             nonce: Nonce::from_bytes(nonce),
-            gate_position: if alpha { GatePosition::Alpha } else { GatePosition::Omega },
-            gate_outcome: [GateOutcome::Pass, GateOutcome::Retry, GateOutcome::TerminalBreach][outcome],
+            gate_position: if alpha {
+                GatePosition::Alpha
+            } else {
+                GatePosition::Omega
+            },
+            gate_outcome: [
+                GateOutcome::Pass,
+                GateOutcome::Retry,
+                GateOutcome::TerminalBreach,
+            ][outcome],
             payload,
         })
 }

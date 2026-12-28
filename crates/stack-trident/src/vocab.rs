@@ -358,7 +358,9 @@ impl ReasonCode {
             | Self::MalformedNonce
             | Self::Replay
             | Self::SequenceNotIncreasing => Check::Freshness,
-            Self::ReplayCacheFull | Self::SenderTableFull | Self::StateUnavailable => Check::Capacity,
+            Self::ReplayCacheFull | Self::SenderTableFull | Self::StateUnavailable => {
+                Check::Capacity
+            }
         }
     }
 
@@ -426,7 +428,10 @@ mod tests {
         let mut seen = std::collections::BTreeSet::new();
         for r in ReasonCode::ALL {
             let s = r.as_str();
-            assert!(s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'), "{s}");
+            assert!(
+                s.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'),
+                "{s}"
+            );
             assert!(seen.insert(s), "duplicate spelling {s}");
         }
     }
@@ -436,7 +441,10 @@ mod tests {
         use GateOutcome::*;
         assert_eq!(GateOutcome::resolve([]), Pass);
         assert_eq!(GateOutcome::resolve([Pass, Retry]), Retry);
-        assert_eq!(GateOutcome::resolve([Retry, TerminalBreach, Pass]), TerminalBreach);
+        assert_eq!(
+            GateOutcome::resolve([Retry, TerminalBreach, Pass]),
+            TerminalBreach
+        );
     }
 
     #[test]
@@ -444,7 +452,11 @@ mod tests {
         for p in [GatePosition::Alpha, GatePosition::Omega] {
             assert_eq!(GatePosition::parse(p.as_str()), Some(p));
         }
-        for o in [GateOutcome::Pass, GateOutcome::Retry, GateOutcome::TerminalBreach] {
+        for o in [
+            GateOutcome::Pass,
+            GateOutcome::Retry,
+            GateOutcome::TerminalBreach,
+        ] {
             assert_eq!(GateOutcome::parse(o.as_str()), Some(o));
         }
         assert_eq!(GatePosition::parse("ALPHA"), None);

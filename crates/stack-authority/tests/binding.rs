@@ -11,8 +11,8 @@ mod common;
 
 use common::*;
 use stack_authority::{
-    ActionRequest, AuthorityConfig, AuthzError, Capability, Digest32, ExecutionBinding, Field, ParseError,
-    SignedCapability, DOMAIN_TAG, DOMAIN_TAG_V2,
+    ActionRequest, AuthorityConfig, AuthzError, Capability, Digest32, ExecutionBinding, Field,
+    ParseError, SignedCapability, DOMAIN_TAG, DOMAIN_TAG_V2,
 };
 
 fn binding() -> ExecutionBinding {
@@ -65,7 +65,10 @@ fn a_record_has_one_encoding_so_the_version_and_the_body_must_agree() {
     // A later version is not guessed at.
     let mut v3 = bound_wire();
     v3[17] = b'3';
-    assert_eq!(SignedCapability::parse(&v3, 16 * 1024).unwrap_err(), ParseError::UnsupportedVersion);
+    assert_eq!(
+        SignedCapability::parse(&v3, 16 * 1024).unwrap_err(),
+        ParseError::UnsupportedVersion
+    );
 }
 
 #[test]
@@ -74,7 +77,12 @@ fn a_request_that_describes_what_the_capability_binds_is_authorized() {
     let store = memory_store();
     let clock = stack_authority::ManualClock::new(T0 + 1);
     let action = a
-        .authorize(&bound_wire(), &request_with(Some(binding())), &clock, &store)
+        .authorize(
+            &bound_wire(),
+            &request_with(Some(binding())),
+            &clock,
+            &store,
+        )
         .unwrap();
     assert_eq!(action.operation(), "read");
 }
@@ -128,14 +136,18 @@ fn a_refused_binding_consumes_nothing_so_the_one_time_capability_still_works() {
         ..binding()
     };
     assert_eq!(
-        a.authorize(&wire, &request_with(Some(wrong)), &clock, &store).unwrap_err(),
+        a.authorize(&wire, &request_with(Some(wrong)), &clock, &store)
+            .unwrap_err(),
         AuthzError::ArgsMismatch
     );
     // The mismatch happened before the use was recorded: the same capability is still unspent.
-    assert!(a.authorize(&wire, &request_with(Some(binding())), &clock, &store).is_ok());
+    assert!(a
+        .authorize(&wire, &request_with(Some(binding())), &clock, &store)
+        .is_ok());
     // And now it is spent.
     assert_eq!(
-        a.authorize(&wire, &request_with(Some(binding())), &clock, &store).unwrap_err(),
+        a.authorize(&wire, &request_with(Some(binding())), &clock, &store)
+            .unwrap_err(),
         AuthzError::Replay
     );
 }
@@ -146,7 +158,8 @@ fn a_bound_capability_is_refused_when_the_request_does_not_say_what_will_run() {
     let store = memory_store();
     let clock = stack_authority::ManualClock::new(T0 + 1);
     assert_eq!(
-        a.authorize(&bound_wire(), &request_with(None), &clock, &store).unwrap_err(),
+        a.authorize(&bound_wire(), &request_with(None), &clock, &store)
+            .unwrap_err(),
         AuthzError::ExecutionNotDescribed
     );
 }
@@ -157,10 +170,17 @@ fn control_an_unbound_capability_still_authorizes_when_the_verifier_does_not_req
     let store = memory_store();
     let clock = stack_authority::ManualClock::new(T0 + 1);
     // With and without a described execution: version 1 behaves as it always did.
-    assert!(a.authorize(&baseline_wire(), &request_with(None), &clock, &store).is_ok());
+    assert!(a
+        .authorize(&baseline_wire(), &request_with(None), &clock, &store)
+        .is_ok());
     let store = memory_store();
     assert!(a
-        .authorize(&baseline_wire(), &request_with(Some(binding())), &clock, &store)
+        .authorize(
+            &baseline_wire(),
+            &request_with(Some(binding())),
+            &clock,
+            &store
+        )
         .is_ok());
 }
 
@@ -174,13 +194,23 @@ fn a_verifier_that_requires_a_binding_refuses_an_unbound_capability_and_accepts_
     let clock = stack_authority::ManualClock::new(T0 + 1);
     let store = memory_store();
     assert_eq!(
-        a.authorize(&baseline_wire(), &request_with(Some(binding())), &clock, &store)
-            .unwrap_err(),
+        a.authorize(
+            &baseline_wire(),
+            &request_with(Some(binding())),
+            &clock,
+            &store
+        )
+        .unwrap_err(),
         AuthzError::ExecutionBindingRequired
     );
     let store = memory_store();
     assert!(a
-        .authorize(&bound_wire(), &request_with(Some(binding())), &clock, &store)
+        .authorize(
+            &bound_wire(),
+            &request_with(Some(binding())),
+            &clock,
+            &store
+        )
         .is_ok());
 }
 
@@ -195,7 +225,8 @@ fn every_single_byte_flip_of_a_bound_capability_is_refused() {
             m[i] ^= 1 << bit;
             let store = memory_store();
             assert!(
-                a.authorize(&m, &request_with(Some(binding())), &clock, &store).is_err(),
+                a.authorize(&m, &request_with(Some(binding())), &clock, &store)
+                    .is_err(),
                 "byte {i} bit {bit}: a flipped capability was authorized"
             );
         }
@@ -215,7 +246,8 @@ fn the_encoder_refuses_a_worker_label_that_is_empty_too_long_or_holds_a_control_
         assert!(
             matches!(
                 err,
-                ParseError::LengthOutOfBounds(Field::Worker) | ParseError::ControlCharacter(Field::Worker)
+                ParseError::LengthOutOfBounds(Field::Worker)
+                    | ParseError::ControlCharacter(Field::Worker)
             ),
             "{bad:?}: {err:?}"
         );

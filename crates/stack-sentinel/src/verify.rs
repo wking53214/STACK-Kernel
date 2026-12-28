@@ -8,8 +8,8 @@ use std::time::Instant;
 use crate::anchor::{anchor_summary, check_anchor_file_with, read_anchor_file, AnchorFile};
 use crate::attest::{keyed_work_bytes, verify_seed, verify_signature, AttestationStatus, KeySet};
 use crate::canonical::{
-    canonical_form_ref, content_prehash_ref, ledger_hash_ref, sha256_hex, Sha256Sink, ATTESTATION_POLICY_RECORD_KIND,
-    SIGNATURE_FIELD,
+    canonical_form_ref, content_prehash_ref, ledger_hash_ref, sha256_hex, Sha256Sink,
+    ATTESTATION_POLICY_RECORD_KIND, SIGNATURE_FIELD,
 };
 use crate::cns::subject_digest;
 use crate::config::VerifierConfig;
@@ -56,7 +56,12 @@ pub fn describe(v: Option<&Value>) -> String {
             let mut sink = Sha256Sink::default();
             write_value(&mut sink, other, Separators::Python);
             let len = sink.len;
-            format!("a {} of {} bytes with sha256 {}", other.type_name(), len, sink.hex())
+            format!(
+                "a {} of {} bytes with sha256 {}",
+                other.type_name(),
+                len,
+                sink.hex()
+            )
         }
     }
 }
@@ -66,7 +71,11 @@ pub fn describe_str(s: &str) -> String {
     if is_hex64(s) || is_hex16(s) || s == GENESIS {
         s.to_owned()
     } else {
-        format!("a str of {} bytes with sha256 {}", s.len(), sha256_hex(s.as_bytes()))
+        format!(
+            "a str of {} bytes with sha256 {}",
+            s.len(),
+            sha256_hex(s.as_bytes())
+        )
     }
 }
 
@@ -91,7 +100,11 @@ pub fn deep_verify_row(row: &LedgerRow, keys: &KeySet) -> Result<(), (Reason, St
 /// One departure from `twin_custody`: a signature valid only under a
 /// retired key is `signature_retired_key` unless
 /// `config.accept_retired_key_signatures` is set (see [`VerifierConfig`]).
-pub fn deep_verify_row_with(row: &LedgerRow, keys: &KeySet, config: &VerifierConfig) -> Result<(), (Reason, String)> {
+pub fn deep_verify_row_with(
+    row: &LedgerRow,
+    keys: &KeySet,
+    config: &VerifierConfig,
+) -> Result<(), (Reason, String)> {
     let canonical = verify_row_content(row)?;
     verify_gate_record(&row.columns)?;
     verify_row_keyed(row, &canonical, keys, config)
@@ -102,7 +115,8 @@ pub fn deep_verify_row_with(row: &LedgerRow, keys: &KeySet, config: &VerifierCon
 /// export alone.
 fn verify_row_content(row: &LedgerRow) -> Result<crate::canonical::CanonRef<'_>, (Reason, String)> {
     let cols = &row.columns;
-    let canonical = canonical_form_ref(cols).map_err(|e| (Reason::RecomputeFailed, format!("recompute failed: {e}")))?;
+    let canonical = canonical_form_ref(cols)
+        .map_err(|e| (Reason::RecomputeFailed, format!("recompute failed: {e}")))?;
     let recomputed = ledger_hash_ref(&canonical);
     let stored = cols.get("current_hash");
     if stored.and_then(Value::as_str) != Some(recomputed.as_str()) {
@@ -118,7 +132,10 @@ fn verify_row_content(row: &LedgerRow) -> Result<crate::canonical::CanonRef<'_>,
     let stored_digest = cols.get("subject_digest");
     if stored_digest.is_some_and(Value::is_truthy) {
         let empty = Value::Object(Object::new());
-        let input = cols.get("input_data").filter(|v| v.is_truthy()).unwrap_or(&empty);
+        let input = cols
+            .get("input_data")
+            .filter(|v| v.is_truthy())
+            .unwrap_or(&empty);
         match subject_digest(input) {
             Err(e) => {
                 return Err((
@@ -152,7 +169,11 @@ const GATE_POSITION_OMEGA: &str = "omega";
 fn gate_outcome_of(output: &Object) -> &'static str {
     for key in ["approved", "safe"] {
         if let Some(v) = output.get(key) {
-            return if *v == Value::Bool(true) { "pass" } else { "terminal_breach" };
+            return if *v == Value::Bool(true) {
+                "pass"
+            } else {
+                "terminal_breach"
+            };
         }
     }
     "terminal_breach"
@@ -225,7 +246,9 @@ fn py_eq(a: &Value, b: &Value) -> Option<bool> {
             (Some(x), Some(y)) => match (x, y) {
                 (PyNum::Small(x), PyNum::Small(y)) => Some(x == y),
                 (PyNum::Float(x), PyNum::Float(y)) => Some(x == y || (x.is_nan() && y.is_nan())),
-                (PyNum::Small(i), PyNum::Float(f)) | (PyNum::Float(f), PyNum::Small(i)) => Some(small_eq_float(i, f)),
+                (PyNum::Small(i), PyNum::Float(f)) | (PyNum::Float(f), PyNum::Small(i)) => {
+                    Some(small_eq_float(i, f))
+                }
                 (PyNum::Big(x), PyNum::Big(y)) => Some(x == y),
                 // A Big is outside i64 by construction, so it never equals a Small.
                 (PyNum::Big(_), PyNum::Small(_)) | (PyNum::Small(_), PyNum::Big(_)) => Some(false),
@@ -274,7 +297,10 @@ fn verify_gate_record(cols: &Object) -> Result<(), (Reason, String)> {
     let outcome = gate_outcome_of(output);
     let mut expected = Object::new();
     expected.insert("name".to_owned(), name.clone());
-    expected.insert("position".to_owned(), Value::Str(GATE_POSITION_OMEGA.to_owned()));
+    expected.insert(
+        "position".to_owned(),
+        Value::Str(GATE_POSITION_OMEGA.to_owned()),
+    );
     expected.insert("outcome".to_owned(), Value::Str(outcome.to_owned()));
     let matches = py_eq(gate, &Value::Object(expected));
     if !get(cols, "subject_digest").is_truthy() {
@@ -341,10 +367,13 @@ fn verify_row_keyed(
         let named = check.named_fingerprint;
         match check.status {
             AttestationStatus::Invalid => {
-                let under = named.map_or_else(|| "any held key".to_owned(), |fp| format!("key {fp}"));
+                let under =
+                    named.map_or_else(|| "any held key".to_owned(), |fp| format!("key {fp}"));
                 return Err((
                     Reason::SignatureInvalid,
-                    format!("attestation invalid: signature does not match a fresh HMAC under {under}"),
+                    format!(
+                        "attestation invalid: signature does not match a fresh HMAC under {under}"
+                    ),
                 ));
             }
             AttestationStatus::UnknownKey => {
@@ -395,7 +424,8 @@ struct Policy<'a> {
 impl Policy<'_> {
     /// Whether the verifier holds, as trusted, the key this policy enforces.
     fn enforced_key_held(&self, keys: &KeySet) -> bool {
-        self.key_fingerprint.is_some_and(|fp| keys.trusted_key(fp).is_some())
+        self.key_fingerprint
+            .is_some_and(|fp| keys.trusted_key(fp).is_some())
     }
 }
 
@@ -419,7 +449,8 @@ pub(crate) fn receipts_boundary(rows: &[LedgerRow]) -> Option<usize> {
     rows.iter().position(|r| {
         let kind = r.columns.get("record_kind").and_then(Value::as_str);
         kind == Some(ATTESTATION_POLICY_RECORD_KIND)
-            || (kind == Some("governance_decision") && get(&r.columns, "subject_digest").is_truthy())
+            || (kind == Some("governance_decision")
+                && get(&r.columns, "subject_digest").is_truthy())
     })
 }
 
@@ -558,7 +589,16 @@ pub fn verify_rows_with(rows: &[LedgerRow], keys: &KeySet, config: &VerifierConf
             (Some(_), Some(p)) if p.enforced_key_held(keys) => Checks::All,
             (Some(_), _) => Checks::ExportOnly,
         };
-        if let Some((reason, detail)) = check_row(row, prev, policy.as_ref(), keys, config, checks, digest_required, bound_from) {
+        if let Some((reason, detail)) = check_row(
+            row,
+            prev,
+            policy.as_ref(),
+            keys,
+            config,
+            checks,
+            digest_required,
+            bound_from,
+        ) {
             let terminal = reason.gate_outcome() == GateOutcome::TerminalBreach;
             let finding = Finding {
                 reason,
@@ -582,7 +622,10 @@ pub fn verify_rows_with(rows: &[LedgerRow], keys: &KeySet, config: &VerifierConf
         if bound_from.is_none() && is_decision(cols) && get(cols, "subject_digest").is_truthy() {
             bound_from = Some(row.id);
         }
-        if policy.is_none() && cols.get("record_kind").and_then(Value::as_str) == Some(ATTESTATION_POLICY_RECORD_KIND) {
+        if policy.is_none()
+            && cols.get("record_kind").and_then(Value::as_str)
+                == Some(ATTESTATION_POLICY_RECORD_KIND)
+        {
             policy = Some(Policy {
                 since: row.id,
                 key_fingerprint: cols
@@ -610,14 +653,16 @@ pub fn verify_rows_with(rows: &[LedgerRow], keys: &KeySet, config: &VerifierConf
 /// and then discarded without being built, so it costs no memory. The
 /// parse runs under the allocation budget in `config.json`.
 pub fn parse_export(bytes: &[u8], config: &VerifierConfig) -> Result<Vec<LedgerRow>, VerifyError> {
-    let _span = tracing::info_span!("stack.sentinel.parse_export", export_len = bytes.len()).entered();
+    let _span =
+        tracing::info_span!("stack.sentinel.parse_export", export_len = bytes.len()).entered();
     if bytes.len() > config.max_export_bytes {
         return Err(VerifyError::ExportTooLarge {
             len: bytes.len(),
             max: config.max_export_bytes,
         });
     }
-    let root = parse_object_keeping(bytes, config.json, &["format", "rows"]).map_err(VerifyError::ExportNotJson)?;
+    let root = parse_object_keeping(bytes, config.json, &["format", "rows"])
+        .map_err(VerifyError::ExportNotJson)?;
     let Some(mut top) = root else {
         return Err(VerifyError::NotAnExport);
     };
@@ -664,7 +709,10 @@ impl Verifier {
         if keys.trusted_len() == 0 {
             let err = VerifyError::NoTrustedKeyMaterial;
             telemetry::record_rejected(&err, None);
-            tracing::warn!(reason = err.label(), "stack.sentinel refused to build a verifier with no trusted key");
+            tracing::warn!(
+                reason = err.label(),
+                "stack.sentinel refused to build a verifier with no trusted key"
+            );
             return Err(err);
         }
         Ok(Verifier { config, keys })
@@ -684,7 +732,11 @@ impl Verifier {
     /// (see [`VerifyError`]). An export over `max_export_bytes` is refused
     /// by its length alone: it is not hashed, and its span and log record
     /// only its length.
-    pub fn verify_export(&self, export: &[u8], anchor: Option<&[u8]>) -> Result<Report, VerifyError> {
+    pub fn verify_export(
+        &self,
+        export: &[u8],
+        anchor: Option<&[u8]>,
+    ) -> Result<Report, VerifyError> {
         self.verify_export_scoped(export, anchor).map(|s| s.report)
     }
 
@@ -692,7 +744,11 @@ impl Verifier {
     /// columns the hash covered, which it did not, and the limitation codes
     /// (see [`crate::scope`]). The report is the one `verify_export` returns;
     /// the telemetry is the same.
-    pub fn verify_export_scoped(&self, export: &[u8], anchor: Option<&[u8]>) -> Result<ScopedReport, VerifyError> {
+    pub fn verify_export_scoped(
+        &self,
+        export: &[u8],
+        anchor: Option<&[u8]>,
+    ) -> Result<ScopedReport, VerifyError> {
         let started = Instant::now();
         let span = tracing::info_span!(
             "stack.sentinel.verify_export",
@@ -748,7 +804,11 @@ impl Verifier {
             }
             Err(err) => {
                 span.record("outcome", err.gate_outcome().as_str());
-                tracing::warn!(reason = err.label(), outcome = err.gate_outcome().as_str(), "stack.sentinel export refused");
+                tracing::warn!(
+                    reason = err.label(),
+                    outcome = err.gate_outcome().as_str(),
+                    "stack.sentinel export refused"
+                );
                 telemetry::record_rejected(err, Some(started.elapsed()));
             }
         }
@@ -769,7 +829,8 @@ impl Verifier {
         // A decision row with no subject_digest that the walk does not judge.
         let boundary = receipts_boundary(&rows);
         let unjudged_digest = rows.iter().enumerate().any(|(pos, r)| {
-            decision_without_digest(r) && !(self.config.require_subject_digest && boundary.is_some_and(|b| pos > b))
+            decision_without_digest(r)
+                && !(self.config.require_subject_digest && boundary.is_some_and(|b| pos > b))
         });
         let report = |finding, also, escalation, rows_checked, anchor| {
             let report = Report {
@@ -785,7 +846,11 @@ impl Verifier {
             };
             let mut scope = columns.clone();
             scope.subject_digest_required = self.config.require_subject_digest;
-            scope.limitations = limitations(&report, !unhashed.is_empty() || other_unhashed, unjudged_digest);
+            scope.limitations = limitations(
+                &report,
+                !unhashed.is_empty() || other_unhashed,
+                unjudged_digest,
+            );
             ScopedReport { report, scope }
         };
         let early = |reason, detail: String| {
@@ -798,7 +863,12 @@ impl Verifier {
             report(Some(f), None, None, 0, None)
         };
         let parsed: AnchorFile = match anchor {
-            None => return Ok(early(Reason::AnchorMissing, "no head anchor was supplied".to_owned())),
+            None => {
+                return Ok(early(
+                    Reason::AnchorMissing,
+                    "no head anchor was supplied".to_owned(),
+                ))
+            }
             Some(bytes) => {
                 let s = tracing::info_span!(
                     "stack.sentinel.parse_anchor",
@@ -813,13 +883,18 @@ impl Verifier {
                 }
                 match read_anchor_file(bytes, self.config.max_anchor_bytes, self.config.json) {
                     Ok(a) => a,
-                    Err(e) => return Ok(early(Reason::AnchorUnreadable, format!("anchor cannot be read: {e}"))),
+                    Err(e) => {
+                        return Ok(early(
+                            Reason::AnchorUnreadable,
+                            format!("anchor cannot be read: {e}"),
+                        ))
+                    }
                 }
             }
         };
-        let needed = rows
-            .iter()
-            .fold(0usize, |acc, r| acc.saturating_add(keyed_work_bytes(&r.columns, &self.keys)));
+        let needed = rows.iter().fold(0usize, |acc, r| {
+            acc.saturating_add(keyed_work_bytes(&r.columns, &self.keys))
+        });
         if needed > self.config.max_keyed_bytes {
             return Err(VerifyError::KeyedWorkOverBudget {
                 needed,
@@ -834,7 +909,10 @@ impl Verifier {
         let vouched = !anchored.as_ref().is_some_and(|f| {
             matches!(
                 f.reason,
-                Reason::AnchorInvalid | Reason::AnchorUnknownKey | Reason::AnchorUnverifiable | Reason::AnchorRetiredKey
+                Reason::AnchorInvalid
+                    | Reason::AnchorUnknownKey
+                    | Reason::AnchorUnverifiable
+                    | Reason::AnchorRetiredKey
             )
         });
         let summary = Some(anchor_summary(&parsed.anchor, vouched));
@@ -842,7 +920,13 @@ impl Verifier {
             (Some(row), anchor_finding) => (Some(row), anchor_finding),
             (None, anchor_finding) => (anchor_finding, None),
         };
-        Ok(report(finding, also, walk.escalation, walk.rows_checked, summary))
+        Ok(report(
+            finding,
+            also,
+            walk.escalation,
+            walk.rows_checked,
+            summary,
+        ))
     }
 }
 
@@ -876,29 +960,64 @@ mod gate_tests {
         assert_eq!(py_eq(&v("[NaN]"), &v("[NaN]")), Some(true));
         assert_eq!(py_eq(&v("{\"n\": NaN}"), &v("{\"n\": NaN}")), Some(true));
         assert_eq!(py_eq(&v("[NaN]"), &v("[0.0]")), Some(false));
-        assert_eq!(py_eq(&v("9007199254740993"), &v("9007199254740992.0")), Some(false));
-        assert_eq!(py_eq(&v("{\"a\": [1, 2.0]}"), &v("{\"a\": [1.0, 2]}")), Some(true));
-        assert_eq!(py_eq(&v("{\"a\": 1}"), &v("{\"a\": 1, \"b\": 2}")), Some(false));
+        assert_eq!(
+            py_eq(&v("9007199254740993"), &v("9007199254740992.0")),
+            Some(false)
+        );
+        assert_eq!(
+            py_eq(&v("{\"a\": [1, 2.0]}"), &v("{\"a\": [1.0, 2]}")),
+            Some(true)
+        );
+        assert_eq!(
+            py_eq(&v("{\"a\": 1}"), &v("{\"a\": 1, \"b\": 2}")),
+            Some(false)
+        );
         // An int beyond i64 against a float: not decided here, so callers fail closed.
-        assert_eq!(py_eq(&v("18446744073709551616"), &v("1.8446744073709552e19")), None);
-        assert_eq!(py_eq(&v("18446744073709551616"), &v("18446744073709551616")), Some(true));
+        assert_eq!(
+            py_eq(&v("18446744073709551616"), &v("1.8446744073709552e19")),
+            None
+        );
+        assert_eq!(
+            py_eq(&v("18446744073709551616"), &v("18446744073709551616")),
+            Some(true)
+        );
     }
 
     #[test]
     fn the_outcome_reads_approved_then_safe_by_identity_with_true() {
         assert_eq!(gate_outcome_of(&row(r#"{"approved": true}"#)), "pass");
-        assert_eq!(gate_outcome_of(&row(r#"{"approved": 1}"#)), "terminal_breach");
-        assert_eq!(gate_outcome_of(&row(r#"{"approved": "true"}"#)), "terminal_breach");
+        assert_eq!(
+            gate_outcome_of(&row(r#"{"approved": 1}"#)),
+            "terminal_breach"
+        );
+        assert_eq!(
+            gate_outcome_of(&row(r#"{"approved": "true"}"#)),
+            "terminal_breach"
+        );
         assert_eq!(gate_outcome_of(&row(r#"{"safe": true}"#)), "pass");
-        assert_eq!(gate_outcome_of(&row(r#"{"approved": false, "safe": true}"#)), "terminal_breach");
-        assert_eq!(gate_outcome_of(&row(r#"{"approved": true, "safe": false}"#)), "pass");
-        assert_eq!(gate_outcome_of(&row(r#"{"risk": "high"}"#)), "terminal_breach");
+        assert_eq!(
+            gate_outcome_of(&row(r#"{"approved": false, "safe": true}"#)),
+            "terminal_breach"
+        );
+        assert_eq!(
+            gate_outcome_of(&row(r#"{"approved": true, "safe": false}"#)),
+            "pass"
+        );
+        assert_eq!(
+            gate_outcome_of(&row(r#"{"risk": "high"}"#)),
+            "terminal_breach"
+        );
     }
 
-    const DIGEST: &str = "\"subject_digest\": \"0000000000000000000000000000000000000000000000000000000000000000\"";
+    const DIGEST: &str =
+        "\"subject_digest\": \"0000000000000000000000000000000000000000000000000000000000000000\"";
 
     fn decision(output: &str, digest: bool) -> Object {
-        let d = if digest { format!(", {DIGEST}") } else { String::new() };
+        let d = if digest {
+            format!(", {DIGEST}")
+        } else {
+            String::new()
+        };
         row(&format!(
             r#"{{"record_kind": "governance_decision", "cassette_version": "ivr:standard-ivr:2.0.2",
                 "decision_output": {output}{d}}}"#
@@ -922,17 +1041,27 @@ mod gate_tests {
             r#"{"safe": false, "gate": "front-door"}"#,
             r#"{"approved": "false", "gate": {"name": "ivr:standard-ivr:2.0.2", "position": "omega", "outcome": "pass"}}"#,
         ] {
-            assert_eq!(reason(&decision(bad, true)), Some(Reason::GateRecordMismatch), "{bad}");
+            assert_eq!(
+                reason(&decision(bad, true)),
+                Some(Reason::GateRecordMismatch),
+                "{bad}"
+            );
         }
     }
 
     #[test]
     fn an_unbound_decision_is_judged_only_when_it_carries_the_writers_stamp() {
         // A pre-binding writer stored a caller's "gate" key like any other key.
-        assert_eq!(reason(&decision(r#"{"safe": true, "gate": "front-door"}"#, false)), None);
+        assert_eq!(
+            reason(&decision(r#"{"safe": true, "gate": "front-door"}"#, false)),
+            None
+        );
         assert_eq!(reason(&decision(r#"{"safe": false}"#, false)), None);
         let stamp = r#"{"safe": false, "gate": {"name": "ivr:standard-ivr:2.0.2", "position": "omega", "outcome": "terminal_breach"}}"#;
-        assert_eq!(reason(&decision(stamp, false)), Some(Reason::GateWithoutSubjectDigest));
+        assert_eq!(
+            reason(&decision(stamp, false)),
+            Some(Reason::GateWithoutSubjectDigest)
+        );
         // A NaN cassette_version stamped as the gate name is still the
         // writer's stamp: Python compares the two mappings and finds them equal.
         let nan = row(
@@ -948,8 +1077,14 @@ mod gate_tests {
 
     #[test]
     fn binding_needs_both_a_digest_and_a_gate_key() {
-        assert!(decision_is_bound(&decision(r#"{"gate": "anything"}"#, true)));
+        assert!(decision_is_bound(&decision(
+            r#"{"gate": "anything"}"#,
+            true
+        )));
         assert!(!decision_is_bound(&decision(r#"{"safe": true}"#, true)));
-        assert!(!decision_is_bound(&decision(r#"{"gate": "anything"}"#, false)));
+        assert!(!decision_is_bound(&decision(
+            r#"{"gate": "anything"}"#,
+            false
+        )));
     }
 }

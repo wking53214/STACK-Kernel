@@ -45,7 +45,11 @@ fn golden(name: &str, actual: &str) {
         std::fs::write(&path, format!("{actual}\n")).unwrap();
     }
     let expected = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(actual, expected.trim_end_matches('\n'), "golden {name} differs");
+    assert_eq!(
+        actual,
+        expected.trim_end_matches('\n'),
+        "golden {name} differs"
+    );
 }
 
 #[test]
@@ -55,7 +59,11 @@ fn golden_scope_for_the_pre_receipts_acceptance_fixture() {
     assert_eq!(s.report.verdict(), Verdict::Verified);
     let text = s.to_json();
     golden("pre_receipts_verified.json", &text);
-    assert_eq!(s.to_json(), text, "the same report renders to the same bytes");
+    assert_eq!(
+        s.to_json(),
+        text,
+        "the same report renders to the same bytes"
+    );
 }
 
 #[test]
@@ -67,8 +75,14 @@ fn scope_record_carries_the_schema_claim_and_counts() {
     assert_eq!(o["verdict"].as_str(), Some("VERIFIED"));
     assert_eq!(o["reason"], Value::Null);
     assert_eq!(o["row"], Value::Null);
-    assert_eq!(o["integrity_claim"].as_str(), Some("hash chain over hashed columns only"));
-    assert_eq!(o["export_sha256"].as_str(), Some(s.report.export_sha256.as_str()));
+    assert_eq!(
+        o["integrity_claim"].as_str(),
+        Some("hash chain over hashed columns only")
+    );
+    assert_eq!(
+        o["export_sha256"].as_str(),
+        Some(s.report.export_sha256.as_str())
+    );
     let anchor = o["anchor"].as_object().unwrap();
     assert_eq!(anchor["entries"].as_str(), Some("16"));
     assert_eq!(anchor["vouched"], Value::Bool(true));
@@ -76,7 +90,10 @@ fn scope_record_carries_the_schema_claim_and_counts() {
     assert!(lim.contains(&"no_execution_record".to_owned()));
     assert!(lim.contains(&"anchor_stale_possible".to_owned()));
     assert!(lim.contains(&"unhashed_columns_present".to_owned()));
-    assert!(!lim.contains(&"rows_after_last_anchor_unkeyed".to_owned()), "{lim:?}");
+    assert!(
+        !lim.contains(&"rows_after_last_anchor_unkeyed".to_owned()),
+        "{lim:?}"
+    );
     assert!(!lim.contains(&"partial_rows_checked".to_owned()), "{lim:?}");
     assert!(!lim.contains(&"anchor_not_verified".to_owned()), "{lim:?}");
 }
@@ -90,7 +107,10 @@ fn scope_record_names_the_failing_row_and_the_partial_walk() {
     let o = json(&s);
     assert_eq!(o["verdict"].as_str(), Some("TAMPERED"));
     assert_eq!(o["reason"].as_str(), Some("hash_mismatch"));
-    assert_eq!(o["row"], Value::Int(stack_sentinel::pyjson::PyInt::from_i64(4)));
+    assert_eq!(
+        o["row"],
+        Value::Int(stack_sentinel::pyjson::PyInt::from_i64(4))
+    );
     assert_eq!(o["gate_outcome"].as_str(), Some("terminal_breach"));
     assert!(strings(&o["limitations"]).contains(&"partial_rows_checked".to_owned()));
 }
@@ -100,7 +120,10 @@ fn an_anchor_over_a_prefix_leaves_later_rows_unkeyed() {
     let rows = common::base_rows(POST);
     let s = scoped(POST, &rows, &rows[..6]);
     assert_eq!(s.report.verdict(), Verdict::Verified);
-    assert!(s.scope.limitations.contains(&Limitation::RowsAfterLastAnchorUnkeyed));
+    assert!(s
+        .scope
+        .limitations
+        .contains(&Limitation::RowsAfterLastAnchorUnkeyed));
 }
 
 #[test]
@@ -148,7 +171,11 @@ fn cli(export: &[u8], anchor: &[u8], extra: &[&str]) -> (i32, String) {
     let key_path = dir.join("keys.txt");
     std::fs::write(&export_path, export).unwrap();
     std::fs::write(&anchor_path, anchor).unwrap();
-    std::fs::write(&key_path, format!("{}\n", std::str::from_utf8(common::FIXTURE_KEY).unwrap())).unwrap();
+    std::fs::write(
+        &key_path,
+        format!("{}\n", std::str::from_utf8(common::FIXTURE_KEY).unwrap()),
+    )
+    .unwrap();
     let fp = stack_sentinel::key_fingerprint(common::FIXTURE_KEY);
     let out = std::process::Command::new(env!("CARGO_BIN_EXE_stack-sentinel-verify"))
         .args(["--export", export_path.to_str().unwrap()])
@@ -159,7 +186,10 @@ fn cli(export: &[u8], anchor: &[u8], extra: &[&str]) -> (i32, String) {
         .output()
         .unwrap();
     let _ = std::fs::remove_dir_all(&dir);
-    (out.status.code().unwrap(), String::from_utf8(out.stdout).unwrap())
+    (
+        out.status.code().unwrap(),
+        String::from_utf8(out.stdout).unwrap(),
+    )
 }
 
 #[test]
@@ -170,7 +200,11 @@ fn the_cli_json_flag_prints_the_scope_line_with_the_same_exit_codes() {
     let anchor = common::anchor_bytes(&rows, rows.len(), common::FIXTURE_KEY);
 
     let (code, out) = cli(&export, &anchor, &[]);
-    assert_eq!((code, out.as_str()), (0, "VERIFIED\n"), "default output is unchanged");
+    assert_eq!(
+        (code, out.as_str()),
+        (0, "VERIFIED\n"),
+        "default output is unchanged"
+    );
 
     let (code, out) = cli(&export, &anchor, &["--json"]);
     let expected = scoped(PRE, &rows, &rows).to_json();
@@ -218,8 +252,8 @@ fn hash(row: &Object) -> String {
 #[test]
 fn the_reported_hashed_paths_are_exactly_what_moves_the_hash() {
     use stack_sentinel::canonical::{
-        column_is_hashed, hashed_columns, hashed_mapping_keys, OPTIONAL_HASHED_FIELDS, RECORD_KIND_LABELS,
-        SHIPPED_COLUMNS,
+        column_is_hashed, hashed_columns, hashed_mapping_keys, OPTIONAL_HASHED_FIELDS,
+        RECORD_KIND_LABELS, SHIPPED_COLUMNS,
     };
     for kind in RECORD_KIND_LABELS {
         let row = synthetic_row(kind);
@@ -231,13 +265,21 @@ fn the_reported_hashed_paths_are_exactly_what_moves_the_hash() {
                 let mut m = Object::new();
                 m.insert((*key).into(), Value::Str("moved".into()));
                 r.insert(col.into(), Value::Object(m));
-                assert_ne!(hash(&r), before, "{kind}: {col}.{key} is listed as hashed but does not move the hash");
+                assert_ne!(
+                    hash(&r),
+                    before,
+                    "{kind}: {col}.{key} is listed as hashed but does not move the hash"
+                );
             }
             let mut r = row.clone();
             let mut m = Object::new();
             m.insert("zz_not_a_canonical_key".into(), Value::Str("moved".into()));
             r.insert(col.into(), Value::Object(m));
-            assert_eq!(hash(&r), before, "{kind}: an extra {col} key moved the hash");
+            assert_eq!(
+                hash(&r),
+                before,
+                "{kind}: an extra {col} key moved the hash"
+            );
         }
         let (read, optional) = hashed_columns(&row);
         for col in SHIPPED_COLUMNS {
@@ -253,8 +295,15 @@ fn the_reported_hashed_paths_are_exactly_what_moves_the_hash() {
             };
             let moves = after != before;
             let listed = read.contains(&col) || (optional && OPTIONAL_HASHED_FIELDS.contains(&col));
-            assert_eq!(moves, listed, "{kind}: column {col} moves={moves} listed={listed}");
-            assert_eq!(column_is_hashed(&row, col), listed, "{kind}: column_is_hashed({col})");
+            assert_eq!(
+                moves, listed,
+                "{kind}: column {col} moves={moves} listed={listed}"
+            );
+            assert_eq!(
+                column_is_hashed(&row, col),
+                listed,
+                "{kind}: column_is_hashed({col})"
+            );
         }
     }
 }
@@ -289,7 +338,13 @@ fn every_known_unhashed_column_changes_under_verified_and_is_listed() {
         Gap {
             what: "timestamp on a decision (obligation horizon)",
             row: 7,
-            edit: |r| set(r, "timestamp", Value::Str("1999-01-01T00:00:00+00:00".into())),
+            edit: |r| {
+                set(
+                    r,
+                    "timestamp",
+                    Value::Str("1999-01-01T00:00:00+00:00".into()),
+                )
+            },
             kind: "governance_decision",
             token: "timestamp",
         },
@@ -303,7 +358,13 @@ fn every_known_unhashed_column_changes_under_verified_and_is_listed() {
         Gap {
             what: "cassette_snapshot on a decision",
             row: 2,
-            edit: |r| set(r, "cassette_snapshot", Value::Str("{\"limit\": 999}".into())),
+            edit: |r| {
+                set(
+                    r,
+                    "cassette_snapshot",
+                    Value::Str("{\"limit\": 999}".into()),
+                )
+            },
             kind: "governance_decision",
             token: "cassette_snapshot",
         },
@@ -363,18 +424,45 @@ fn every_known_unhashed_column_changes_under_verified_and_is_listed() {
         let mut rows = base.clone();
         (g.edit)(&mut rows[g.row]);
         let s = scoped(POST, &rows, &base);
-        assert_eq!(s.report.verdict(), Verdict::Verified, "{}: {}", g.what, s.report.render());
-        assert!(s.report.unhashed_columns.contains(&g.token), "{}: {:?}", g.what, s.report.unhashed_columns);
+        assert_eq!(
+            s.report.verdict(),
+            Verdict::Verified,
+            "{}: {}",
+            g.what,
+            s.report.render()
+        );
+        assert!(
+            s.report.unhashed_columns.contains(&g.token),
+            "{}: {:?}",
+            g.what,
+            s.report.unhashed_columns
+        );
         let o = json(&s);
-        assert!(strings(&o["unhashed_columns"]).contains(&g.token.to_owned()), "{}", g.what);
-        let Value::Array(kinds) = &o["by_record_kind"] else { panic!() };
+        assert!(
+            strings(&o["unhashed_columns"]).contains(&g.token.to_owned()),
+            "{}",
+            g.what
+        );
+        let Value::Array(kinds) = &o["by_record_kind"] else {
+            panic!()
+        };
         let k = kinds
             .iter()
             .map(|k| k.as_object().unwrap())
             .find(|k| k["kind"].as_str() == Some(g.kind))
             .unwrap_or_else(|| panic!("{}: kind {} missing", g.what, g.kind));
-        assert!(strings(&k["unhashed"]).contains(&g.token.to_owned()), "{}: {:?}", g.what, k["unhashed"]);
-        assert!(!strings(&k["hashed"]).contains(&g.token.to_owned()), "{}: {:?}", g.what, k["hashed"]);
+        assert!(
+            strings(&k["unhashed"]).contains(&g.token.to_owned()),
+            "{}: {:?}",
+            g.what,
+            k["unhashed"]
+        );
+        assert!(
+            !strings(&k["hashed"]).contains(&g.token.to_owned()),
+            "{}: {:?}",
+            g.what,
+            k["hashed"]
+        );
         assert!(strings(&o["limitations"]).contains(&"unhashed_columns_present".to_owned()));
     }
 }
@@ -385,19 +473,46 @@ fn every_known_unhashed_column_changes_under_verified_and_is_listed() {
 fn a_decision_reports_its_hashed_data_keys_not_data() {
     let rows = common::base_rows(POST);
     let s = scoped(POST, &rows, &rows);
-    let d = s.scope.by_record_kind.iter().find(|k| k.kind == "governance_decision").unwrap();
-    assert!(d.hashed.contains(&"data.parameter_changed".to_owned()), "{:?}", d.hashed);
+    let d = s
+        .scope
+        .by_record_kind
+        .iter()
+        .find(|k| k.kind == "governance_decision")
+        .unwrap();
+    assert!(
+        d.hashed.contains(&"data.parameter_changed".to_owned()),
+        "{:?}",
+        d.hashed
+    );
     assert!(!d.hashed.contains(&"data".to_owned()), "{:?}", d.hashed);
-    assert!(d.unhashed.contains(&"data.*"), "the fixture decisions carry data.note: {:?}", d.unhashed);
-    let base = s.scope.by_record_kind.iter().find(|k| k.kind == "base").unwrap();
-    assert!(base.hashed.contains(&"data".to_owned()), "a base row hashes all of data: {:?}", base.hashed);
+    assert!(
+        d.unhashed.contains(&"data.*"),
+        "the fixture decisions carry data.note: {:?}",
+        d.unhashed
+    );
+    let base = s
+        .scope
+        .by_record_kind
+        .iter()
+        .find(|k| k.kind == "base")
+        .unwrap();
+    assert!(
+        base.hashed.contains(&"data".to_owned()),
+        "a base row hashes all of data: {:?}",
+        base.hashed
+    );
 }
 
 // ---------------------------------------------------------------------------
 // Step 3 (D-20, Rust side): VerifierConfig::require_subject_digest
 // ---------------------------------------------------------------------------
 
-fn run_with(config: stack_sentinel::VerifierConfig, rel: &str, rows: &[Object], anchor_rows: &[Object]) -> ScopedReport {
+fn run_with(
+    config: stack_sentinel::VerifierConfig,
+    rel: &str,
+    rows: &[Object],
+    anchor_rows: &[Object],
+) -> ScopedReport {
     let cols = common::columns(rel);
     let anchor = common::anchor_bytes(anchor_rows, anchor_rows.len(), common::FIXTURE_KEY);
     stack_sentinel::Verifier::new(config, common::verifier_keys())
@@ -422,7 +537,10 @@ fn stripped() -> (Vec<Object>, Vec<Object>) {
     let base = common::base_rows(POST);
     let mut rows = base[..5].to_vec();
     assert_eq!(rows[3]["record_kind"].as_str(), Some("governance_decision"));
-    assert!(!rows[3]["authorized_by_sig"].is_truthy(), "the decision is unsigned");
+    assert!(
+        !rows[3]["authorized_by_sig"].is_truthy(),
+        "the decision is unsigned"
+    );
     rows[3].insert("subject_digest".into(), Value::Null);
     common::rechain(&mut rows, 3);
     (rows, base[..3].to_vec())
@@ -436,14 +554,25 @@ fn a_stripped_subject_digest_is_transplanted_even_when_not_required() {
     let (rows, anchored) = stripped();
     let s = run_with(requiring(false), POST, &rows, &anchored);
     let f = s.report.finding.as_ref().unwrap();
-    assert_eq!(f.reason, stack_sentinel::Reason::GateWithoutSubjectDigest, "{}", s.report.render());
+    assert_eq!(
+        f.reason,
+        stack_sentinel::Reason::GateWithoutSubjectDigest,
+        "{}",
+        s.report.render()
+    );
     assert_eq!(s.report.verdict(), Verdict::Transplanted);
     assert_eq!(f.row_id, Some(4));
     let o = json(&s);
     assert_eq!(o["subject_digest_required"], Value::Bool(false));
     let lim = strings(&o["limitations"]);
-    assert!(lim.contains(&"decision_rows_without_subject_digest".to_owned()), "{lim:?}");
-    assert!(lim.contains(&"rows_after_last_anchor_unkeyed".to_owned()), "{lim:?}");
+    assert!(
+        lim.contains(&"decision_rows_without_subject_digest".to_owned()),
+        "{lim:?}"
+    );
+    assert!(
+        lim.contains(&"rows_after_last_anchor_unkeyed".to_owned()),
+        "{lim:?}"
+    );
 }
 
 #[test]
@@ -454,24 +583,45 @@ fn a_stripped_subject_digest_is_transplanted_when_required() {
     assert_eq!(f.reason, stack_sentinel::Reason::SubjectDigestMissing);
     assert_eq!(s.report.verdict(), Verdict::Transplanted);
     assert_eq!(f.row_id, Some(4));
-    assert_eq!(s.report.gate_outcome(), stack_sentinel::GateOutcome::TerminalBreach);
+    assert_eq!(
+        s.report.gate_outcome(),
+        stack_sentinel::GateOutcome::TerminalBreach
+    );
     let o = json(&s);
     assert_eq!(o["subject_digest_required"], Value::Bool(true));
     assert_eq!(o["reason"].as_str(), Some("subject_digest_missing"));
-    assert!(!strings(&o["limitations"]).contains(&"decision_rows_without_subject_digest".to_owned()));
+    assert!(
+        !strings(&o["limitations"]).contains(&"decision_rows_without_subject_digest".to_owned())
+    );
 }
 
 #[test]
 fn requiring_the_digest_leaves_honest_and_pre_receipts_exports_verified() {
     let post = common::base_rows(POST);
     let s = run_with(requiring(true), POST, &post, &post);
-    assert_eq!(s.report.verdict(), Verdict::Verified, "{}", s.report.render());
-    assert!(!s.scope.limitations.contains(&Limitation::DecisionRowsWithoutSubjectDigest));
+    assert_eq!(
+        s.report.verdict(),
+        Verdict::Verified,
+        "{}",
+        s.report.render()
+    );
+    assert!(!s
+        .scope
+        .limitations
+        .contains(&Limitation::DecisionRowsWithoutSubjectDigest));
     // Written before the receipts layer: no marker and no digest anywhere,
     // so no row is judged, and the record says so.
     let pre = common::base_rows(PRE);
     let s = run_with(requiring(true), PRE, &pre, &pre);
-    assert_eq!(s.report.verdict(), Verdict::Verified, "{}", s.report.render());
+    assert_eq!(
+        s.report.verdict(),
+        Verdict::Verified,
+        "{}",
+        s.report.render()
+    );
     assert!(s.scope.subject_digest_required);
-    assert!(s.scope.limitations.contains(&Limitation::DecisionRowsWithoutSubjectDigest));
+    assert!(s
+        .scope
+        .limitations
+        .contains(&Limitation::DecisionRowsWithoutSubjectDigest));
 }

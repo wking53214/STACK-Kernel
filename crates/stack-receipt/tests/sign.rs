@@ -7,9 +7,10 @@ use common::*;
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
 use stack_receipt::{
-    genesis_hash, record_hash, signed_message, BadSignature, FrameError, ReceiptKeyAnchor, ReceiptKeyId,
-    ReceiptKeyStatus, ReceiptPublicKey, ResolveError, SignError, SignedRecord, TrustError, TrustedReceiptKeys,
-    WeakKey, FRAME_OVERHEAD, RECEIPT_KEY_ID_DOMAIN, SIGNATURE_DOMAIN,
+    genesis_hash, record_hash, signed_message, BadSignature, FrameError, ReceiptKeyAnchor,
+    ReceiptKeyId, ReceiptKeyStatus, ReceiptPublicKey, ResolveError, SignError, SignedRecord,
+    TrustError, TrustedReceiptKeys, WeakKey, FRAME_OVERHEAD, RECEIPT_KEY_ID_DOMAIN,
+    SIGNATURE_DOMAIN,
 };
 
 #[test]
@@ -63,7 +64,10 @@ fn key_id_is_domain_separated_full_sha256_of_the_public_key() {
     h.update(pk.as_bytes());
     assert_eq!(pk.key_id(), ReceiptKeyId::from_bytes(h.finalize().into()));
     assert_eq!(pk.key_id().to_hex().len(), 64);
-    assert_eq!(ReceiptKeyId::from_hex(&pk.key_id().to_hex()), Some(pk.key_id()));
+    assert_eq!(
+        ReceiptKeyId::from_hex(&pk.key_id().to_hex()),
+        Some(pk.key_id())
+    );
     assert_ne!(
         *pk.key_id().as_bytes(),
         <[u8; 32]>::from(Sha256::digest(pk.as_bytes())),
@@ -91,7 +95,11 @@ fn every_byte_flip_of_the_signature_or_the_record_is_refused() {
         let mut sig = *s.signature();
         sig[i] ^= 1;
         let m = SignedRecord::from_parts(s.canonical().to_vec(), sig, *s.hash()).unwrap();
-        assert_eq!(m.verify(signer.public_key()), Err(BadSignature), "sig byte {i}");
+        assert_eq!(
+            m.verify(signer.public_key()),
+            Err(BadSignature),
+            "sig byte {i}"
+        );
     }
     for i in 0..s.canonical().len() {
         let mut c = s.canonical().to_vec();
@@ -102,7 +110,11 @@ fn every_byte_flip_of_the_signature_or_the_record_is_refused() {
         }
         // Even with the hash recomputed, the old signature does not cover it.
         if let Ok(m) = SignedRecord::from_parts(c.clone(), *s.signature(), record_hash(&c)) {
-            assert_eq!(m.verify(signer.public_key()), Err(BadSignature), "record byte {i}");
+            assert_eq!(
+                m.verify(signer.public_key()),
+                Err(BadSignature),
+                "record byte {i}"
+            );
         }
     }
 }
@@ -139,14 +151,21 @@ fn frames_round_trip_and_every_truncation_is_refused() {
         assert_eq!(&back, s);
         for n in 0..frame.len() {
             assert!(
-                matches!(SignedRecord::parse_frame(&frame[..n]), Err(FrameError::Truncated { .. })),
+                matches!(
+                    SignedRecord::parse_frame(&frame[..n]),
+                    Err(FrameError::Truncated { .. })
+                ),
                 "len {n}"
             );
         }
         let mut two = frame.clone();
         two.extend_from_slice(&frame);
         let (_, used) = SignedRecord::parse_frame(&two).unwrap();
-        assert_eq!(used, frame.len(), "parses one frame and reports where the next begins");
+        assert_eq!(
+            used,
+            frame.len(),
+            "parses one frame and reports where the next begins"
+        );
     }
 }
 
@@ -156,14 +175,23 @@ fn a_frame_with_a_bad_length_or_stored_hash_is_refused() {
     let frame = s.to_frame();
     let mut zero = frame.clone();
     zero[..4].copy_from_slice(&0u32.to_be_bytes());
-    assert_eq!(SignedRecord::parse_frame(&zero), Err(FrameError::LengthOutOfRange(0)));
+    assert_eq!(
+        SignedRecord::parse_frame(&zero),
+        Err(FrameError::LengthOutOfRange(0))
+    );
     let mut huge = frame.clone();
     huge[..4].copy_from_slice(&u32::MAX.to_be_bytes());
-    assert!(matches!(SignedRecord::parse_frame(&huge), Err(FrameError::LengthOutOfRange(_))));
+    assert!(matches!(
+        SignedRecord::parse_frame(&huge),
+        Err(FrameError::LengthOutOfRange(_))
+    ));
     let last = frame.len() - 1;
     let mut hash_flipped = frame.clone();
     hash_flipped[last] ^= 1;
-    assert_eq!(SignedRecord::parse_frame(&hash_flipped), Err(FrameError::HashMismatch));
+    assert_eq!(
+        SignedRecord::parse_frame(&hash_flipped),
+        Err(FrameError::HashMismatch)
+    );
 }
 
 #[test]
@@ -175,11 +203,29 @@ fn trust_resolution_checks_identity_then_status_then_window() {
     assert_eq!(t.get(&id).unwrap().status(), ReceiptKeyStatus::Active);
     assert!(t.resolve("kernel-1", &id, T0).is_ok());
     let other = fixture_public_key("kernel-2").key_id();
-    assert_eq!(t.resolve("kernel-1", &other, T0), Err(ResolveError::UntrustedKey));
-    assert_eq!(t.resolve("kernel-2", &id, T0), Err(ResolveError::UntrustedKey), "wrong kernel");
-    assert_eq!(t.resolve("kernel-1", &id, T0 - DAY - 1), Err(ResolveError::NotYetValid));
-    assert_eq!(t.resolve("kernel-1", &id, T0 - DAY), Ok(t.get(&id).unwrap()), "inclusive start");
-    assert_eq!(t.resolve("kernel-1", &id, T0 + DAY), Err(ResolveError::Expired), "exclusive end");
+    assert_eq!(
+        t.resolve("kernel-1", &other, T0),
+        Err(ResolveError::UntrustedKey)
+    );
+    assert_eq!(
+        t.resolve("kernel-2", &id, T0),
+        Err(ResolveError::UntrustedKey),
+        "wrong kernel"
+    );
+    assert_eq!(
+        t.resolve("kernel-1", &id, T0 - DAY - 1),
+        Err(ResolveError::NotYetValid)
+    );
+    assert_eq!(
+        t.resolve("kernel-1", &id, T0 - DAY),
+        Ok(t.get(&id).unwrap()),
+        "inclusive start"
+    );
+    assert_eq!(
+        t.resolve("kernel-1", &id, T0 + DAY),
+        Err(ResolveError::Expired),
+        "exclusive end"
+    );
     assert!(t.revoke(&id));
     assert!(!t.revoke(&id), "already revoked");
     assert_eq!(t.resolve("kernel-1", &id, T0), Err(ResolveError::Revoked));
@@ -189,7 +235,8 @@ fn trust_resolution_checks_identity_then_status_then_window() {
         "status before window"
     );
     assert_eq!(
-        t.insert(fixture_anchor("kernel-1", "kernel-1")).unwrap_err(),
+        t.insert(fixture_anchor("kernel-1", "kernel-1"))
+            .unwrap_err(),
         TrustError::Duplicate,
         "a revoked key cannot be re-inserted"
     );
@@ -200,7 +247,8 @@ fn the_set_is_bounded_and_anchors_are_validated() {
     let mut t = TrustedReceiptKeys::new(1);
     t.insert(fixture_anchor("kernel-1", "kernel-1")).unwrap();
     assert_eq!(
-        t.insert(fixture_anchor("kernel-1", "kernel-2")).unwrap_err(),
+        t.insert(fixture_anchor("kernel-1", "kernel-2"))
+            .unwrap_err(),
         TrustError::Full { max: 1 }
     );
     assert!(matches!(
@@ -216,18 +264,33 @@ fn the_set_is_bounded_and_anchors_are_validated() {
 #[test]
 fn rotation_is_two_overlapping_anchors_and_each_record_verifies_only_under_its_own() {
     let mut t = TrustedReceiptKeys::new(4);
-    let old = ReceiptKeyAnchor::new("kernel-1", fixture_public_key("old"), T0, T0 + 2 * DAY).unwrap();
-    let new = ReceiptKeyAnchor::new("kernel-1", fixture_public_key("new"), T0 + DAY, T0 + 3 * DAY).unwrap();
+    let old =
+        ReceiptKeyAnchor::new("kernel-1", fixture_public_key("old"), T0, T0 + 2 * DAY).unwrap();
+    let new = ReceiptKeyAnchor::new(
+        "kernel-1",
+        fixture_public_key("new"),
+        T0 + DAY,
+        T0 + 3 * DAY,
+    )
+    .unwrap();
     let old_id = t.insert(old).unwrap();
     let new_id = t.insert(new).unwrap();
     assert!(t.resolve("kernel-1", &old_id, T0 + DAY / 2).is_ok());
-    assert_eq!(t.resolve("kernel-1", &new_id, T0 + DAY / 2), Err(ResolveError::NotYetValid));
+    assert_eq!(
+        t.resolve("kernel-1", &new_id, T0 + DAY / 2),
+        Err(ResolveError::NotYetValid)
+    );
     assert!(t.resolve("kernel-1", &old_id, T0 + DAY + DAY / 2).is_ok());
     assert!(t.resolve("kernel-1", &new_id, T0 + DAY + DAY / 2).is_ok());
-    assert_eq!(t.resolve("kernel-1", &old_id, T0 + 2 * DAY), Err(ResolveError::Expired));
+    assert_eq!(
+        t.resolve("kernel-1", &old_id, T0 + 2 * DAY),
+        Err(ResolveError::Expired)
+    );
     assert!(t.resolve("kernel-1", &new_id, T0 + 2 * DAY).is_ok());
     let under_old = sign_chain_with(&fixture_signer("old"), vec![proposed()]).remove(0);
-    assert!(under_old.verify(t.get(&old_id).unwrap().public_key()).is_ok());
+    assert!(under_old
+        .verify(t.get(&old_id).unwrap().public_key())
+        .is_ok());
     assert_eq!(
         under_old.verify(t.get(&new_id).unwrap().public_key()),
         Err(BadSignature)

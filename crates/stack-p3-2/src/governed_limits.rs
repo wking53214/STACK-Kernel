@@ -59,7 +59,9 @@ fn safe_key(raw: &str) -> String {
     let safe = !raw.is_empty()
         && raw.len() <= 64
         && !raw.starts_with("h-")
-        && raw.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-');
+        && raw
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-');
     if safe {
         raw.to_string()
     } else {
@@ -74,7 +76,12 @@ pub fn boundary_id(agent_id: &str, kind: LimitKind) -> String {
 
 /// Per-class deadline boundary: `stack.agent.<agent>.class.<class>.deadline_ns`. Only the deadline has class limits.
 pub fn class_boundary_id(agent_id: &str, tool_class: &str) -> String {
-    format!("stack.agent.{}.class.{}.{}", agent_key(agent_id), class_key(tool_class), LimitKind::DeadlineNs.suffix())
+    format!(
+        "stack.agent.{}.class.{}.{}",
+        agent_key(agent_id),
+        class_key(tool_class),
+        LimitKind::DeadlineNs.suffix()
+    )
 }
 
 /// The kernel's own lowest acceptable class deadline, as a share of its configured default. A governed class
@@ -116,11 +123,16 @@ impl LimitSource for HttpSource {
     fn fetch(&self, boundary_id: &str) -> Result<Option<serde_json::Value>, String> {
         // The id is built from a sanitized agent key, but refuse anything that could alter
         // the request line regardless of where the caller got it.
-        if !boundary_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-') {
+        if !boundary_id
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-')
+        {
             return Err("unsafe boundary id".into());
         }
         let auth = match &self.token {
-            Some(t) if t.bytes().all(|b| b.is_ascii_graphic()) => format!("Authorization: Bearer {}\r\n", t),
+            Some(t) if t.bytes().all(|b| b.is_ascii_graphic()) => {
+                format!("Authorization: Bearer {}\r\n", t)
+            }
             Some(_) => return Err("unsafe token".into()),
             None => String::new(),
         };
@@ -129,16 +141,26 @@ impl LimitSource for HttpSource {
             .map_err(|e| e.to_string())?
             .next()
             .ok_or("no address")?;
-        let mut stream = TcpStream::connect_timeout(&addr, self.timeout).map_err(|e| e.to_string())?;
-        stream.set_read_timeout(Some(self.timeout)).map_err(|e| e.to_string())?;
-        stream.set_write_timeout(Some(self.timeout)).map_err(|e| e.to_string())?;
+        let mut stream =
+            TcpStream::connect_timeout(&addr, self.timeout).map_err(|e| e.to_string())?;
+        stream
+            .set_read_timeout(Some(self.timeout))
+            .map_err(|e| e.to_string())?;
+        stream
+            .set_write_timeout(Some(self.timeout))
+            .map_err(|e| e.to_string())?;
         let req = format!(
             "GET /boundaries/{} HTTP/1.1\r\nHost: {}\r\n{}Connection: close\r\n\r\n",
             boundary_id, self.host, auth
         );
-        stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+        stream
+            .write_all(req.as_bytes())
+            .map_err(|e| e.to_string())?;
         let mut raw = Vec::new();
-        stream.take(MAX_RESPONSE_BYTES).read_to_end(&mut raw).map_err(|e| e.to_string())?;
+        stream
+            .take(MAX_RESPONSE_BYTES)
+            .read_to_end(&mut raw)
+            .map_err(|e| e.to_string())?;
         let text = String::from_utf8_lossy(&raw);
         let (head, body) = text.split_once("\r\n\r\n").ok_or("malformed response")?;
         let status: u16 = head
@@ -149,7 +171,8 @@ impl LimitSource for HttpSource {
             .ok_or("malformed status line")?;
         match status {
             200 => {
-                let doc: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+                let doc: serde_json::Value =
+                    serde_json::from_str(body).map_err(|e| e.to_string())?;
                 Ok(doc.get("limit").cloned())
             }
             404 => Ok(None),
@@ -205,7 +228,13 @@ fn parse_limit(v: &serde_json::Value) -> Option<u64> {
 
 impl<S: LimitSource> GovernedLimits<S> {
     pub fn new(source: S, ttl: Duration) -> Self {
-        Self { source, ttl, state: Mutex::new((HashMap::new(), LimitStats::default())), deadline_floor: None, snapshot: None }
+        Self {
+            source,
+            ttl,
+            state: Mutex::new((HashMap::new(), LimitStats::default())),
+            deadline_floor: None,
+            snapshot: None,
+        }
     }
 
     pub fn stats(&self) -> LimitStats {
@@ -230,17 +259,29 @@ impl<S: LimitSource> GovernedLimits<S> {
     pub fn with_snapshot(mut self, path: impl Into<std::path::PathBuf>) -> Self {
         let path = path.into();
         let now = Instant::now();
-        let stale = now.checked_sub(self.ttl + Duration::from_secs(1)).unwrap_or(now);
+        let stale = now
+            .checked_sub(self.ttl + Duration::from_secs(1))
+            .unwrap_or(now);
         if let Ok(text) = std::fs::read_to_string(&path) {
             let (map, stats) = &mut *self.state.lock().unwrap();
             match serde_json::from_str::<HashMap<String, serde_json::Value>>(&text) {
                 Ok(items) => {
                     for (id, v) in items.into_iter().take(CLASS_CACHE_LIMIT + 64) {
-                        let id_ok = !id.is_empty() && id.len() <= 256
-                            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-');
+                        let id_ok = !id.is_empty()
+                            && id.len() <= 256
+                            && id.bytes().all(|b| {
+                                b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-'
+                            });
                         match (id_ok, parse_limit(&v)) {
                             (true, Some(n)) => {
-                                map.insert(id, Entry { value: Some(n), checked: stale, restored: true });
+                                map.insert(
+                                    id,
+                                    Entry {
+                                        value: Some(n),
+                                        checked: stale,
+                                        restored: true,
+                                    },
+                                );
                                 stats.snapshot_restored += 1;
                             }
                             _ => stats.snapshot_rejected += 1,
@@ -256,9 +297,14 @@ impl<S: LimitSource> GovernedLimits<S> {
 
     fn write_snapshot(&self, map: &HashMap<String, Entry>, stats: &mut LimitStats) {
         let Some(path) = &self.snapshot else { return };
-        let items: HashMap<&String, u64> = map.iter().filter_map(|(k, e)| e.value.map(|v| (k, v))).collect();
+        let items: HashMap<&String, u64> = map
+            .iter()
+            .filter_map(|(k, e)| e.value.map(|v| (k, v)))
+            .collect();
         let tmp = path.with_extension("tmp");
-        let ok = serde_json::to_vec(&items).ok().is_some_and(|b| std::fs::write(&tmp, b).is_ok() && std::fs::rename(&tmp, path).is_ok());
+        let ok = serde_json::to_vec(&items).ok().is_some_and(|b| {
+            std::fs::write(&tmp, b).is_ok() && std::fs::rename(&tmp, path).is_ok()
+        });
         if !ok {
             stats.snapshot_write_errors += 1;
         }
@@ -285,14 +331,24 @@ impl<S: LimitSource> GovernedLimits<S> {
     /// Deadline for one tool class of an agent: the lowest of the class limit, the agent limit and `default`. The
     /// class limit is always held to [CLASS_DEADLINE_FLOOR x default, default] by the kernel itself. No class, an empty
     /// class, a missing class limit or an unusable class limit leaves exactly the whole-agent result.
-    pub fn effective_for_class(&self, agent_id: &str, tool_class: Option<&str>, default: u64) -> u64 {
+    pub fn effective_for_class(
+        &self,
+        agent_id: &str,
+        tool_class: Option<&str>,
+        default: u64,
+    ) -> u64 {
         let agent_value = self.effective(agent_id, LimitKind::DeadlineNs, default);
         let class = match tool_class {
             Some(c) if !c.is_empty() => c,
             _ => return agent_value,
         };
         let floor = Self::floor_of(CLASS_DEADLINE_FLOOR, default);
-        let class_value = self.lookup(&class_boundary_id(agent_id, class), default, Some(floor), true);
+        let class_value = self.lookup(
+            &class_boundary_id(agent_id, class),
+            default,
+            Some(floor),
+            true,
+        );
         class_value.min(agent_value)
     }
 
@@ -308,13 +364,20 @@ impl<S: LimitSource> GovernedLimits<S> {
             guard.1.class_cache_full += 1;
             return default;
         }
-        let fresh = guard.0.get(&id).is_some_and(|e| now.duration_since(e.checked) < self.ttl);
+        let fresh = guard
+            .0
+            .get(&id)
+            .is_some_and(|e| now.duration_since(e.checked) < self.ttl);
         if !fresh {
             // Network I/O happens under the lock, bounded by the source timeout. A kernel that
             // cannot afford that should call this from a refresher thread and read the cache.
             let result = self.source.fetch(&id);
             let (map, stats) = &mut *guard;
-            let entry = map.entry(id.clone()).or_insert(Entry { value: None, checked: now, restored: false });
+            let entry = map.entry(id.clone()).or_insert(Entry {
+                value: None,
+                checked: now,
+                restored: false,
+            });
             entry.checked = now; // also on failure: do not hammer a down service
             let before = entry.value;
             match result {
@@ -370,14 +433,21 @@ mod tests {
     }
     impl Scripted {
         fn new(r: Vec<Result<Option<serde_json::Value>, String>>) -> Arc<Self> {
-            Arc::new(Self { replies: StdMutex::new(r), calls: StdMutex::new(0) })
+            Arc::new(Self {
+                replies: StdMutex::new(r),
+                calls: StdMutex::new(0),
+            })
         }
     }
     impl LimitSource for Arc<Scripted> {
         fn fetch(&self, _id: &str) -> Result<Option<serde_json::Value>, String> {
             *self.calls.lock().unwrap() += 1;
             let mut r = self.replies.lock().unwrap();
-            if r.is_empty() { Ok(None) } else { r.remove(0) }
+            if r.is_empty() {
+                Ok(None)
+            } else {
+                r.remove(0)
+            }
         }
     }
 
@@ -387,9 +457,15 @@ mod tests {
 
     #[test]
     fn ids_match_the_governance_side() {
-        assert_eq!(boundary_id("agent-1", LimitKind::TokensCapacity), "stack.agent.agent-1.tokens_capacity");
+        assert_eq!(
+            boundary_id("agent-1", LimitKind::TokensCapacity),
+            "stack.agent.agent-1.tokens_capacity"
+        );
         // Reference value computed with Python: hashlib.sha256(b"a b").hexdigest()[:24]
-        assert_eq!(agent_key("a b"), format!("h-{}", &hex::encode(Sha256::digest(b"a b"))[..24]));
+        assert_eq!(
+            agent_key("a b"),
+            format!("h-{}", &hex::encode(Sha256::digest(b"a b"))[..24])
+        );
         assert!(agent_key("a/b").starts_with("h-"));
         assert!(agent_key("").starts_with("h-"));
         assert!(agent_key(&"x".repeat(65)).starts_with("h-"));
@@ -404,28 +480,46 @@ mod tests {
 
     #[test]
     fn applies_a_tightened_limit() {
-        let g = GovernedLimits::new(Scripted::new(vec![Ok(Some(j("729")))]), Duration::from_secs(60));
+        let g = GovernedLimits::new(
+            Scripted::new(vec![Ok(Some(j("729")))]),
+            Duration::from_secs(60),
+        );
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 729);
     }
 
     #[test]
     fn accepts_whole_floats_the_service_may_send() {
-        let g = GovernedLimits::new(Scripted::new(vec![Ok(Some(j("729.0")))]), Duration::from_secs(60));
+        let g = GovernedLimits::new(
+            Scripted::new(vec![Ok(Some(j("729.0")))]),
+            Duration::from_secs(60),
+        );
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 729);
     }
 
     #[test]
     fn a_value_above_the_ceiling_is_ignored() {
-        let g = GovernedLimits::new(Scripted::new(vec![Ok(Some(j("5000")))]), Duration::from_secs(60));
+        let g = GovernedLimits::new(
+            Scripted::new(vec![Ok(Some(j("5000")))]),
+            Duration::from_secs(60),
+        );
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 1000);
         assert_eq!(g.stats().above_ceiling, 1);
     }
 
     #[test]
     fn a_fractional_value_is_floored_never_raised() {
-        let g = GovernedLimits::new(Scripted::new(vec![Ok(Some(j("483183820.8")))]), Duration::from_secs(60));
-        assert_eq!(g.effective("a", LimitKind::MemoryCapacityBytes, 536870912), 483183820);
-        let g = GovernedLimits::new(Scripted::new(vec![Ok(Some(j("0.9")))]), Duration::from_secs(60));
+        let g = GovernedLimits::new(
+            Scripted::new(vec![Ok(Some(j("483183820.8")))]),
+            Duration::from_secs(60),
+        );
+        assert_eq!(
+            g.effective("a", LimitKind::MemoryCapacityBytes, 536870912),
+            483183820
+        );
+        let g = GovernedLimits::new(
+            Scripted::new(vec![Ok(Some(j("0.9")))]),
+            Duration::from_secs(60),
+        );
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 1000); // floors to zero: refused
         assert_eq!(g.stats().invalid_values, 1);
     }
@@ -433,9 +527,16 @@ mod tests {
     #[test]
     fn junk_values_never_loosen_and_keep_the_last_good_value() {
         for bad in ["0", "-5", "0.5", "\"900\"", "null", "true", "[900]"] {
-            let g = GovernedLimits::new(Scripted::new(vec![Ok(Some(j("700"))), Ok(Some(j(bad)))]), Duration::ZERO);
+            let g = GovernedLimits::new(
+                Scripted::new(vec![Ok(Some(j("700"))), Ok(Some(j(bad)))]),
+                Duration::ZERO,
+            );
             assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 700);
-            assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 700, "bad value {bad}");
+            assert_eq!(
+                g.effective("a", LimitKind::TokensCapacity, 1000),
+                700,
+                "bad value {bad}"
+            );
             assert_eq!(g.stats().invalid_values, 1, "bad value {bad}");
         }
     }
@@ -444,7 +545,10 @@ mod tests {
     fn source_failure_keeps_last_good_or_default() {
         let g = GovernedLimits::new(Scripted::new(vec![Err("down".into())]), Duration::ZERO);
         assert_eq!(g.effective("a", LimitKind::DeadlineNs, 1000), 1000);
-        let g = GovernedLimits::new(Scripted::new(vec![Ok(Some(j("800"))), Err("down".into())]), Duration::ZERO);
+        let g = GovernedLimits::new(
+            Scripted::new(vec![Ok(Some(j("800"))), Err("down".into())]),
+            Duration::ZERO,
+        );
         assert_eq!(g.effective("a", LimitKind::DeadlineNs, 1000), 800);
         assert_eq!(g.effective("a", LimitKind::DeadlineNs, 1000), 800);
         assert_eq!(g.stats().source_errors, 1);
@@ -454,7 +558,10 @@ mod tests {
     fn a_later_larger_value_below_the_ceiling_is_accepted() {
         // The service only raises a limit after a named operator approves it, so the client
         // follows it up to the configured ceiling.
-        let g = GovernedLimits::new(Scripted::new(vec![Ok(Some(j("500"))), Ok(Some(j("900")))]), Duration::ZERO);
+        let g = GovernedLimits::new(
+            Scripted::new(vec![Ok(Some(j("500"))), Ok(Some(j("900")))]),
+            Duration::ZERO,
+        );
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 500);
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 900);
     }
@@ -489,8 +596,16 @@ mod tests {
         std::fs::write(&p, "not json").unwrap();
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 640); // keeps last good
         assert_eq!(g.stats().source_errors, 1);
-        let missing = GovernedLimits::new(FileSource { path: dir.join("nope.json") }, Duration::ZERO);
-        assert_eq!(missing.effective("a", LimitKind::TokensCapacity, 1000), 1000);
+        let missing = GovernedLimits::new(
+            FileSource {
+                path: dir.join("nope.json"),
+            },
+            Duration::ZERO,
+        );
+        assert_eq!(
+            missing.effective("a", LimitKind::TokensCapacity, 1000),
+            1000
+        );
     }
 
     /// A one-shot fake server returning `response`; yields the request it saw.
@@ -508,11 +623,20 @@ mod tests {
     }
 
     fn http(port: u16, token: Option<&str>) -> HttpSource {
-        HttpSource { host: "127.0.0.1".into(), port, token: token.map(String::from), timeout: Duration::from_secs(2) }
+        HttpSource {
+            host: "127.0.0.1".into(),
+            port,
+            token: token.map(String::from),
+            timeout: Duration::from_secs(2),
+        }
     }
 
     fn ok_body(body: &str) -> String {
-        format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}", body.len(), body)
+        format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{}",
+            body.len(),
+            body
+        )
     }
 
     #[test]
@@ -545,14 +669,22 @@ mod tests {
         ] {
             let (port, _h) = serve_once(resp.clone());
             let g = GovernedLimits::new(http(port, None), Duration::ZERO);
-            assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 1000, "{resp}");
+            assert_eq!(
+                g.effective("a", LimitKind::TokensCapacity, 1000),
+                1000,
+                "{resp}"
+            );
         }
     }
 
     #[test]
     fn http_unreachable_falls_back_to_default() {
         // Bind then drop to get a port that refuses connections.
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
         let g = GovernedLimits::new(http(port, None), Duration::ZERO);
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 1000);
         assert_eq!(g.stats().source_errors, 1);
@@ -574,7 +706,12 @@ mod tests {
             let (_s, _) = listener.accept().unwrap();
             thread::sleep(Duration::from_secs(3));
         });
-        let src = HttpSource { host: "127.0.0.1".into(), port, token: None, timeout: Duration::from_millis(300) };
+        let src = HttpSource {
+            host: "127.0.0.1".into(),
+            port,
+            token: None,
+            timeout: Duration::from_millis(300),
+        };
         let g = GovernedLimits::new(src, Duration::ZERO);
         let t = Instant::now();
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 1000);
@@ -592,7 +729,10 @@ mod tests {
         let g = GovernedLimits::new(http(port, token.as_deref()), Duration::ZERO);
         assert_eq!(g.effective("agent-7", LimitKind::TokensCapacity, 1000), 729);
         assert_eq!(g.effective("weird agent/1", LimitKind::DeadlineNs, 100), 81);
-        assert_eq!(g.effective("unknown-agent", LimitKind::TokensCapacity, 1000), 1000);
+        assert_eq!(
+            g.effective("unknown-agent", LimitKind::TokensCapacity, 1000),
+            1000
+        );
         assert_eq!(g.stats().source_errors, 0);
     }
 }

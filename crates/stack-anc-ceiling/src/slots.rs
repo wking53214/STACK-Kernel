@@ -161,7 +161,10 @@ impl Slots {
         st.pressure = false;
         if st.quiet >= self.cooldown {
             let closes = (st.quiet / self.cooldown) as usize;
-            st.open = st.open.saturating_sub(closes.saturating_mul(self.step)).max(self.base);
+            st.open = st
+                .open
+                .saturating_sub(closes.saturating_mul(self.step))
+                .max(self.base);
             st.quiet %= self.cooldown;
         }
         st.window_end = self
@@ -279,8 +282,14 @@ mod tests {
         let t0 = Instant::now();
         let slots = plain(1, ms(100), t0);
         drop(slots.try_acquire(t0).expect("first admitted"));
-        assert!(slots.try_acquire(t0 + ms(99)).is_none(), "still held at 99 ms");
-        assert!(slots.try_acquire(t0 + ms(100)).is_some(), "free at the hold time");
+        assert!(
+            slots.try_acquire(t0 + ms(99)).is_none(),
+            "still held at 99 ms"
+        );
+        assert!(
+            slots.try_acquire(t0 + ms(100)).is_some(),
+            "free at the hold time"
+        );
     }
 
     #[test]
@@ -299,11 +308,19 @@ mod tests {
         let slots = plain(1, ms(10), t0);
         let mut stuck = Vec::new();
         for i in 0..BACKSTOP_FACTOR {
-            stuck.push(slots.try_acquire(t0 + ms(20 * i as u64)).expect("under the backstop"));
+            stuck.push(
+                slots
+                    .try_acquire(t0 + ms(20 * i as u64))
+                    .expect("under the backstop"),
+            );
         }
-        assert!(slots.try_acquire(t0 + ms(20 * BACKSTOP_FACTOR as u64)).is_none());
+        assert!(slots
+            .try_acquire(t0 + ms(20 * BACKSTOP_FACTOR as u64))
+            .is_none());
         drop(stuck.pop());
-        assert!(slots.try_acquire(t0 + ms(20 * BACKSTOP_FACTOR as u64)).is_some());
+        assert!(slots
+            .try_acquire(t0 + ms(20 * BACKSTOP_FACTOR as u64))
+            .is_some());
     }
 
     #[test]
@@ -332,7 +349,10 @@ mod tests {
         let t0 = Instant::now();
         let slots = scaled(1, 3, t0);
         let _a = slots.try_acquire(t0 + ms(1)).expect("first");
-        assert!(slots.try_acquire(t0 + ms(2)).is_none(), "second is turned away");
+        assert!(
+            slots.try_acquire(t0 + ms(2)).is_none(),
+            "second is turned away"
+        );
         assert_eq!(slots.open(), 1, "the count changes only at the window end");
         let _b = slots.try_acquire(t0 + ms(11)).expect("second slot opened");
         assert_eq!(slots.open(), 2);
@@ -401,11 +421,17 @@ mod tests {
         let slots = Slots::new(1, ms(100), &sc, t0);
         let _a = slots.try_acquire(t0).expect("in");
         assert!(matches!(slots.enter(t0 + ms(1)), Step::Spill));
-        assert!(matches!(slots.enter(t0 + ms(2)), Step::Shed), "spillway full");
+        assert!(
+            matches!(slots.enter(t0 + ms(2)), Step::Shed),
+            "spillway full"
+        );
         assert_eq!(slots.spill_wait(), ms(20));
         assert!(slots.retry(t0 + ms(21)).is_none(), "slot still held");
         // After the wait the place has left the spillway.
         assert!(matches!(slots.enter(t0 + ms(22)), Step::Spill));
-        assert!(slots.retry(t0 + ms(101)).is_some(), "slot free after its hold");
+        assert!(
+            slots.retry(t0 + ms(101)).is_some(),
+            "slot free after its hold"
+        );
     }
 }

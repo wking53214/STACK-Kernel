@@ -23,26 +23,26 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 use stack_authority::{
-    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, AuthzError, Clock, Digest32, KeyStatusSource,
-    RevocationList, TrustSet, UseStore,
+    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, AuthzError, Clock, Digest32,
+    KeyStatusSource, RevocationList, TrustSet, UseStore,
 };
 use stack_receipt::{
-    Action, ActualAction, Assurance, AuthorizedStage, Execution, ExecutionId, Handoff, Head, Outcome, Proposed,
-    ProposedStage, ReceiptLog, RecordError, RecordSigner, Recorder, Subject, Terminal, TerminalUnrecorded,
-    MAX_TEXT_BYTES,
+    Action, ActualAction, Assurance, AuthorizedStage, Execution, ExecutionId, Handoff, Head,
+    Outcome, Proposed, ProposedStage, ReceiptLog, RecordError, RecordSigner, Recorder, Subject,
+    Terminal, TerminalUnrecorded, MAX_TEXT_BYTES,
 };
 use stack_trident::canonical::{to_canonical_bytes, CanonicalError, Limits};
 use stack_trident::{
-    DeploymentProfile, GateOutcome, KeyRing, Nonce, Refusal, ReplayStore, StartError, Trident, TridentConfig,
-    Verdict as TridentVerdict,
+    DeploymentProfile, GateOutcome, KeyRing, Nonce, Refusal, ReplayStore, StartError, Trident,
+    TridentConfig, Verdict as TridentVerdict,
 };
 
 use crate::binding::{self, BindingFinding};
 use crate::clock::KernelClock;
 use crate::config::{ConfigError, KernelPolicy};
 use crate::executor::{
-    execution_binding, ExecutionLimits, Executor, ExecutorError, ObservedRun, RunOutcome, RunReport, SandboxedExecutor,
-    SupervisedExecutor, WorkerKind,
+    execution_binding, ExecutionLimits, Executor, ExecutorError, ObservedRun, RunOutcome,
+    RunReport, SandboxedExecutor, SupervisedExecutor, WorkerKind,
 };
 use crate::payload::{self, PayloadError};
 
@@ -93,7 +93,9 @@ pub enum BuildError {
     #[error("policy refused: {0}")]
     Policy(#[from] ConfigError),
     /// The Trident config is not the Production profile.
-    #[error("trident profile is {0:?}; the admission pipeline runs only behind a Production Trident")]
+    #[error(
+        "trident profile is {0:?}; the admission pipeline runs only behind a Production Trident"
+    )]
     TridentNotProduction(DeploymentProfile),
     /// The Trident's audience is not the policy's.
     #[error("trident audience differs from the policy audience")]
@@ -195,7 +197,9 @@ impl fmt::Display for RefusalReason {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Handoff(r) => write!(f, "trident refused: {:?}", r.reasons),
-            Self::DevelopmentAssurance => f.write_str("handoff accepted with development assurance"),
+            Self::DevelopmentAssurance => {
+                f.write_str("handoff accepted with development assurance")
+            }
             Self::HandoffOutcomeNotPass(o) => write!(f, "handoff gate outcome is {}", o.as_str()),
             Self::Payload(e) => write!(f, "payload: {e}"),
             Self::Canonical(e) => write!(f, "canonical encoding: {e}"),
@@ -203,7 +207,9 @@ impl fmt::Display for RefusalReason {
             Self::Binding(findings) => write!(f, "cns binding: {findings:?}"),
             Self::UnknownOperation(op) => write!(f, "operation {op:?} is not in the kernel's map"),
             Self::Authorization(e) => write!(f, "authorization: {e}"),
-            Self::ArgumentsNotAllowed => f.write_str("arguments are not accepted under this kernel's policy"),
+            Self::ArgumentsNotAllowed => {
+                f.write_str("arguments are not accepted under this kernel's policy")
+            }
             Self::ReusableCapabilityNotAllowed => {
                 f.write_str("a reusable capability is not accepted under this kernel's policy")
             }
@@ -522,7 +528,13 @@ pub struct Admission {
 fn clean_text(text: &str) -> String {
     let full: String = text
         .chars()
-        .map(|c| if c < '\u{20}' || c == '\u{7f}' { ' ' } else { c })
+        .map(|c| {
+            if c < '\u{20}' || c == '\u{7f}' {
+                ' '
+            } else {
+                c
+            }
+        })
         .collect();
     let mut end = full.len().min(MAX_TEXT_BYTES);
     while end > 0 && !full.is_char_boundary(end) {
@@ -644,7 +656,11 @@ impl Admission {
 
     /// How many runs are between their attempt record and their terminal.
     pub fn in_flight(&self) -> usize {
-        self.registry.runs.lock().unwrap_or_else(PoisonError::into_inner).len()
+        self.registry
+            .runs
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .len()
     }
 
     /// The policy.
@@ -705,13 +721,21 @@ impl Admission {
         let outcome = verdict.outcome();
         let handoff = match verdict {
             TridentVerdict::Accepted(h) => h,
-            TridentVerdict::Refused(r) => return Err(Self::unrecorded(Stage::Handoff, RefusalReason::Handoff(r))),
+            TridentVerdict::Refused(r) => {
+                return Err(Self::unrecorded(Stage::Handoff, RefusalReason::Handoff(r)))
+            }
         };
         if handoff.require_production().is_err() {
-            return Err(Self::unrecorded(Stage::Handoff, RefusalReason::DevelopmentAssurance));
+            return Err(Self::unrecorded(
+                Stage::Handoff,
+                RefusalReason::DevelopmentAssurance,
+            ));
         }
         if outcome != GateOutcome::Pass {
-            return Err(Self::unrecorded(Stage::Handoff, RefusalReason::HandoffOutcomeNotPass(outcome)));
+            return Err(Self::unrecorded(
+                Stage::Handoff,
+                RefusalReason::HandoffOutcomeNotPass(outcome),
+            ));
         }
 
         // ---- 2. The payload, strictly.
@@ -721,7 +745,10 @@ impl Admission {
         // capability. A policy that refuses them does so before anything is
         // proposed or consumed.
         if self.policy.refuse_arguments && !args_are_empty(&request.args) {
-            return Err(Self::unrecorded(Stage::Payload, RefusalReason::ArgumentsNotAllowed));
+            return Err(Self::unrecorded(
+                Stage::Payload,
+                RefusalReason::ArgumentsNotAllowed,
+            ));
         }
         let args = to_canonical_bytes(&request.args, &self.limits)
             .map_err(|e| Self::unrecorded(Stage::Payload, RefusalReason::Canonical(e)))?;
@@ -745,7 +772,10 @@ impl Admission {
                 ),
                 digest: subject_digest,
             },
-            decision: binding::evidence(&request.decision, binding::recomputed_root(&request.decision)),
+            decision: binding::evidence(
+                &request.decision,
+                binding::recomputed_root(&request.decision),
+            ),
             action: Action {
                 operation: request.operation.clone(),
                 resource: request.resource.clone(),
@@ -772,7 +802,11 @@ impl Admission {
             &self.limits,
         );
         if !findings.is_empty() {
-            return Err(Self::rejected(exec, Stage::Binding, RefusalReason::Binding(findings)));
+            return Err(Self::rejected(
+                exec,
+                Stage::Binding,
+                RefusalReason::Binding(findings),
+            ));
         }
 
         // ---- 4. The operation must exist before any capability is read,
@@ -803,9 +837,19 @@ impl Admission {
             // The authority refuses a reusable capability before it records the use, so the refusal
             // uses no slot in the use store. It keeps its own reason here.
             Err(AuthzError::ReusableNotAllowed) => {
-                return Err(Self::rejected(exec, Stage::Authorization, RefusalReason::ReusableCapabilityNotAllowed))
+                return Err(Self::rejected(
+                    exec,
+                    Stage::Authorization,
+                    RefusalReason::ReusableCapabilityNotAllowed,
+                ))
             }
-            Err(e) => return Err(Self::rejected(exec, Stage::Authorization, RefusalReason::Authorization(e))),
+            Err(e) => {
+                return Err(Self::rejected(
+                    exec,
+                    Stage::Authorization,
+                    RefusalReason::Authorization(e),
+                ))
+            }
         };
         // The permission exists. Record it; without the record nothing runs.
         let exec = exec.authorize(&action).map_err(|e| Refused {
@@ -911,7 +955,10 @@ impl Admission {
         } else if let Some(c) = &self.cancellable {
             Some(c.run_cancellable_observed(&action, kind, &self.policy.limits, &args, &cancel))
         } else {
-            Some(self.executor.run_observed_authorized(&action, kind, &self.policy.limits, &args))
+            Some(
+                self.executor
+                    .run_observed_authorized(&action, kind, &self.policy.limits, &args),
+            )
         };
         drop(in_flight);
         let measured_ns = u64::try_from(wall.elapsed().as_nanos()).unwrap_or(u64::MAX);
@@ -961,7 +1008,13 @@ impl Admission {
         };
         match finished {
             Ok(closed) => match (&outcome, result) {
-                (Outcome::Completed { exit_code, result_digest }, Some(result)) => {
+                (
+                    Outcome::Completed {
+                        exit_code,
+                        result_digest,
+                    },
+                    Some(result),
+                ) => {
                     // ---- 8. Success: a recorded Completed.
                     AdmissionResult::Success(Success {
                         execution_id,
@@ -979,7 +1032,10 @@ impl Admission {
                     terminal_sequence: closed.terminal_sequence,
                 }),
             },
-            Err(TerminalUnrecorded { observed_outcome, error }) => AdmissionResult::TerminalLost(TerminalLost {
+            Err(TerminalUnrecorded {
+                observed_outcome,
+                error,
+            }) => AdmissionResult::TerminalLost(TerminalLost {
                 execution_id,
                 observed: observed_outcome,
                 error,
@@ -992,13 +1048,16 @@ impl Admission {
     fn observed(&self, outcome: RunOutcome, deadline_fired: bool) -> (Outcome, Option<Vec<u8>>) {
         match outcome {
             RunOutcome::Completed { exit_code, result } => {
-                let too_long = u64::try_from(result.len()).map_or(true, |n| n > self.policy.limits.max_output_bytes);
+                let too_long = u64::try_from(result.len())
+                    .map_or(true, |n| n > self.policy.limits.max_output_bytes);
                 // Completed is exit 0 by definition; another code is the
                 // executor contradicting itself, and is not believed.
                 if deadline_fired || too_long || exit_code != 0 {
                     (
                         Outcome::Unknown {
-                            reason: "executor reported a completion that contradicts its own report".to_owned(),
+                            reason:
+                                "executor reported a completion that contradicts its own report"
+                                    .to_owned(),
                         },
                         None,
                     )

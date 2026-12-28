@@ -78,7 +78,11 @@ fn field_str(o: &Object, name: &'static str) -> Result<String, AnchorError> {
 /// and `int()` and then, for any value a real writer could not have made,
 /// fail the HMAC; both paths end in `TRUNCATED`. An optional `name` is not
 /// kept; use [`read_anchor_file`] for an anchor that may be named.
-pub fn parse_head_anchor(bytes: &[u8], max_bytes: usize, limits: ParseLimits) -> Result<HeadAnchor, AnchorError> {
+pub fn parse_head_anchor(
+    bytes: &[u8],
+    max_bytes: usize,
+    limits: ParseLimits,
+) -> Result<HeadAnchor, AnchorError> {
     parse_inner(bytes, max_bytes, limits).map(|(a, _)| a)
 }
 
@@ -101,7 +105,11 @@ pub struct AnchorFile {
 /// writer refuses to produce (`_check_anchor_name`), is
 /// [`AnchorError::NotAnAnchor`] (Python would sign its JSON form; both end
 /// in `TRUNCATED`).
-pub fn read_anchor_file(bytes: &[u8], max_bytes: usize, limits: ParseLimits) -> Result<AnchorFile, AnchorError> {
+pub fn read_anchor_file(
+    bytes: &[u8],
+    max_bytes: usize,
+    limits: ParseLimits,
+) -> Result<AnchorFile, AnchorError> {
     let (anchor, o) = parse_inner(bytes, max_bytes, limits)?;
     let name = match o.get("name") {
         None => None,
@@ -112,7 +120,11 @@ pub fn read_anchor_file(bytes: &[u8], max_bytes: usize, limits: ParseLimits) -> 
     Ok(AnchorFile { anchor, name })
 }
 
-fn parse_inner(bytes: &[u8], max_bytes: usize, limits: ParseLimits) -> Result<(HeadAnchor, Object), AnchorError> {
+fn parse_inner(
+    bytes: &[u8],
+    max_bytes: usize,
+    limits: ParseLimits,
+) -> Result<(HeadAnchor, Object), AnchorError> {
     if bytes.len() > max_bytes {
         return Err(AnchorError::TooLarge {
             len: bytes.len(),
@@ -158,7 +170,10 @@ pub fn anchor_payload_named(a: &HeadAnchor, name: Option<&str>) -> Vec<u8> {
     let mut body = Object::new();
     body.insert("entries".into(), Value::Int(a.entries.clone()));
     body.insert("head".into(), Value::Str(a.head.clone()));
-    body.insert("key_fingerprint".into(), Value::Str(a.key_fingerprint.clone()));
+    body.insert(
+        "key_fingerprint".into(),
+        Value::Str(a.key_fingerprint.clone()),
+    );
     body.insert("sealed_at".into(), Value::Str(a.sealed_at.clone()));
     if let Some(n) = name.filter(|n| !n.is_empty()) {
         body.insert("name".into(), Value::Str(n.to_owned()));
@@ -188,7 +203,11 @@ pub fn verify_anchor_file(f: &AnchorFile, keys: &KeySet) -> AttestationStatus {
     if f.name.as_deref() == Some("") {
         return AttestationStatus::Invalid;
     }
-    verify_payload(&f.anchor, keys, anchor_payload_named(&f.anchor, f.name.as_deref()))
+    verify_payload(
+        &f.anchor,
+        keys,
+        anchor_payload_named(&f.anchor, f.name.as_deref()),
+    )
 }
 
 fn verify_payload(a: &HeadAnchor, keys: &KeySet, payload: Vec<u8>) -> AttestationStatus {
@@ -214,7 +233,8 @@ fn verify_payload(a: &HeadAnchor, keys: &KeySet, payload: Vec<u8>) -> Attestatio
 fn is_timestamp_shaped(s: &str) -> bool {
     !s.is_empty()
         && s.len() <= 64
-        && s.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'-' | b':' | b'.' | b'+' | b'T' | b'Z'))
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || matches!(b, b'-' | b':' | b'.' | b'+' | b'T' | b'Z'))
 }
 
 /// What a report shows about an anchor (see [`AnchorSummary`]).
@@ -251,7 +271,12 @@ pub fn check_head_anchor(rows: &[LedgerRow], a: &HeadAnchor, keys: &KeySet) -> O
 ///   default: zero or fewer) for a non-empty chain is
 ///   `anchor_makes_no_claim` (RETRY); Python treats a zero-entry anchor as
 ///   making no claim and passes the chain.
-pub fn check_head_anchor_with(rows: &[LedgerRow], a: &HeadAnchor, keys: &KeySet, config: &VerifierConfig) -> Option<Finding> {
+pub fn check_head_anchor_with(
+    rows: &[LedgerRow],
+    a: &HeadAnchor,
+    keys: &KeySet,
+    config: &VerifierConfig,
+) -> Option<Finding> {
     check_status(rows, a, verify_head_anchor(a, keys), config)
 }
 
@@ -267,7 +292,12 @@ pub fn check_anchor_file_with(
     check_status(rows, &f.anchor, verify_anchor_file(f, keys), config)
 }
 
-fn check_status(rows: &[LedgerRow], a: &HeadAnchor, status: AttestationStatus, config: &VerifierConfig) -> Option<Finding> {
+fn check_status(
+    rows: &[LedgerRow],
+    a: &HeadAnchor,
+    status: AttestationStatus,
+    config: &VerifierConfig,
+) -> Option<Finding> {
     let fp = describe(Some(&Value::Str(a.key_fingerprint.clone())));
     let untrusted = |reason, detail: String| {
         Some(Finding {
@@ -303,7 +333,9 @@ fn check_status(rows: &[LedgerRow], a: &HeadAnchor, status: AttestationStatus, c
         }
     }
     let below_minimum = a.entries.is_negative()
-        || a.entries.magnitude_u64().is_some_and(|e| e < config.min_anchor_entries);
+        || a.entries
+            .magnitude_u64()
+            .is_some_and(|e| e < config.min_anchor_entries);
     if !rows.is_empty() && below_minimum {
         return Some(Finding {
             reason: Reason::AnchorMakesNoClaim,
@@ -321,11 +353,17 @@ fn check_status(rows: &[LedgerRow], a: &HeadAnchor, status: AttestationStatus, c
         return None;
     }
     // An anchored count too large for u64 is larger than any export.
-    let entries = a.entries.magnitude_u64().and_then(|e| usize::try_from(e).ok());
+    let entries = a
+        .entries
+        .magnitude_u64()
+        .and_then(|e| usize::try_from(e).ok());
     let enough = entries.filter(|e| *e <= rows.len());
     let Some(entries) = enough else {
         let sealed = a.entries.to_string();
-        let missing = entries.map_or_else(|| "an unrepresentable number of".to_owned(), |e| (e - rows.len()).to_string());
+        let missing = entries.map_or_else(
+            || "an unrepresentable number of".to_owned(),
+            |e| (e - rows.len()).to_string(),
+        );
         return Some(Finding {
             reason: Reason::TailMissing,
             row_id: rows.last().map(|r| r.id),

@@ -34,7 +34,12 @@ fn every_cns_vector_is_reproduced() {
     let Value::Array(vectors) = &file["vectors"] else {
         panic!("no vectors")
     };
-    assert_eq!(vectors.len(), VECTOR_COUNT, "the vectors file holds {} vectors", vectors.len());
+    assert_eq!(
+        vectors.len(),
+        VECTOR_COUNT,
+        "the vectors file holds {} vectors",
+        vectors.len()
+    );
     let mut wrong = Vec::new();
     for v in vectors {
         let v = v.as_object().unwrap();
@@ -46,7 +51,12 @@ fn every_cns_vector_is_reproduced() {
             Err(e) => wrong.push(format!("{name}: refused ({e}), CNS says {want}")),
         }
     }
-    assert!(wrong.is_empty(), "{} vector(s) differ from CNS:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} vector(s) differ from CNS:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
 }
 
 #[test]
@@ -57,10 +67,19 @@ fn the_vectors_are_distinct_so_a_constant_cannot_pass() {
     };
     let mut seen = std::collections::BTreeSet::new();
     for v in vectors {
-        seen.insert(v.as_object().unwrap()["digest"].as_str().unwrap().to_owned());
+        seen.insert(
+            v.as_object().unwrap()["digest"]
+                .as_str()
+                .unwrap()
+                .to_owned(),
+        );
     }
     // Every vector has its own digest except the two pairs meant to coincide: key order, and -0.0 with 0.0.
-    assert_eq!(seen.len(), vectors.len() - 2, "only key order and the sign of zero may digest alike");
+    assert_eq!(
+        seen.len(),
+        vectors.len() - 2,
+        "only key order and the sign of zero may digest alike"
+    );
 }
 
 fn entries<'a>(file: &'a Object, key: &str) -> &'a [Value] {
@@ -84,12 +103,18 @@ fn check_rendering_and_digest(entries: &[Value], label: &str) -> (usize, usize) 
     let mut wrong = Vec::new();
     for (i, v) in entries.iter().enumerate() {
         let v = v.as_object().unwrap();
-        let name = v.get("name").and_then(Value::as_str).map_or_else(|| format!("{label} {i}"), str::to_owned);
+        let name = v
+            .get("name")
+            .and_then(Value::as_str)
+            .map_or_else(|| format!("{label} {i}"), str::to_owned);
         let want_rendering = v["rendering"].as_str().unwrap();
         let want_digest = v["digest"].as_str().unwrap();
         match canonical_rendering(&v["content"]) {
             Ok(r) if r == want_rendering => {}
-            Ok(r) => wrong.push(format!("{name}: rendering differs at byte {}", first_difference(&r, want_rendering))),
+            Ok(r) => wrong.push(format!(
+                "{name}: rendering differs at byte {}",
+                first_difference(&r, want_rendering)
+            )),
             Err(e) => wrong.push(format!("{name}: refused ({e})")),
         }
         match subject_digest(&v["content"]) {
@@ -100,7 +125,12 @@ fn check_rendering_and_digest(entries: &[Value], label: &str) -> (usize, usize) 
         checked += 1;
         restricted += usize::from(flag(v));
     }
-    assert!(wrong.is_empty(), "{} difference(s) from CNS:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} difference(s) from CNS:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
     (checked, restricted)
 }
 
@@ -113,8 +143,14 @@ fn the_vectors_file_names_its_digest_version() {
     let file = common::load("cns-digest-vectors.json");
     assert_eq!(file["digest_version"].as_str(), Some("cns-digest/1"));
     let differential = common::load("digest-differential.json");
-    assert_eq!(differential["schema"].as_str(), Some("cns-digest-differential/1"));
-    assert_eq!(differential["digest_version"].as_str(), Some("cns-digest/1"));
+    assert_eq!(
+        differential["schema"].as_str(),
+        Some("cns-digest-differential/1")
+    );
+    assert_eq!(
+        differential["digest_version"].as_str(),
+        Some("cns-digest/1")
+    );
 }
 
 #[test]
@@ -132,7 +168,10 @@ fn every_differential_case_renders_and_digests_as_cns_does() {
     let Value::Int(count) = &file["count"] else {
         panic!("count is not an integer")
     };
-    assert_eq!(count.to_i64(), Some(i64::try_from(DIFFERENTIAL_COUNT).unwrap()));
+    assert_eq!(
+        count.to_i64(),
+        Some(i64::try_from(DIFFERENTIAL_COUNT).unwrap())
+    );
     assert_eq!(cases.len(), DIFFERENTIAL_COUNT);
     let (checked, restricted) = check_rendering_and_digest(cases, "case");
     assert_eq!(checked, DIFFERENTIAL_COUNT);
@@ -144,9 +183,18 @@ fn every_differential_case_renders_and_digests_as_cns_does() {
 #[test]
 fn the_restricted_flags_partition_the_vectors_exactly() {
     let file = common::load("cns-digest-vectors.json");
-    let flags: Vec<bool> = entries(&file, "vectors").iter().map(|v| flag(v.as_object().unwrap())).collect();
-    assert_eq!(flags.iter().filter(|b| **b).count(), RESTRICTED_VECTOR_COUNT);
-    assert_eq!(flags.iter().filter(|b| !**b).count(), VECTOR_COUNT - RESTRICTED_VECTOR_COUNT);
+    let flags: Vec<bool> = entries(&file, "vectors")
+        .iter()
+        .map(|v| flag(v.as_object().unwrap()))
+        .collect();
+    assert_eq!(
+        flags.iter().filter(|b| **b).count(),
+        RESTRICTED_VECTOR_COUNT
+    );
+    assert_eq!(
+        flags.iter().filter(|b| !**b).count(),
+        VECTOR_COUNT - RESTRICTED_VECTOR_COUNT
+    );
 }
 
 /// No variant of the reader's value type is bytes, and object keys are `String`, so the two refusals

@@ -28,7 +28,10 @@
 use serde_json::{Map, Value};
 use stack_authority::{validate_path, Digest32, PathError, MAX_WIRE_BYTES};
 use stack_receipt::record::check_text;
-use stack_receipt::{GateOutcome, GatePosition, NativeDigest, ValidationError, Verdict, MAX_ID_BYTES, MAX_OPERATION_BYTES, MAX_SEATS, MAX_TEXT_BYTES};
+use stack_receipt::{
+    GateOutcome, GatePosition, NativeDigest, ValidationError, Verdict, MAX_ID_BYTES,
+    MAX_OPERATION_BYTES, MAX_SEATS, MAX_TEXT_BYTES,
+};
 
 /// Why the payload was not accepted as a request. Every variant is a
 /// refusal before anything is recorded or authorized.
@@ -114,12 +117,23 @@ pub struct Request {
     pub native_digest: Option<NativeDigest>,
 }
 
-const FIELDS: [&str; 6] = ["args", "capability", "decision", "operation", "resource", "subject"];
+const FIELDS: [&str; 6] = [
+    "args",
+    "capability",
+    "decision",
+    "operation",
+    "resource",
+    "subject",
+];
 const DECISION_FIELDS: [&str; 3] = ["root", "seats", "verdicts"];
 const VERDICT_FIELDS: [&str; 5] = ["digest", "gate", "outcome", "position", "subject"];
 const NATIVE_FIELDS: [&str; 2] = ["digest", "label"];
 
-fn object<'a>(v: &'a Value, what: &'static str, fields: &[&'static str]) -> Result<&'a Map<String, Value>, PayloadError> {
+fn object<'a>(
+    v: &'a Value,
+    what: &'static str,
+    fields: &[&'static str],
+) -> Result<&'a Map<String, Value>, PayloadError> {
     object_with(v, what, fields, &[])
 }
 
@@ -152,7 +166,10 @@ fn string<'a>(map: &'a Map<String, Value>, field: &'static str) -> Result<&'a st
         .ok_or(PayloadError::WrongType(field))
 }
 
-fn array<'a>(map: &'a Map<String, Value>, field: &'static str) -> Result<&'a [Value], PayloadError> {
+fn array<'a>(
+    map: &'a Map<String, Value>,
+    field: &'static str,
+) -> Result<&'a [Value], PayloadError> {
     map.get(field)
         .ok_or(PayloadError::MissingField(field))?
         .as_array()
@@ -168,7 +185,8 @@ fn verdict(v: &Value) -> Result<Verdict, PayloadError> {
     let m = object(v, "verdict", &VERDICT_FIELDS)?;
     let verdict = Verdict {
         gate: string(m, "gate")?.to_owned(),
-        position: GatePosition::parse(string(m, "position")?).ok_or(PayloadError::UnknownPosition)?,
+        position: GatePosition::parse(string(m, "position")?)
+            .ok_or(PayloadError::UnknownPosition)?,
         outcome: GateOutcome::parse(string(m, "outcome")?).ok_or(PayloadError::UnknownOutcome)?,
         subject: string(m, "subject")?.to_owned(),
         digest: string(m, "digest")?.to_owned(),
@@ -181,12 +199,19 @@ fn verdict(v: &Value) -> Result<Verdict, PayloadError> {
 pub fn parse(payload: &Value) -> Result<Request, PayloadError> {
     let map = object_with(payload, "payload", &FIELDS, &["native_digest"])?;
 
-    let subject = map.get("subject").ok_or(PayloadError::MissingField("subject"))?;
+    let subject = map
+        .get("subject")
+        .ok_or(PayloadError::MissingField("subject"))?;
     if !subject.is_object() {
         return Err(PayloadError::SubjectNotAMap);
     }
 
-    let d = object(map.get("decision").ok_or(PayloadError::MissingField("decision"))?, "decision", &DECISION_FIELDS)?;
+    let d = object(
+        map.get("decision")
+            .ok_or(PayloadError::MissingField("decision"))?,
+        "decision",
+        &DECISION_FIELDS,
+    )?;
     // Lower case only: this format, like `Digest32::from_hex`, refuses upper-case hex.
     let root_hex = string(d, "root")?;
     if root_hex.len() != 64 || !is_lower_hex(root_hex) {
@@ -200,11 +225,16 @@ pub fn parse(payload: &Value) -> Result<Request, PayloadError> {
     }
     let mut seats = Vec::with_capacity(seat_values.len());
     for s in seat_values {
-        let seat = s.as_str().ok_or(PayloadError::WrongType("decision.seats"))?;
+        let seat = s
+            .as_str()
+            .ok_or(PayloadError::WrongType("decision.seats"))?;
         check_text("decision.seat", seat, 1, MAX_ID_BYTES)?;
         seats.push(seat.to_owned());
     }
-    let verdicts = verdict_values.iter().map(verdict).collect::<Result<Vec<_>, _>>()?;
+    let verdicts = verdict_values
+        .iter()
+        .map(verdict)
+        .collect::<Result<Vec<_>, _>>()?;
 
     let cap_hex = string(map, "capability")?;
     if !is_lower_hex(cap_hex) || cap_hex.len() > MAX_WIRE_BYTES.saturating_mul(2) {
@@ -218,7 +248,10 @@ pub fn parse(payload: &Value) -> Result<Request, PayloadError> {
     check_text("resource", resource, 1, MAX_TEXT_BYTES)?;
     validate_path(resource).map_err(PayloadError::Resource)?;
 
-    let args = map.get("args").ok_or(PayloadError::MissingField("args"))?.clone();
+    let args = map
+        .get("args")
+        .ok_or(PayloadError::MissingField("args"))?
+        .clone();
 
     let native_digest = match map.get("native_digest") {
         None => None,
@@ -239,7 +272,11 @@ pub fn parse(payload: &Value) -> Result<Request, PayloadError> {
 
     Ok(Request {
         subject: subject.clone(),
-        decision: DecisionClaim { seats, verdicts, root },
+        decision: DecisionClaim {
+            seats,
+            verdicts,
+            root,
+        },
         capability,
         operation: operation.to_owned(),
         resource: resource.to_owned(),

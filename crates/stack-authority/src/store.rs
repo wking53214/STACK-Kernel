@@ -92,8 +92,13 @@ pub trait UseStore: Send + Sync + fmt::Debug {
     /// capability, recorded once and accepted thereafter) and the call
     /// returns `Ok`. A recorded use must be visible to every later call,
     /// on every thread, and, for a durable store, after a restart.
-    fn record_use(&self, key: &UseKey<'_>, one_time: bool, expires_at_ms: u64, now_ms: u64)
-        -> Result<(), UseError>;
+    fn record_use(
+        &self,
+        key: &UseKey<'_>,
+        one_time: bool,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), UseError>;
 
     /// [`Self::record_use`], returning the evidence of where the use was
     /// recorded. The default calls `record_use` and reports
@@ -185,7 +190,15 @@ impl UseStore for MemoryUseStore {
         now_ms: u64,
     ) -> Result<(), UseError> {
         let mut map = self.inner.lock().map_err(|_| UseError::Unavailable)?;
-        check_and_record(&mut map, self.capacity, key, one_time, expires_at_ms, now_ms).map(|_| ())
+        check_and_record(
+            &mut map,
+            self.capacity,
+            key,
+            one_time,
+            expires_at_ms,
+            now_ms,
+        )
+        .map(|_| ())
     }
 
     fn record_use_evidenced(
@@ -217,16 +230,36 @@ mod tests {
         let s = MemoryUseStore::new(2);
         assert!(!s.is_durable());
         let (a, b, c) = (d(1), d(2), d(3));
-        let ka = UseKey { cap_id: "a", digest: &a };
+        let ka = UseKey {
+            cap_id: "a",
+            digest: &a,
+        };
         assert_eq!(s.record_use(&ka, true, 100, 0), Ok(()));
         assert_eq!(s.record_use(&ka, true, 100, 0), Err(UseError::AlreadyUsed));
-        let ka2 = UseKey { cap_id: "a", digest: &b };
+        let ka2 = UseKey {
+            cap_id: "a",
+            digest: &b,
+        };
         assert_eq!(s.record_use(&ka2, false, 100, 0), Err(UseError::IdConflict));
-        let kb = UseKey { cap_id: "b", digest: &b };
+        let kb = UseKey {
+            cap_id: "b",
+            digest: &b,
+        };
         assert_eq!(s.record_use(&kb, false, 100, 0), Ok(()));
-        assert_eq!(s.record_use(&kb, false, 100, 0), Ok(()), "reusable: accepted again");
-        let kc = UseKey { cap_id: "c", digest: &c };
-        assert_eq!(s.record_use(&kc, true, 100, 0), Err(UseError::Unavailable), "full");
+        assert_eq!(
+            s.record_use(&kb, false, 100, 0),
+            Ok(()),
+            "reusable: accepted again"
+        );
+        let kc = UseKey {
+            cap_id: "c",
+            digest: &c,
+        };
+        assert_eq!(
+            s.record_use(&kc, true, 100, 0),
+            Err(UseError::Unavailable),
+            "full"
+        );
         assert_eq!(s.len(), Some(2));
         // At expiry the entries are forgotten and there is room again.
         assert_eq!(s.record_use(&kc, true, 200, 100), Ok(()));

@@ -10,8 +10,14 @@ async fn driver_dispatches_in_phase_and_releases_on_epoch_boundaries() {
         phase_len_ns: 2_000_000, // 2 ms
         phases_per_epoch: 3,
         lanes: vec![
-            LaneSpec { weight: 2, queue_cap: 8 },
-            LaneSpec { weight: 1, queue_cap: 8 },
+            LaneSpec {
+                weight: 2,
+                queue_cap: 8,
+            },
+            LaneSpec {
+                weight: 1,
+                queue_cap: 8,
+            },
         ],
         stage_offsets: vec![0, 1],
         max_dispatch_per_phase: 8,
@@ -30,8 +36,14 @@ async fn driver_dispatches_in_phase_and_releases_on_epoch_boundaries() {
     let epoch = driver.with_cop(|c| c.timing().epoch_len()).await;
     let mut got = Vec::new();
     while let Some(d) = rx.recv().await {
-        let owner = driver.with_cop(|c| c.owner_at(d.ticket.dispatched_at())).await;
-        assert_eq!(owner, Some(d.ticket.lane()), "dispatched only in the lane's own phase");
+        let owner = driver
+            .with_cop(|c| c.owner_at(d.ticket.dispatched_at()))
+            .await;
+        assert_eq!(
+            owner,
+            Some(d.ticket.lane()),
+            "dispatched only in the lane's own phase"
+        );
         got.push(d);
     }
     assert_eq!(got.len(), 8);
@@ -40,7 +52,10 @@ async fn driver_dispatches_in_phase_and_releases_on_epoch_boundaries() {
     let first = got[0].ticket;
     let release = driver.release(&first).await.unwrap();
     assert_eq!(release.release_at % epoch, 0);
-    assert!(driver.clock().now() >= release.release_at, "sleep_until did not return early");
+    assert!(
+        driver.clock().now() >= release.release_at,
+        "sleep_until did not return early"
+    );
 }
 
 #[tokio::test]
@@ -48,7 +63,10 @@ async fn driver_stops_on_halt_and_when_sink_closes() {
     let cfg = GreenWaveConfig {
         phase_len_ns: 1_000_000,
         phases_per_epoch: 1,
-        lanes: vec![LaneSpec { weight: 1, queue_cap: 1 }],
+        lanes: vec![LaneSpec {
+            weight: 1,
+            queue_cap: 1,
+        }],
         stage_offsets: vec![0],
         max_dispatch_per_phase: 1,
     };

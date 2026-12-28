@@ -4,11 +4,11 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // test code: failures should abort the test
 
 use metrics_util::debugging::{DebugValue, DebuggingRecorder, Snapshotter};
-use std::collections::BTreeSet;
 use stack_anc_pipeline::telemetry::names;
 use stack_anc_pipeline::{
     Accepted, PipelineConfig, PipelineGate, TokenSecret, Trip, Validator, TOKEN_LEN,
 };
+use std::collections::BTreeSet;
 
 // Test fixture, not a key. Printable so a raw leak into a log is easy to spot.
 const FIXTURE: &[u8; TOKEN_LEN] = b"FIXTURE-not-a-key-0123456789abcd";

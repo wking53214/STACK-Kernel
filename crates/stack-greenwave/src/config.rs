@@ -229,7 +229,8 @@ impl GreenWaveConfig {
                 max: MAX_TOTAL_QUEUED,
             });
         }
-        if self.max_dispatch_per_phase == 0 || self.max_dispatch_per_phase > MAX_DISPATCH_PER_PHASE {
+        if self.max_dispatch_per_phase == 0 || self.max_dispatch_per_phase > MAX_DISPATCH_PER_PHASE
+        {
             return Err(ConfigError::DispatchBudgetOutOfRange {
                 value: self.max_dispatch_per_phase,
                 max: MAX_DISPATCH_PER_PHASE,

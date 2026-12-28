@@ -13,12 +13,13 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use stack_admission::{DecisionClaim, ExecutionLimits, KernelPolicy, WorkerKind};
 use stack_authority::{
-    Authority, AuthorityConfig, ManualClock, MemoryUseStore, PublicKey, Purpose, RevocationList, TrustAnchor, TrustSet,
-    SIGNATURE_BYTES,
+    Authority, AuthorityConfig, ManualClock, MemoryUseStore, PublicKey, Purpose, RevocationList,
+    TrustAnchor, TrustSet, SIGNATURE_BYTES,
 };
 use stack_issuer::{
-    AppendLimits, AuthorizationRequest, Authorizer, ConfigError, DecisionVerifier, IssuanceCaps, ResetRecord, Usage, Entropy, EntropyError, IssuanceLog, IssuanceRecord, Issuer,
-    IssuerConfig, LogError, Refusal, SignError, Signer,
+    AppendLimits, AuthorizationRequest, Authorizer, ConfigError, DecisionVerifier, Entropy,
+    EntropyError, IssuanceCaps, IssuanceLog, IssuanceRecord, Issuer, IssuerConfig, LogError,
+    Refusal, ResetRecord, SignError, Signer, Usage,
 };
 use stack_receipt::Provenance;
 use stack_trident::canonical::Limits;
@@ -38,7 +39,10 @@ pub fn kernel_policy() -> KernelPolicy {
         audience: KERNEL.into(),
         required_seats: vec!["Governance_Gateway:door".into(), "DIT:judge".into()],
         seat_positions: BTreeMap::from([
-            ("Governance_Gateway:door".to_owned(), stack_receipt::GatePosition::Alpha),
+            (
+                "Governance_Gateway:door".to_owned(),
+                stack_receipt::GatePosition::Alpha,
+            ),
             ("DIT:judge".to_owned(), stack_receipt::GatePosition::Omega),
         ]),
         operations: BTreeMap::from([
@@ -68,11 +72,19 @@ pub const MAX_PER_DECISION: u32 = 1000;
 
 /// Generous caps, so the tests that issue many capabilities for one decision are not limited.
 pub fn default_caps() -> IssuanceCaps {
-    IssuanceCaps { per_decision: MAX_PER_DECISION, per_subject: MAX_PER_DECISION, distinct_decisions: MAX_PER_DECISION }
+    IssuanceCaps {
+        per_decision: MAX_PER_DECISION,
+        per_subject: MAX_PER_DECISION,
+        distinct_decisions: MAX_PER_DECISION,
+    }
 }
 
 pub fn lim(per_decision: u32) -> AppendLimits {
-    AppendLimits { per_decision, per_subject: MAX_PER_DECISION, distinct_decisions: MAX_PER_DECISION }
+    AppendLimits {
+        per_decision,
+        per_subject: MAX_PER_DECISION,
+        distinct_decisions: MAX_PER_DECISION,
+    }
 }
 
 pub fn issuer_config() -> IssuerConfig {
@@ -80,17 +92,30 @@ pub fn issuer_config() -> IssuerConfig {
 }
 
 pub fn config_with_limit(max_per_decision: u32) -> IssuerConfig {
-    config_with_caps(IssuanceCaps { per_decision: max_per_decision, ..default_caps() })
+    config_with_caps(IssuanceCaps {
+        per_decision: max_per_decision,
+        ..default_caps()
+    })
 }
 
 pub fn config_with_caps(caps: IssuanceCaps) -> IssuerConfig {
-    IssuerConfig::from_kernel_policy(&kernel_policy(), ISSUER, POLICY_REF, canonical_limits(), MAX_LIFETIME_MS, ROOTS, caps).unwrap()
+    IssuerConfig::from_kernel_policy(
+        &kernel_policy(),
+        ISSUER,
+        POLICY_REF,
+        canonical_limits(),
+        MAX_LIFETIME_MS,
+        ROOTS,
+        caps,
+    )
+    .unwrap()
 }
 
 // ---- fixture signer -------------------------------------------------------
 
 pub fn signing_key(label: &str) -> SigningKey {
-    let seed: [u8; 32] = Sha256::digest(format!("stack-issuer TEST FIXTURE key: {label}").as_bytes()).into();
+    let seed: [u8; 32] =
+        Sha256::digest(format!("stack-issuer TEST FIXTURE key: {label}").as_bytes()).into();
     SigningKey::from_bytes(&seed)
 }
 
@@ -111,13 +136,26 @@ pub struct FixtureSigner {
 
 impl FixtureSigner {
     pub fn honest(label: &str) -> Self {
-        Self { advertised: public_key(label), key: signing_key(label), fail: false, signs: Arc::default() }
+        Self {
+            advertised: public_key(label),
+            key: signing_key(label),
+            fail: false,
+            signs: Arc::default(),
+        }
     }
     pub fn pretend(advertised: &str, signs_with: &str) -> Self {
-        Self { advertised: public_key(advertised), key: signing_key(signs_with), fail: false, signs: Arc::default() }
+        Self {
+            advertised: public_key(advertised),
+            key: signing_key(signs_with),
+            fail: false,
+            signs: Arc::default(),
+        }
     }
     pub fn failing(label: &str) -> Self {
-        Self { fail: true, ..Self::honest(label) }
+        Self {
+            fail: true,
+            ..Self::honest(label)
+        }
     }
 }
 
@@ -190,15 +228,37 @@ impl IssuanceLog for SharedLog {
             *roots.entry(r.decision_root.as_str()).or_insert(0) += 1;
         }
         let resets = self.resets.lock().unwrap();
-        let reset_of = |root: &str| resets.iter().filter(|(r, _)| r == root).map(|(_, n)| *n).sum::<u32>();
-        let decision = roots.get(decision_root).copied().unwrap_or(0).saturating_sub(reset_of(decision_root));
-        let subject = records.iter().filter(|r| r.subject_digest == subject_digest).count() as u32
+        let reset_of = |root: &str| {
+            resets
+                .iter()
+                .filter(|(r, _)| r == root)
+                .map(|(_, n)| *n)
+                .sum::<u32>()
+        };
+        let decision = roots
+            .get(decision_root)
+            .copied()
+            .unwrap_or(0)
+            .saturating_sub(reset_of(decision_root));
+        let subject = records
+            .iter()
+            .filter(|r| r.subject_digest == subject_digest)
+            .count() as u32
             - resets
                 .iter()
-                .filter(|(root, _)| records.iter().any(|r| &r.decision_root == root && r.subject_digest == subject_digest))
+                .filter(|(root, _)| {
+                    records
+                        .iter()
+                        .any(|r| &r.decision_root == root && r.subject_digest == subject_digest)
+                })
                 .map(|(_, n)| *n)
                 .sum::<u32>();
-        Ok(Usage { decision, decision_known: roots.contains_key(decision_root), subject, distinct_decisions: roots.len() as u32 })
+        Ok(Usage {
+            decision,
+            decision_known: roots.contains_key(decision_root),
+            subject,
+            distinct_decisions: roots.len() as u32,
+        })
     }
     fn append(&self, record: &IssuanceRecord, limits: &AppendLimits) -> Result<(), LogError> {
         if *self.fail.lock().unwrap() {
@@ -222,7 +282,10 @@ impl IssuanceLog for SharedLog {
         if used.decision == 0 {
             return Err(LogError::NothingToReset);
         }
-        self.resets.lock().unwrap().push((reset.decision_root.clone(), used.decision));
+        self.resets
+            .lock()
+            .unwrap()
+            .push((reset.decision_root.clone(), used.decision));
         Ok(used.decision)
     }
 }
@@ -241,9 +304,21 @@ pub struct FixtureAllowAllVerifier {
 }
 
 impl DecisionVerifier for FixtureAllowAllVerifier {
-    fn verify(&self, subject_digest: &stack_authority::Digest32, decision: &stack_admission::DecisionClaim, root: &stack_authority::Digest32) -> Result<(), Refusal> {
-        self.calls.lock().unwrap().push((subject_digest.to_hex(), root.to_hex()));
-        self.decisions.lock().unwrap().push((decision.seats.clone(), decision.verdicts.len(), decision.root.to_hex()));
+    fn verify(
+        &self,
+        subject_digest: &stack_authority::Digest32,
+        decision: &stack_admission::DecisionClaim,
+        root: &stack_authority::Digest32,
+    ) -> Result<(), Refusal> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push((subject_digest.to_hex(), root.to_hex()));
+        self.decisions.lock().unwrap().push((
+            decision.seats.clone(),
+            decision.verdicts.len(),
+            decision.root.to_hex(),
+        ));
         if self.refuse {
             return Err(Refusal("fixture verifier refuses".into()));
         }
@@ -286,7 +361,13 @@ impl Authorizer for FixtureAuthorizer {
         });
         match &self.allow {
             None => Ok(()),
-            Some(list) if list.iter().any(|(q, o)| q == r.requester && o == r.operation) => Ok(()),
+            Some(list)
+                if list
+                    .iter()
+                    .any(|(q, o)| q == r.requester && o == r.operation) =>
+            {
+                Ok(())
+            }
             Some(_) => Err(Refusal("fixture authorizer denies".into())),
         }
     }
@@ -311,12 +392,29 @@ pub fn new_issuer(
     )
 }
 
-pub fn issuer_with(signer: FixtureSigner, entropy: CounterEntropy, log: &SharedLog, now: u64) -> Issuer {
-    new_issuer(issuer_config(), signer, entropy, log.clone(), ManualClock::new(now)).unwrap()
+pub fn issuer_with(
+    signer: FixtureSigner,
+    entropy: CounterEntropy,
+    log: &SharedLog,
+    now: u64,
+) -> Issuer {
+    new_issuer(
+        issuer_config(),
+        signer,
+        entropy,
+        log.clone(),
+        ManualClock::new(now),
+    )
+    .unwrap()
 }
 
 pub fn honest_issuer(log: &SharedLog) -> Issuer {
-    issuer_with(FixtureSigner::honest(ISSUER), CounterEntropy::default(), log, T0)
+    issuer_with(
+        FixtureSigner::honest(ISSUER),
+        CounterEntropy::default(),
+        log,
+        T0,
+    )
 }
 
 // ---- CNS fixtures and the verifier ----------------------------------------
@@ -324,9 +422,18 @@ pub fn honest_issuer(log: &SharedLog) -> Issuer {
 /// A case of the admission crate's CNS fixture file, which the real SuperGate
 /// produced.
 pub fn case(name: &str) -> Value {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../stack-admission/tests/fixtures/cns-governed-decisions.json");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../stack-admission/tests/fixtures/cns-governed-decisions.json"
+    );
     let file: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    file["cases"].as_array().unwrap().iter().find(|c| c["name"].as_str() == Some(name)).unwrap().clone()
+    file["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["name"].as_str() == Some(name))
+        .unwrap()
+        .clone()
 }
 
 pub fn decision_of(case: &Value) -> DecisionClaim {
@@ -346,7 +453,16 @@ pub fn decision_of(case: &Value) -> DecisionClaim {
 pub fn verifier() -> (Authority, MemoryUseStore) {
     let mut trust = TrustSet::new(16);
     trust
-        .insert(TrustAnchor::new(ISSUER, public_key(ISSUER), Purpose::CapabilityIssuer, T0 - DAY, T0 + DAY).unwrap())
+        .insert(
+            TrustAnchor::new(
+                ISSUER,
+                public_key(ISSUER),
+                Purpose::CapabilityIssuer,
+                T0 - DAY,
+                T0 + DAY,
+            )
+            .unwrap(),
+        )
         .unwrap();
     let config = AuthorityConfig {
         require_durable_use_store: false,
@@ -354,9 +470,11 @@ pub fn verifier() -> (Authority, MemoryUseStore) {
         require_one_time: true,
         ..AuthorityConfig::new(KERNEL)
     };
-    (Authority::new(config, trust, RevocationList::new(1024)).unwrap(), MemoryUseStore::new(1024))
+    (
+        Authority::new(config, trust, RevocationList::new(1024)).unwrap(),
+        MemoryUseStore::new(1024),
+    )
 }
-
 
 /// A scratch directory removed when it goes out of scope.
 pub struct TempDir(pub std::path::PathBuf);
@@ -364,7 +482,11 @@ pub struct TempDir(pub std::path::PathBuf);
 impl TempDir {
     pub fn new(label: &str) -> Self {
         static N: AtomicU64 = AtomicU64::new(0);
-        let p = std::env::temp_dir().join(format!("stack-issuer-{}-{}-{label}", std::process::id(), N.fetch_add(1, Ordering::SeqCst)));
+        let p = std::env::temp_dir().join(format!(
+            "stack-issuer-{}-{}-{label}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::SeqCst)
+        ));
         std::fs::create_dir_all(&p).unwrap();
         Self(p)
     }

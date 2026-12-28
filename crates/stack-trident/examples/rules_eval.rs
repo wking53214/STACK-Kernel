@@ -39,7 +39,9 @@ fn parse_args() -> Result<Args, String> {
     let mut commit = None;
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--held-out" => held_out = Some(PathBuf::from(it.next().ok_or("--held-out needs a file")?)),
+            "--held-out" => {
+                held_out = Some(PathBuf::from(it.next().ok_or("--held-out needs a file")?))
+            }
             "--commit" => commit = Some(it.next().ok_or("--commit needs a value")?),
             other if other.starts_with("--") => return Err(format!("unknown flag {other}")),
             other => {
@@ -49,11 +51,18 @@ fn parse_args() -> Result<Args, String> {
             }
         }
     }
-    Ok(Args { corpus: corpus.ok_or("usage: rules_eval <corpus dir> [--held-out <file>] [--commit <hash>]")?, held_out, commit })
+    Ok(Args {
+        corpus: corpus
+            .ok_or("usage: rules_eval <corpus dir> [--held-out <file>] [--commit <hash>]")?,
+        held_out,
+        commit,
+    })
 }
 
 fn stem(path: &Path) -> String {
-    path.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default()
+    path.file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
 fn load_file(path: &Path) -> Result<(Vec<Row>, String, usize), String> {
@@ -98,14 +107,23 @@ fn run() -> Result<ExitCode, String> {
     let mut code = ExitCode::SUCCESS;
     if let Some(path) = &args.held_out {
         let (hrows, sha, n) = load_file(path)?;
-        let manifest_path = args.corpus.parent().unwrap_or(Path::new(".")).join("heldout_manifest.json");
-        let name = path.file_name().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+        let manifest_path = args
+            .corpus
+            .parent()
+            .unwrap_or(Path::new("."))
+            .join("heldout_manifest.json");
+        let name = path
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let expected = std::fs::read_to_string(&manifest_path)
             .ok()
             .and_then(|t| serde_json::from_str::<Value>(&t).ok())
             .and_then(|m| {
                 m.get("files")?.as_array()?.iter().find_map(|e| {
-                    (e.get("file")?.as_str()? == name).then(|| e.get("sha256")?.as_str().map(str::to_owned)).flatten()
+                    (e.get("file")?.as_str()? == name)
+                        .then(|| e.get("sha256")?.as_str().map(str::to_owned))
+                        .flatten()
                 })
             });
         let matched = expected.as_ref().map(|e| *e == sha);

@@ -1,5 +1,5 @@
 //! ≡TACK C++/Rust FFI Bridge
-//! 
+//!
 //! Safe Rust bindings to the C++23 containment stack.
 //! Compiles C++ directly via `cc` crate for hardened integration.
 
@@ -438,7 +438,9 @@ impl SupervisedOutcome {
             | SupervisedOutcome::SeccompViolation
             | SupervisedOutcome::ResourceLimit
             | SupervisedOutcome::ExitedNonZero => "CRASHED",
-            SupervisedOutcome::ResultMissing | SupervisedOutcome::ResultOversized => "RESULT_INVALID",
+            SupervisedOutcome::ResultMissing | SupervisedOutcome::ResultOversized => {
+                "RESULT_INVALID"
+            }
             SupervisedOutcome::SpawnFailed
             | SupervisedOutcome::SupervisorError
             | SupervisedOutcome::InvalidLimits
@@ -802,7 +804,10 @@ pub fn supervised_run_governed(
             request.required_tokens,
             request.kind.code(),
             request.worker_path.as_ptr(),
-            request.worker_sha256.as_ref().map_or(core::ptr::null(), |d| d.as_ptr()),
+            request
+                .worker_sha256
+                .as_ref()
+                .map_or(core::ptr::null(), |d| d.as_ptr()),
             &ffi_limits,
             request.reap_timeout_ns,
             out.as_mut_ptr(),
@@ -840,7 +845,10 @@ pub fn supervised_run_governed_cancellable(
             request.required_tokens,
             request.kind.code(),
             request.worker_path.as_ptr(),
-            request.worker_sha256.as_ref().map_or(core::ptr::null(), |d| d.as_ptr()),
+            request
+                .worker_sha256
+                .as_ref()
+                .map_or(core::ptr::null(), |d| d.as_ptr()),
             &ffi_limits,
             request.reap_timeout_ns,
             out.as_mut_ptr(),
@@ -900,7 +908,10 @@ pub unsafe fn supervised_run_governed_unauthorized(
             request.required_tokens,
             request.kind.code(),
             request.worker_path.as_ptr(),
-            request.worker_sha256.as_ref().map_or(core::ptr::null(), |d| d.as_ptr()),
+            request
+                .worker_sha256
+                .as_ref()
+                .map_or(core::ptr::null(), |d| d.as_ptr()),
             &ffi_limits,
             request.reap_timeout_ns,
             out.as_mut_ptr(),
@@ -925,7 +936,10 @@ impl From<&SupervisedLimits> for SupervisedLimitsFfi {
     }
 }
 
-fn governed_result(rc: i32, report: &SupervisedReportFfi) -> Result<SupervisedReport, GovernedSupervisedError> {
+fn governed_result(
+    rc: i32,
+    report: &SupervisedReportFfi,
+) -> Result<SupervisedReport, GovernedSupervisedError> {
     match rc {
         0 => Ok(SupervisedReport::from_ffi(report)),
         -1 => Err(GovernedSupervisedError::NotInitialized),
@@ -990,7 +1004,7 @@ pub fn audit_read_slot(index: u64) -> Option<AuditRecord> {
         let mut timestamp = 0u64;
         let mut context_id = 0u64;
         let mut tokens = 0u32;
-        
+
         if stack_audit_read_slot(index, &mut timestamp, &mut context_id, &mut tokens) == 0 {
             Some(AuditRecord {
                 timestamp_ticks: timestamp,
@@ -1079,7 +1093,13 @@ pub fn host_audit_read_slot(index: u64) -> Option<HostAuditRecord> {
     let mut context_id = 0u64;
     let mut tokens = 0u32;
     let rc = unsafe {
-        stack_host_audit_read_slot(index, &mut event_type, &mut timestamp, &mut context_id, &mut tokens)
+        stack_host_audit_read_slot(
+            index,
+            &mut event_type,
+            &mut timestamp,
+            &mut context_id,
+            &mut tokens,
+        )
     };
     if rc == 0 {
         Some(HostAuditRecord {
@@ -1213,7 +1233,11 @@ mod tests {
         }
         let exe = std::env::current_exe().expect("test binary path");
         let mut child = std::process::Command::new(exe)
-            .args(["--exact", "tests::test_ffi_initialization", "--test-threads=1"])
+            .args([
+                "--exact",
+                "tests::test_ffi_initialization",
+                "--test-threads=1",
+            ])
             .env(CHILD_ENV, "1")
             .spawn()
             .expect("spawn sealed child");
@@ -1241,7 +1265,10 @@ mod tests {
         const CHILD_ENV: &str = "STACK_FFI_THREAD_SEAL_CHILD";
         const PROBE: &str = "/proc/self/stat";
         if std::env::var_os(CHILD_ENV).is_some() {
-            assert!(std::fs::File::open(PROBE).is_ok(), "unsealed thread must open files");
+            assert!(
+                std::fs::File::open(PROBE).is_ok(),
+                "unsealed thread must open files"
+            );
             // The sealed closures do no allocation and no formatting; results come
             // back through join and are checked on this unsealed thread.
             let seal_and_probe = || {
@@ -1249,12 +1276,27 @@ mod tests {
                 let blocked = std::fs::File::open(PROBE).is_err();
                 (sealed, blocked)
             };
-            let first = std::thread::spawn(seal_and_probe).join().expect("first thread");
-            let second = std::thread::spawn(seal_and_probe).join().expect("second thread");
-            assert_eq!(first, (true, true), "first thread must be sealed and filtered");
-            assert_eq!(second, (true, true), "second thread must be sealed and filtered");
+            let first = std::thread::spawn(seal_and_probe)
+                .join()
+                .expect("first thread");
+            let second = std::thread::spawn(seal_and_probe)
+                .join()
+                .expect("second thread");
+            assert_eq!(
+                first,
+                (true, true),
+                "first thread must be sealed and filtered"
+            );
+            assert_eq!(
+                second,
+                (true, true),
+                "second thread must be sealed and filtered"
+            );
             // Not process wide: this thread can still open files and spawn threads.
-            assert!(std::fs::File::open(PROBE).is_ok(), "sealing must not reach other threads");
+            assert!(
+                std::fs::File::open(PROBE).is_ok(),
+                "sealing must not reach other threads"
+            );
             let third = std::thread::spawn(|| std::fs::File::open(PROBE).is_ok())
                 .join()
                 .expect("third thread");
@@ -1321,7 +1363,11 @@ mod tests {
         }
         let exe = std::env::current_exe().expect("test binary path");
         let mut child = std::process::Command::new(exe)
-            .args(["--exact", "tests::test_transaction_failures_are_distinct", "--test-threads=1"])
+            .args([
+                "--exact",
+                "tests::test_transaction_failures_are_distinct",
+                "--test-threads=1",
+            ])
             .env(CHILD_ENV, "1")
             .spawn()
             .expect("spawn sealed child");
@@ -1387,7 +1433,11 @@ mod tests {
 
     /// Completed transactions of `tokens` each before the first RateLimited,
     /// with the last result.
-    fn consume_until_rate_limited(domain: u64, tokens: u32, limit: usize) -> (usize, Result<(), TransactionError>) {
+    fn consume_until_rate_limited(
+        domain: u64,
+        tokens: u32,
+        limit: usize,
+    ) -> (usize, Result<(), TransactionError>) {
         let mut ok = 0;
         let mut last = Ok(());
         for _ in 0..limit {
@@ -1415,14 +1465,26 @@ mod tests {
                 let refusals = (0..5)
                     .filter(|_| txn(1, 0x01, LARGEST_REQUEST) == Err(TransactionError::RateLimited))
                     .count();
-                (completed, last, elapsed_ms, refusals, host_payload_count() - before)
+                (
+                    completed,
+                    last,
+                    elapsed_ms,
+                    refusals,
+                    host_payload_count() - before,
+                )
             });
             assert_eq!(last, Err(TransactionError::RateLimited));
             let expected = (SPENDABLE / LARGEST_REQUEST) as usize; // 9
             assert!(completed >= expected, "completed {completed}");
-            assert!(completed <= expected + elapsed_ms / 100 + 1, "completed {completed} in {elapsed_ms} ms");
+            assert!(
+                completed <= expected + elapsed_ms / 100 + 1,
+                "completed {completed} in {elapsed_ms} ms"
+            );
             assert_eq!(refusals, 5);
-            assert_eq!(runs_delta, 0, "a refused transaction must not run the payload");
+            assert_eq!(
+                runs_delta, 0,
+                "a refused transaction must not run the payload"
+            );
 
             // 300 ms of refill at 1000 tokens per second: two more requests of 100.
             // The unsealed thread sleeps; a sealed one cannot.
@@ -1438,7 +1500,10 @@ mod tests {
             assert_eq!(runs_delta, 2);
             return;
         }
-        run_in_child("tests::test_exhaustion_refusal_and_refill_through_the_ffi", CHILD_ENV);
+        run_in_child(
+            "tests::test_exhaustion_refusal_and_refill_through_the_ffi",
+            CHILD_ENV,
+        );
     }
 
     /// I-01: an invalid capability is CapabilityDenied, runs no payload and
@@ -1451,22 +1516,36 @@ mod tests {
                 assert_eq!(host_set_capabilities(0xFF, 0, 0, 0), Ok(()));
                 let before = host_payload_count();
                 let denied = (0..20)
-                    .filter(|_| txn(2, 0x100, LARGEST_REQUEST) == Err(TransactionError::CapabilityDenied))
+                    .filter(|_| {
+                        txn(2, 0x100, LARGEST_REQUEST) == Err(TransactionError::CapabilityDenied)
+                    })
                     .count();
                 let runs_delta = host_payload_count() - before;
                 let t0 = std::time::Instant::now();
                 let (completed, last) = consume_until_rate_limited(2, LARGEST_REQUEST, 50);
-                (denied, runs_delta, completed, last, t0.elapsed().as_millis() as usize)
+                (
+                    denied,
+                    runs_delta,
+                    completed,
+                    last,
+                    t0.elapsed().as_millis() as usize,
+                )
             });
             assert_eq!(denied, 20);
             assert_eq!(runs_delta, 0);
             assert_eq!(last, Err(TransactionError::RateLimited));
             let expected = (SPENDABLE / LARGEST_REQUEST) as usize;
             assert!(completed >= expected, "completed {completed}");
-            assert!(completed <= expected + elapsed_ms / 100 + 1, "completed {completed} in {elapsed_ms} ms");
+            assert!(
+                completed <= expected + elapsed_ms / 100 + 1,
+                "completed {completed} in {elapsed_ms} ms"
+            );
             return;
         }
-        run_in_child("tests::test_invalid_capability_consumes_nothing_through_the_ffi", CHILD_ENV);
+        run_in_child(
+            "tests::test_invalid_capability_consumes_nothing_through_the_ffi",
+            CHILD_ENV,
+        );
     }
 
     /// I-01: repeated valid and invalid transactions leave no stale state: every
@@ -1495,7 +1574,10 @@ mod tests {
             assert_eq!(caps_after, Ok(()));
             return;
         }
-        run_in_child("tests::test_repeated_transactions_leave_no_stale_state_through_the_ffi", CHILD_ENV);
+        run_in_child(
+            "tests::test_repeated_transactions_leave_no_stale_state_through_the_ffi",
+            CHILD_ENV,
+        );
     }
 
     /// I-01: 4 threads x 15 transactions x 10 tokens on one domain all
@@ -1518,7 +1600,9 @@ mod tests {
                     std::thread::spawn(move || {
                         assert!(host_initialize_and_seal().is_ok(), "seal");
                         go.wait();
-                        (0..PER_THREAD).filter(|_| txn(4, 0x01, TOKENS) == Ok(())).count()
+                        (0..PER_THREAD)
+                            .filter(|_| txn(4, 0x01, TOKENS) == Ok(()))
+                            .count()
                     })
                 })
                 .collect();
@@ -1527,13 +1611,23 @@ mod tests {
             let elapsed_ms = t0.elapsed().as_millis() as usize;
             assert_eq!(completed, THREADS * PER_THREAD);
             assert_eq!(last, Err(TransactionError::RateLimited));
-            let expected_rest = ((SPENDABLE as usize) - THREADS * PER_THREAD * TOKENS as usize) / TOKENS as usize; // 30
+            let expected_rest =
+                ((SPENDABLE as usize) - THREADS * PER_THREAD * TOKENS as usize) / TOKENS as usize; // 30
             assert!(drained >= expected_rest, "drained {drained}");
-            assert!(drained <= expected_rest + elapsed_ms / TOKENS as usize + 1, "drained {drained} in {elapsed_ms} ms");
-            assert_eq!(host_payload_count() - runs_before, (completed + drained) as u64);
+            assert!(
+                drained <= expected_rest + elapsed_ms / TOKENS as usize + 1,
+                "drained {drained} in {elapsed_ms} ms"
+            );
+            assert_eq!(
+                host_payload_count() - runs_before,
+                (completed + drained) as u64
+            );
             return;
         }
-        run_in_child("tests::test_concurrent_transactions_sum_exactly_through_the_ffi", CHILD_ENV);
+        run_in_child(
+            "tests::test_concurrent_transactions_sum_exactly_through_the_ffi",
+            CHILD_ENV,
+        );
     }
 
     /// I-01: a failed transaction leaves no TransactionCompleted record in the
@@ -1572,7 +1666,10 @@ mod tests {
             assert_eq!((violations, rate_limited, completed), (1, 1, 1));
             return;
         }
-        run_in_child("tests::test_failed_transaction_leaves_no_success_audit_record_through_the_ffi", CHILD_ENV);
+        run_in_child(
+            "tests::test_failed_transaction_leaves_no_success_audit_record_through_the_ffi",
+            CHILD_ENV,
+        );
     }
 
     /// I-03: a transaction whose payload ran but overran its software budget
@@ -1585,20 +1682,33 @@ mod tests {
                 assert_eq!(host_set_capabilities(0xFF, 0, 0, 0), Ok(()));
                 let t0 = std::time::Instant::now();
                 let before = host_payload_count();
-                let overrun = execute_governed_transaction(6, 0x01, LARGEST_REQUEST, 1, ONE_SECOND_NS);
+                let overrun =
+                    execute_governed_transaction(6, 0x01, LARGEST_REQUEST, 1, ONE_SECOND_NS);
                 let runs_delta = host_payload_count() - before;
                 let (completed, last) = consume_until_rate_limited(6, LARGEST_REQUEST, 50);
-                (overrun, runs_delta, completed, last, t0.elapsed().as_millis() as usize)
+                (
+                    overrun,
+                    runs_delta,
+                    completed,
+                    last,
+                    t0.elapsed().as_millis() as usize,
+                )
             });
             assert_eq!(overrun, Err(TransactionError::SoftwareDeadline));
             assert_eq!(runs_delta, 1, "the overrun payload ran");
             assert_eq!(last, Err(TransactionError::RateLimited));
             let expected = (SPENDABLE / LARGEST_REQUEST) as usize - 1; // 8
             assert!(completed >= expected, "completed {completed}");
-            assert!(completed <= expected + elapsed_ms / 100 + 1, "completed {completed} in {elapsed_ms} ms");
+            assert!(
+                completed <= expected + elapsed_ms / 100 + 1,
+                "completed {completed} in {elapsed_ms} ms"
+            );
             return;
         }
-        run_in_child("tests::test_overrun_keeps_its_tokens_through_the_ffi", CHILD_ENV);
+        run_in_child(
+            "tests::test_overrun_keeps_its_tokens_through_the_ffi",
+            CHILD_ENV,
+        );
     }
 
     /// I-04 (R2-K-07): a revocation applies under sustained load from eight
@@ -1624,8 +1734,11 @@ mod tests {
             let mut executors = std::vec::Vec::new();
             for domain in DOMAINS {
                 let (stop, revoked, sealed) = (stop.clone(), revoked.clone(), sealed.clone());
-                let (started_after, ran_after, refused_after) =
-                    (started_after.clone(), ran_after.clone(), refused_after.clone());
+                let (started_after, ran_after, refused_after) = (
+                    started_after.clone(),
+                    ran_after.clone(),
+                    refused_after.clone(),
+                );
                 executors.push(std::thread::spawn(move || {
                     assert!(host_initialize_and_seal().is_ok(), "seal");
                     sealed.fetch_add(1, Ordering::SeqCst);
@@ -1654,7 +1767,8 @@ mod tests {
 
             let t0 = std::time::Instant::now();
             let mut r = Err(CapabilityError::TransactionInFlight);
-            while r == Err(CapabilityError::TransactionInFlight) && t0.elapsed().as_millis() < 1000 {
+            while r == Err(CapabilityError::TransactionInFlight) && t0.elapsed().as_millis() < 1000
+            {
                 r = host_set_capabilities(0, 0, 0, 0);
             }
             let applied_ms = t0.elapsed().as_millis();
@@ -1662,7 +1776,9 @@ mod tests {
             revoked.store(true, Ordering::Release);
 
             let after_start = std::time::Instant::now();
-            while started_after.load(Ordering::Relaxed) < 1000 && after_start.elapsed().as_secs() < 2 {}
+            while started_after.load(Ordering::Relaxed) < 1000
+                && after_start.elapsed().as_secs() < 2
+            {}
             stop.store(true, Ordering::Relaxed);
             for e in executors {
                 e.join().expect("executor");
@@ -1671,17 +1787,33 @@ mod tests {
 
             assert_eq!(r, Ok(()), "revocation not applied after {applied_ms} ms");
             assert!(applied_ms < 1000, "applied after {applied_ms} ms");
-            assert!(payloads_when_applied > at_start, "payloads ran under the load");
+            assert!(
+                payloads_when_applied > at_start,
+                "payloads ran under the load"
+            );
             assert!(started_after.load(Ordering::Relaxed) >= 1000);
-            assert_eq!(ran_after.load(Ordering::Relaxed), 0, "a transaction ran after the revocation");
-            assert_eq!(refused_after.load(Ordering::Relaxed), started_after.load(Ordering::Relaxed));
-            assert_eq!(payloads_at_end, payloads_when_applied, "a payload ran after the revocation");
+            assert_eq!(
+                ran_after.load(Ordering::Relaxed),
+                0,
+                "a transaction ran after the revocation"
+            );
+            assert_eq!(
+                refused_after.load(Ordering::Relaxed),
+                started_after.load(Ordering::Relaxed)
+            );
+            assert_eq!(
+                payloads_at_end, payloads_when_applied,
+                "a payload ran after the revocation"
+            );
             // Restoring applies at once and the host serves.
             assert_eq!(host_set_capabilities(0xFF, 0, 0, 0), Ok(()));
             assert_eq!(on_sealed_thread(|| txn(1, 0x01, 1)), Ok(()));
             return;
         }
-        run_in_child("tests::test_revocation_applies_under_sustained_load_through_the_ffi", CHILD_ENV);
+        run_in_child(
+            "tests::test_revocation_applies_under_sustained_load_through_the_ffi",
+            CHILD_ENV,
+        );
     }
 
     /// R2-K-09 (step 5): audit_read_slot reported the opposite of the C code.
@@ -1692,13 +1824,16 @@ mod tests {
     fn test_audit_read_slot_returns_the_record_of_a_written_slot() {
         const CONTEXT: u64 = 0x00A1_1D17;
         const SLOTS: u64 = 1024; // SeccompAuditRing<1024> in ffi_wrapper.cpp
-        // Nothing written yet: every slot is empty.
+                                 // Nothing written yet: every slot is empty.
         let before = (0..SLOTS).filter(|&i| audit_read_slot(i).is_some()).count();
         assert_eq!(before, 0, "an empty slot must read as None");
         audit_push(0, CONTEXT, 5);
-        let written: std::vec::Vec<AuditRecord> =
-            (0..SLOTS).filter_map(audit_read_slot).collect();
-        assert_eq!(written.len(), 1, "exactly the one written slot reads as Some");
+        let written: std::vec::Vec<AuditRecord> = (0..SLOTS).filter_map(audit_read_slot).collect();
+        assert_eq!(
+            written.len(),
+            1,
+            "exactly the one written slot reads as Some"
+        );
         assert_eq!(written[0].context_id, CONTEXT);
         assert_eq!(written[0].tokens_consumed, 5);
         assert!(written[0].timestamp_ticks > 0);
@@ -1714,12 +1849,20 @@ mod tests {
         if std::env::var_os(CHILD_ENV).is_some() {
             audit_push(0, CONTEXT, 7);
             assert_eq!(host_initialize(), Ok(()));
-            let found: std::vec::Vec<AuditRecord> = (0..1024u64).filter_map(audit_read_slot).collect();
-            assert_eq!(found.len(), 1, "the record pushed before initialization must survive it");
+            let found: std::vec::Vec<AuditRecord> =
+                (0..1024u64).filter_map(audit_read_slot).collect();
+            assert_eq!(
+                found.len(),
+                1,
+                "the record pushed before initialization must survive it"
+            );
             assert_eq!(found[0].context_id, CONTEXT);
             return;
         }
-        run_in_child("tests::test_a_record_pushed_before_initialization_is_still_readable_after_it", CHILD_ENV);
+        run_in_child(
+            "tests::test_a_record_pushed_before_initialization_is_still_readable_after_it",
+            CHILD_ENV,
+        );
     }
 
     /// I-02 (decision B): a transaction on a thread that has not sealed
@@ -1735,8 +1878,15 @@ mod tests {
             assert_eq!(host_set_capabilities(0xFF, 0, 0, 0), Ok(()));
             let runs_before = host_payload_count();
             assert_eq!(txn(1, 0x01, 1), Err(TransactionError::ThreadNotSealed));
-            assert_eq!(host_payload_count(), runs_before, "a refused transaction runs no payload");
-            assert!(std::fs::File::open(PROBE).is_ok(), "the refused thread must stay unsealed");
+            assert_eq!(
+                host_payload_count(),
+                runs_before,
+                "a refused transaction runs no payload"
+            );
+            assert!(
+                std::fs::File::open(PROBE).is_ok(),
+                "the refused thread must stay unsealed"
+            );
             // Sealing is explicit, per thread, and then the transaction runs.
             let (sealed, result, blocked) = std::thread::spawn(|| {
                 let sealed = host_seal_current_thread();
@@ -1750,10 +1900,16 @@ mod tests {
             assert_eq!(result, Ok(()));
             assert!(blocked, "the thread that asked to be sealed is filtered");
             assert_eq!(host_payload_count(), runs_before + 1);
-            assert!(std::fs::File::open(PROBE).is_ok(), "sealing another thread does not reach this one");
+            assert!(
+                std::fs::File::open(PROBE).is_ok(),
+                "sealing another thread does not reach this one"
+            );
             return;
         }
-        run_in_child("tests::test_unsealed_thread_is_refused_and_not_sealed_as_a_side_effect", CHILD_ENV);
+        run_in_child(
+            "tests::test_unsealed_thread_is_refused_and_not_sealed_as_a_side_effect",
+            CHILD_ENV,
+        );
     }
 
     /// I-02: initialization is idempotent and safe to race; a seal is
@@ -1779,13 +1935,20 @@ mod tests {
                 assert_eq!(host_initialize(), Ok(()));
             }
             let seals = on_sealed_thread(|| {
-                (0..100).filter(|_| host_seal_current_thread() == Ok(())).count()
-                    + (0..100).filter(|_| host_initialize_and_seal() == Ok(())).count()
+                (0..100)
+                    .filter(|_| host_seal_current_thread() == Ok(()))
+                    .count()
+                    + (0..100)
+                        .filter(|_| host_initialize_and_seal() == Ok(()))
+                        .count()
             });
             assert_eq!(seals, 200);
             return;
         }
-        run_in_child("tests::test_initialization_is_idempotent_and_concurrent_callers_agree", CHILD_ENV);
+        run_in_child(
+            "tests::test_initialization_is_idempotent_and_concurrent_callers_agree",
+            CHILD_ENV,
+        );
     }
 
     const SUPERVISED_DEADLINE_NS: u64 = 300_000_000;
@@ -1852,20 +2015,27 @@ mod tests {
     #[test]
     fn test_supervised_crash_abort_exit_and_forbidden_syscall_are_distinct() {
         let mut out = [0u8; 64];
-        let crash = supervised_run(PayloadKind::Crash, &supervised_limits(), &mut out).expect("report");
+        let crash =
+            supervised_run(PayloadKind::Crash, &supervised_limits(), &mut out).expect("report");
         assert_eq!(crash.outcome, SupervisedOutcome::Crashed);
         assert_eq!(crash.signal_number, 11);
 
-        let abort = supervised_run(PayloadKind::Abort, &supervised_limits(), &mut out).expect("report");
+        let abort =
+            supervised_run(PayloadKind::Abort, &supervised_limits(), &mut out).expect("report");
         assert_eq!(abort.outcome, SupervisedOutcome::Crashed);
         assert_eq!(abort.signal_number, 6);
 
-        let exit = supervised_run(PayloadKind::ExitNonZero, &supervised_limits(), &mut out).expect("report");
+        let exit = supervised_run(PayloadKind::ExitNonZero, &supervised_limits(), &mut out)
+            .expect("report");
         assert_eq!(exit.outcome, SupervisedOutcome::ExitedNonZero);
         assert_eq!(exit.exit_code, 3);
 
-        let forbidden =
-            supervised_run(PayloadKind::ForbiddenSyscall, &supervised_limits(), &mut out).expect("report");
+        let forbidden = supervised_run(
+            PayloadKind::ForbiddenSyscall,
+            &supervised_limits(),
+            &mut out,
+        )
+        .expect("report");
         assert_eq!(forbidden.outcome, SupervisedOutcome::SeccompViolation);
         assert_eq!(forbidden.signal_number, 31);
         assert!(!forbidden.deadline_fired);
@@ -1902,15 +2072,28 @@ mod tests {
         if std::env::var_os(CHILD_ENV).is_some() {
             let mut out = [0u8; 64];
             let before = unsafe { signal(SIGCHLD, SIG_IGN) };
-            let report = supervised_run(PayloadKind::BlockForever, &supervised_limits(), &mut out).expect("report");
+            let report = supervised_run(PayloadKind::BlockForever, &supervised_limits(), &mut out)
+                .expect("report");
             unsafe { signal(SIGCHLD, before) };
-            assert_eq!(report.outcome, SupervisedOutcome::SigchldIgnored, "{report:?}");
+            assert_eq!(
+                report.outcome,
+                SupervisedOutcome::SigchldIgnored,
+                "{report:?}"
+            );
             assert_eq!(report.child_pid, 0, "nothing may be forked");
-            let after = supervised_run(PayloadKind::BlockForever, &supervised_limits(), &mut out).expect("report");
-            assert_eq!(after.outcome, SupervisedOutcome::TimedOut, "the default disposition runs again");
+            let after = supervised_run(PayloadKind::BlockForever, &supervised_limits(), &mut out)
+                .expect("report");
+            assert_eq!(
+                after.outcome,
+                SupervisedOutcome::TimedOut,
+                "the default disposition runs again"
+            );
             return;
         }
-        run_in_child("tests::test_supervised_run_is_refused_while_sigchld_is_ignored", CHILD_ENV);
+        run_in_child(
+            "tests::test_supervised_run_is_refused_while_sigchld_is_ignored",
+            CHILD_ENV,
+        );
     }
 
     #[test]
@@ -1924,7 +2107,10 @@ mod tests {
     /// No test in this process initializes the host (sealing runs in children).
     #[test]
     fn test_set_capabilities_before_init_is_reported() {
-        assert_eq!(host_set_capabilities(0xFF, 0, 0, 0), Err(CapabilityError::NotInitialized));
+        assert_eq!(
+            host_set_capabilities(0xFF, 0, 0, 0),
+            Err(CapabilityError::NotInitialized)
+        );
     }
 
     /// After sealing, a change with no transaction in flight is applied and
@@ -1941,7 +2127,11 @@ mod tests {
         }
         let exe = std::env::current_exe().expect("test binary path");
         let mut child = std::process::Command::new(exe)
-            .args(["--exact", "tests::test_set_capabilities_reports_applied_after_init", "--test-threads=1"])
+            .args([
+                "--exact",
+                "tests::test_set_capabilities_reports_applied_after_init",
+                "--test-threads=1",
+            ])
             .env(CHILD_ENV, "1")
             .spawn()
             .expect("spawn sealed child");
@@ -2020,19 +2210,27 @@ mod tests {
             // the worker) in a private directory, regular, mode 0755, owned by the
             // current euid. It passes the symlink, owner and mode checks on every
             // host, so only the digest refuses it. No host binary is involved.
-            let dir = std::env::temp_dir().join(std::format!("stack_ffi_other_{}", std::process::id()));
+            let dir =
+                std::env::temp_dir().join(std::format!("stack_ffi_other_{}", std::process::id()));
             std::fs::create_dir_all(&dir).expect("fixture dir");
             let other_path = dir.join("other_program");
-            std::fs::copy(std::env::current_exe().expect("current exe"), &other_path).expect("copy test binary");
-            std::fs::set_permissions(&other_path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).expect("mode");
-            let other_c = std::ffi::CString::new(other_path.to_str().expect("utf8 path")).expect("no NUL");
+            std::fs::copy(std::env::current_exe().expect("current exe"), &other_path)
+                .expect("copy test binary");
+            std::fs::set_permissions(
+                &other_path,
+                std::os::unix::fs::PermissionsExt::from_mode(0o755),
+            )
+            .expect("mode");
+            let other_c =
+                std::ffi::CString::new(other_path.to_str().expect("utf8 path")).expect("no NUL");
             let other = governed_request(&other_c, 4, 0x01, PayloadKind::ReturnBytes);
             let refused = supervised_run_governed(&other, &lim, &mut out).unwrap_err();
             // A symlink to the very same program is refused as unavailable, before
             // any digest comparison.
             let link_path = dir.join("link");
             std::os::unix::fs::symlink(&other_path, &link_path).expect("symlink");
-            let link_c = std::ffi::CString::new(link_path.to_str().expect("utf8 path")).expect("no NUL");
+            let link_c =
+                std::ffi::CString::new(link_path.to_str().expect("utf8 path")).expect("no NUL");
             let linked = governed_request(&link_c, 4, 0x01, PayloadKind::ReturnBytes);
             let link_refused = supervised_run_governed(&linked, &lim, &mut out).unwrap_err();
             std::fs::remove_dir_all(&dir).expect("remove fixture dir");
@@ -2040,7 +2238,10 @@ mod tests {
             assert_eq!(link_refused, GovernedSupervisedError::WorkerUnavailable);
             // The pinned image runs, and the tokens were not kept by the refusals.
             let (ok, ms) = served_runs(&path, 4);
-            assert!(ok >= 9 && ok <= 9 + (ms / 100) as u32 + 1, "served {ok} in {ms} ms");
+            assert!(
+                ok >= 9 && ok <= 9 + (ms / 100) as u32 + 1,
+                "served {ok} in {ms} ms"
+            );
             return;
         }
         run_in_child("tests::test_governed_supervised_requires_the_worker_digest_and_refuses_another_program", CHILD_ENV);
@@ -2050,7 +2251,10 @@ mod tests {
     fn test_worker_image_sha256_matches_sha256sum_and_fails_for_a_missing_file() {
         let digest = worker_digest();
         let hex: std::string::String = digest.iter().map(|b| std::format!("{b:02x}")).collect();
-        let out = std::process::Command::new("sha256sum").arg(WORKER_BUILD_PATH).output().expect("sha256sum");
+        let out = std::process::Command::new("sha256sum")
+            .arg(WORKER_BUILD_PATH)
+            .output()
+            .expect("sha256sum");
         let text = std::string::String::from_utf8(out.stdout).expect("utf8");
         assert_eq!(&text[..64], hex);
         let missing = std::ffi::CString::new("/nonexistent/stack_worker").expect("no NUL");
@@ -2101,15 +2305,42 @@ mod tests {
     /// The enum mapping, including the new code.
     #[test]
     fn test_supervised_outcome_codes_map_including_termination_unconfirmed() {
-        assert_eq!(SupervisedOutcome::from_code(0), SupervisedOutcome::Completed);
-        assert_eq!(SupervisedOutcome::from_code(11), SupervisedOutcome::SigchldIgnored);
-        assert_eq!(SupervisedOutcome::from_code(12), SupervisedOutcome::TerminationUnconfirmed);
-        assert_eq!(SupervisedOutcome::from_code(13), SupervisedOutcome::Terminated);
-        assert_eq!(HostAuditEvent::from_code(5), HostAuditEvent::SupervisedCompleted);
-        assert_eq!(HostAuditEvent::from_code(6), HostAuditEvent::SupervisedTimedOut);
-        assert_eq!(HostAuditEvent::from_code(7), HostAuditEvent::SupervisedFailed);
-        assert_eq!(HostAuditEvent::from_code(8), HostAuditEvent::SupervisedTerminationUnconfirmed);
-        assert_eq!(HostAuditEvent::from_code(9), HostAuditEvent::SupervisedTerminated);
+        assert_eq!(
+            SupervisedOutcome::from_code(0),
+            SupervisedOutcome::Completed
+        );
+        assert_eq!(
+            SupervisedOutcome::from_code(11),
+            SupervisedOutcome::SigchldIgnored
+        );
+        assert_eq!(
+            SupervisedOutcome::from_code(12),
+            SupervisedOutcome::TerminationUnconfirmed
+        );
+        assert_eq!(
+            SupervisedOutcome::from_code(13),
+            SupervisedOutcome::Terminated
+        );
+        assert_eq!(
+            HostAuditEvent::from_code(5),
+            HostAuditEvent::SupervisedCompleted
+        );
+        assert_eq!(
+            HostAuditEvent::from_code(6),
+            HostAuditEvent::SupervisedTimedOut
+        );
+        assert_eq!(
+            HostAuditEvent::from_code(7),
+            HostAuditEvent::SupervisedFailed
+        );
+        assert_eq!(
+            HostAuditEvent::from_code(8),
+            HostAuditEvent::SupervisedTerminationUnconfirmed
+        );
+        assert_eq!(
+            HostAuditEvent::from_code(9),
+            HostAuditEvent::SupervisedTerminated
+        );
     }
 
     /// R2-K-24: a pending revocation terminates the governed supervised
@@ -2134,7 +2365,10 @@ mod tests {
             let applied = host_set_capabilities(0x04, 0, 0, 0);
             let took = t0.elapsed();
             assert_eq!(applied, Ok(()), "the revocation applied");
-            assert!(took < std::time::Duration::from_secs(1), "applied after {took:?}");
+            assert!(
+                took < std::time::Duration::from_secs(1),
+                "applied after {took:?}"
+            );
             let report = runner.join().expect("runner").expect("report");
             assert_eq!(report.outcome, SupervisedOutcome::Terminated);
             assert!(!report.result_self_reported);
@@ -2146,14 +2380,21 @@ mod tests {
             // A later run with the revoked capability is refused.
             let mut out = [0u8; 64];
             assert_eq!(
-                supervised_run_governed(&governed_request(&path, 6, 0x01, PayloadKind::ReturnBytes), &governed_limits(1_000_000_000), &mut out)
-                    .unwrap_err(),
+                supervised_run_governed(
+                    &governed_request(&path, 6, 0x01, PayloadKind::ReturnBytes),
+                    &governed_limits(1_000_000_000),
+                    &mut out
+                )
+                .unwrap_err(),
                 GovernedSupervisedError::CapabilityDenied
             );
             assert_eq!(supervised_unconfirmed_count(), 0);
             return;
         }
-        run_in_child("tests::test_revocation_terminates_in_flight_supervised_workers", CHILD_ENV);
+        run_in_child(
+            "tests::test_revocation_terminates_in_flight_supervised_workers",
+            CHILD_ENV,
+        );
     }
 
     #[test]
@@ -2171,7 +2412,10 @@ mod tests {
             )
             .expect("governed run");
             assert_eq!(r.outcome, SupervisedOutcome::Completed);
-            assert!(r.result_self_reported, "the result is the worker's own claim");
+            assert!(
+                r.result_self_reported,
+                "the result is the worker's own claim"
+            );
             assert!(r.child_pid > 0 && r.child_pid != std::process::id() as i32);
             let n = usize::try_from(r.result_length).expect("length");
             assert_eq!(&out[..n], SUPERVISED_PAYLOAD_BYTES);
@@ -2182,7 +2426,10 @@ mod tests {
             assert!(ok <= 8 + (ms / 100) as u32 + 1, "served {ok} in {ms} ms");
             return;
         }
-        run_in_child("tests::test_governed_supervised_completes_self_reported_and_is_audited", CHILD_ENV);
+        run_in_child(
+            "tests::test_governed_supervised_completes_self_reported_and_is_audited",
+            CHILD_ENV,
+        );
     }
 
     #[test]
@@ -2206,8 +2453,14 @@ mod tests {
             let lim = governed_limits(1_000_000_000);
             let req = |caps| governed_request(&path, 4, caps, PayloadKind::ReturnBytes);
             // Invalid capability, and a request that names none.
-            assert_eq!(supervised_run_governed(&req(0x02), &lim, &mut out).unwrap_err(), GovernedSupervisedError::CapabilityDenied);
-            assert_eq!(supervised_run_governed(&req(0), &lim, &mut out).unwrap_err(), GovernedSupervisedError::CapabilityDenied);
+            assert_eq!(
+                supervised_run_governed(&req(0x02), &lim, &mut out).unwrap_err(),
+                GovernedSupervisedError::CapabilityDenied
+            );
+            assert_eq!(
+                supervised_run_governed(&req(0), &lim, &mut out).unwrap_err(),
+                GovernedSupervisedError::CapabilityDenied
+            );
             assert!(audit_count(4, HostAuditEvent::CapabilityViolation) >= 1);
             // A zero deadline.
             assert_eq!(
@@ -2218,7 +2471,12 @@ mod tests {
             for bad in ["stack_worker", "/nonexistent/stack_worker", "/etc/hostname"] {
                 let p = std::ffi::CString::new(bad).expect("no NUL");
                 assert_eq!(
-                    supervised_run_governed(&governed_request(&p, 4, 0x01, PayloadKind::ReturnBytes), &lim, &mut out).unwrap_err(),
+                    supervised_run_governed(
+                        &governed_request(&p, 4, 0x01, PayloadKind::ReturnBytes),
+                        &lim,
+                        &mut out
+                    )
+                    .unwrap_err(),
                     GovernedSupervisedError::WorkerUnavailable,
                     "{bad}"
                 );
@@ -2226,10 +2484,16 @@ mod tests {
             // Output cap above the buffer.
             let mut big = governed_limits(1_000_000_000);
             big.max_output_bytes = 65;
-            assert_eq!(supervised_run_governed(&req(0x01), &big, &mut out).unwrap_err(), GovernedSupervisedError::InvalidLimits);
+            assert_eq!(
+                supervised_run_governed(&req(0x01), &big, &mut out).unwrap_err(),
+                GovernedSupervisedError::InvalidLimits
+            );
             // Nothing above spent a token: the domain still serves its full 9.
             let (ok, ms) = served_runs(&path, 4);
-            assert!(ok >= 9 && ok <= 9 + (ms / 100) as u32 + 1, "served {ok} in {ms} ms");
+            assert!(
+                ok >= 9 && ok <= 9 + (ms / 100) as u32 + 1,
+                "served {ok} in {ms} ms"
+            );
             // Exhausted now: refused, and the audit ring says so. The bucket refills continuously
             // (about one token per millisecond), so a slow machine can refill past the threshold in
             // the gap since `served_runs` stopped. That can let ONE more run through; it spends the
@@ -2245,7 +2509,10 @@ mod tests {
             assert!(audit_count(4, HostAuditEvent::RateLimitTriggered) >= 1);
             return;
         }
-        run_in_child("tests::test_governed_supervised_refusals_spawn_nothing_and_consume_nothing", CHILD_ENV);
+        run_in_child(
+            "tests::test_governed_supervised_refusals_spawn_nothing_and_consume_nothing",
+            CHILD_ENV,
+        );
     }
 
     #[test]
@@ -2258,23 +2525,42 @@ mod tests {
             let deadline = 150_000_000u64;
             let mut out = [0u8; 64];
             let mut worst = 0u64;
-            for (i, kind) in [PayloadKind::SpinForever, PayloadKind::BlockForever].into_iter().enumerate() {
+            for (i, kind) in [PayloadKind::SpinForever, PayloadKind::BlockForever]
+                .into_iter()
+                .enumerate()
+            {
                 let mut req = governed_request(&path, 5 + i as u64, 0x01, kind);
                 req.required_tokens = 1;
-                let r = supervised_run_governed(&req, &governed_limits(deadline), &mut out).expect("report");
+                let r = supervised_run_governed(&req, &governed_limits(deadline), &mut out)
+                    .expect("report");
                 assert_eq!(r.outcome, SupervisedOutcome::TimedOut);
                 assert!(r.deadline_fired && !r.result_self_reported);
                 assert!(r.elapsed_ns >= deadline && r.elapsed_ns <= deadline + 1_000_000_000);
                 worst = worst.max(r.elapsed_ns);
-                assert_eq!(audit_count(5 + i as u64, HostAuditEvent::SupervisedTimedOut), 1);
-                assert_eq!(audit_count(5 + i as u64, HostAuditEvent::SupervisedCompleted), 0);
+                assert_eq!(
+                    audit_count(5 + i as u64, HostAuditEvent::SupervisedTimedOut),
+                    1
+                );
+                assert_eq!(
+                    audit_count(5 + i as u64, HostAuditEvent::SupervisedCompleted),
+                    0
+                );
             }
-            std::eprintln!("[measured] rust governed timeouts at 150 ms: worst {} ms", worst / 1_000_000);
+            std::eprintln!(
+                "[measured] rust governed timeouts at 150 ms: worst {} ms",
+                worst / 1_000_000
+            );
             // The other ways to end are never Completed.
-            for kind in [PayloadKind::Crash, PayloadKind::Abort, PayloadKind::ExitNonZero, PayloadKind::ForbiddenSyscall] {
+            for kind in [
+                PayloadKind::Crash,
+                PayloadKind::Abort,
+                PayloadKind::ExitNonZero,
+                PayloadKind::ForbiddenSyscall,
+            ] {
                 let mut req = governed_request(&path, 7, 0x01, kind);
                 req.required_tokens = 1;
-                let r = supervised_run_governed(&req, &governed_limits(2_000_000_000), &mut out).expect("report");
+                let r = supervised_run_governed(&req, &governed_limits(2_000_000_000), &mut out)
+                    .expect("report");
                 assert_ne!(r.outcome, SupervisedOutcome::Completed, "{kind:?}");
                 assert!(!r.result_self_reported);
             }
@@ -2282,7 +2568,10 @@ mod tests {
             assert_eq!(supervised_unconfirmed_count(), 0);
             return;
         }
-        run_in_child("tests::test_governed_supervised_timeouts_are_killed_audited_and_leave_nothing_behind", CHILD_ENV);
+        run_in_child(
+            "tests::test_governed_supervised_timeouts_are_killed_audited_and_leave_nothing_behind",
+            CHILD_ENV,
+        );
     }
 
     #[test]
@@ -2293,8 +2582,12 @@ mod tests {
             // Children of every thread of this process; a zombie still counts.
             let children = || {
                 let mut n = 0;
-                for task in std::fs::read_dir("/proc/self/task").expect("task dir").flatten() {
-                    let text = std::fs::read_to_string(task.path().join("children")).unwrap_or_default();
+                for task in std::fs::read_dir("/proc/self/task")
+                    .expect("task dir")
+                    .flatten()
+                {
+                    let text =
+                        std::fs::read_to_string(task.path().join("children")).unwrap_or_default();
                     n += text.split_whitespace().count();
                 }
                 n
@@ -2306,25 +2599,37 @@ mod tests {
             // Warm up so lazily opened descriptors are not counted as leaks.
             let mut warm = governed_request(&path, 0, 0x01, PayloadKind::ReturnBytes);
             warm.required_tokens = 1;
-            supervised_run_governed(&warm, &governed_limits(2_000_000_000), &mut out).expect("warm-up");
+            supervised_run_governed(&warm, &governed_limits(2_000_000_000), &mut out)
+                .expect("warm-up");
             let before = fd_count();
             let mut worst = 0u64;
             for i in 0..50u64 {
-                let kind = if i % 2 == 0 { PayloadKind::SpinForever } else { PayloadKind::BlockForever };
+                let kind = if i % 2 == 0 {
+                    PayloadKind::SpinForever
+                } else {
+                    PayloadKind::BlockForever
+                };
                 let mut req = governed_request(&path, i % 2, 0x01, kind);
                 req.required_tokens = 1;
-                let r = supervised_run_governed(&req, &governed_limits(40_000_000), &mut out).expect("report");
+                let r = supervised_run_governed(&req, &governed_limits(40_000_000), &mut out)
+                    .expect("report");
                 assert_eq!(r.outcome, SupervisedOutcome::TimedOut);
                 worst = worst.max(r.elapsed_ns);
             }
-            std::eprintln!("[measured] rust 50 governed timeouts at 40 ms: worst {} ms", worst / 1_000_000);
+            std::eprintln!(
+                "[measured] rust 50 governed timeouts at 40 ms: worst {} ms",
+                worst / 1_000_000
+            );
             assert!(worst <= 40_000_000 + 1_000_000_000);
             assert_eq!(children(), 0, "no zombie and no child left");
             assert_eq!(supervised_unconfirmed_count(), 0);
             assert_eq!(fd_count(), before, "no descriptor leaked");
             return;
         }
-        run_in_child("tests::test_governed_supervised_repeated_timeouts_leave_no_zombie_and_no_descriptor", CHILD_ENV);
+        run_in_child(
+            "tests::test_governed_supervised_repeated_timeouts_leave_no_zombie_and_no_descriptor",
+            CHILD_ENV,
+        );
     }
 
     /// D1-C: the two supervisor-observed facts survive the C struct and the
@@ -2332,27 +2637,54 @@ mod tests {
     #[test]
     fn test_d1c_exit_observed_and_frame_status_map_from_the_ffi_report() {
         let mut raw = SupervisedReportFfi::default();
-        assert_eq!(SupervisedReport::from_ffi(&raw).exit_observed, ExitObserved::None);
-        assert_eq!(SupervisedReport::from_ffi(&raw).frame_status, FrameStatus::NotRead);
+        assert_eq!(
+            SupervisedReport::from_ffi(&raw).exit_observed,
+            ExitObserved::None
+        );
+        assert_eq!(
+            SupervisedReport::from_ffi(&raw).frame_status,
+            FrameStatus::NotRead
+        );
         raw.exit_observed = 1;
         raw.exit_code = 3;
         raw.frame_status = 1;
         let r = SupervisedReport::from_ffi(&raw);
-        assert_eq!((r.exit_observed, r.frame_status), (ExitObserved::Exited(3), FrameStatus::Valid));
+        assert_eq!(
+            (r.exit_observed, r.frame_status),
+            (ExitObserved::Exited(3), FrameStatus::Valid)
+        );
         raw.exit_observed = 2;
         raw.signal_number = 11;
-        assert_eq!(SupervisedReport::from_ffi(&raw).exit_observed, ExitObserved::Signaled(11));
+        assert_eq!(
+            SupervisedReport::from_ffi(&raw).exit_observed,
+            ExitObserved::Signaled(11)
+        );
         raw.exit_observed = 3;
         raw.signal_number = 9;
         raw.frame_status = 6;
         let r = SupervisedReport::from_ffi(&raw);
-        assert_eq!((r.exit_observed, r.frame_status), (ExitObserved::KilledBySupervisor(9), FrameStatus::Conflicting));
+        assert_eq!(
+            (r.exit_observed, r.frame_status),
+            (
+                ExitObserved::KilledBySupervisor(9),
+                FrameStatus::Conflicting
+            )
+        );
         raw.exit_observed = 4;
-        assert_eq!(SupervisedReport::from_ffi(&raw).exit_observed, ExitObserved::Unreaped);
+        assert_eq!(
+            SupervisedReport::from_ffi(&raw).exit_observed,
+            ExitObserved::Unreaped
+        );
         raw.exit_observed = 200;
         raw.frame_status = 201;
         let r = SupervisedReport::from_ffi(&raw);
-        assert_eq!((r.exit_observed, r.frame_status), (ExitObserved::Unrecognized(200), FrameStatus::Unrecognized(201)));
+        assert_eq!(
+            (r.exit_observed, r.frame_status),
+            (
+                ExitObserved::Unrecognized(200),
+                FrameStatus::Unrecognized(201)
+            )
+        );
     }
 
     #[test]
@@ -2370,17 +2702,29 @@ mod tests {
             };
             let ok = run(PayloadKind::ReturnBytes, 2_000_000_000);
             assert_eq!(ok.outcome, SupervisedOutcome::Completed);
-            assert_eq!((ok.exit_observed, ok.frame_status), (ExitObserved::Exited(0), FrameStatus::Valid));
+            assert_eq!(
+                (ok.exit_observed, ok.frame_status),
+                (ExitObserved::Exited(0), FrameStatus::Valid)
+            );
             let spin = run(PayloadKind::SpinForever, 150_000_000);
             assert_eq!(spin.outcome, SupervisedOutcome::TimedOut);
-            assert_eq!((spin.exit_observed, spin.frame_status), (ExitObserved::KilledBySupervisor(9), FrameStatus::Missing));
+            assert_eq!(
+                (spin.exit_observed, spin.frame_status),
+                (ExitObserved::KilledBySupervisor(9), FrameStatus::Missing)
+            );
             let nz = run(PayloadKind::ExitNonZero, 2_000_000_000);
-            assert_eq!((nz.exit_observed, nz.frame_status), (ExitObserved::Exited(3), FrameStatus::Missing));
+            assert_eq!(
+                (nz.exit_observed, nz.frame_status),
+                (ExitObserved::Exited(3), FrameStatus::Missing)
+            );
             let crash = run(PayloadKind::Crash, 2_000_000_000);
             assert_eq!(crash.exit_observed, ExitObserved::Signaled(11));
             return;
         }
-        run_in_child("tests::test_d1c_governed_runs_report_what_the_supervisor_observed", CHILD_ENV);
+        run_in_child(
+            "tests::test_d1c_governed_runs_report_what_the_supervisor_observed",
+            CHILD_ENV,
+        );
     }
 
     /// D1-C vocabulary: every existing outcome has exactly one campaign name, and
@@ -2405,7 +2749,11 @@ mod tests {
             (99, "UNKNOWN"),
         ];
         for (code, name) in table {
-            assert_eq!(SupervisedOutcome::from_code(code).campaign_name(), name, "code {code}");
+            assert_eq!(
+                SupervisedOutcome::from_code(code).campaign_name(),
+                name,
+                "code {code}"
+            );
         }
     }
 
@@ -2422,21 +2770,32 @@ mod tests {
             host_initialize().expect("initialize");
             host_set_capabilities(0x01, 0, 0, 0).expect("capabilities");
             let mut out = [0u8; 64];
-            for (i, kind) in [PayloadKind::SpinForever, PayloadKind::BlockForever].into_iter().enumerate() {
+            for (i, kind) in [PayloadKind::SpinForever, PayloadKind::BlockForever]
+                .into_iter()
+                .enumerate()
+            {
                 let mut req = governed_request(&path, 9 + i as u64, 0x01, kind);
                 req.required_tokens = 1;
-                let r = supervised_run_governed(&req, &governed_limits(150_000_000), &mut out).expect("report");
+                let r = supervised_run_governed(&req, &governed_limits(150_000_000), &mut out)
+                    .expect("report");
                 assert_eq!(r.outcome, SupervisedOutcome::TimedOut, "{kind:?}");
                 assert_eq!(r.outcome.campaign_name(), "TIMED_OUT");
                 assert!(r.deadline_fired);
-                assert_eq!(r.exit_observed, ExitObserved::KilledBySupervisor(9), "{kind:?}");
+                assert_eq!(
+                    r.exit_observed,
+                    ExitObserved::KilledBySupervisor(9),
+                    "{kind:?}"
+                );
                 assert_eq!(r.frame_status, FrameStatus::Missing, "{kind:?}");
                 assert!(!r.result_self_reported);
                 assert_eq!(r.result_length, 0);
             }
             return;
         }
-        run_in_child("tests::test_d1c_matrix_10_a_worker_that_never_finishes_is_killed_at_the_deadline", CHILD_ENV);
+        run_in_child(
+            "tests::test_d1c_matrix_10_a_worker_that_never_finishes_is_killed_at_the_deadline",
+            CHILD_ENV,
+        );
     }
 
     /// Success is Completed with an observed exit 0 and one valid frame, and nothing else, for every
@@ -2461,18 +2820,30 @@ mod tests {
             for (i, kind) in kinds.into_iter().enumerate() {
                 let mut req = governed_request(&path, 10 + (i as u64 % 4), 0x01, kind);
                 req.required_tokens = 1;
-                let r = supervised_run_governed(&req, &governed_limits(150_000_000), &mut out).expect("report");
+                let r = supervised_run_governed(&req, &governed_limits(150_000_000), &mut out)
+                    .expect("report");
                 let conditions = r.exit_observed == ExitObserved::Exited(0)
                     && !r.deadline_fired
                     && r.frame_status == FrameStatus::Valid;
-                assert_eq!(r.outcome == SupervisedOutcome::Completed, conditions, "{kind:?}: {r:?}");
-                assert_eq!(r.outcome.campaign_name() == "COMPLETED", conditions, "{kind:?}");
+                assert_eq!(
+                    r.outcome == SupervisedOutcome::Completed,
+                    conditions,
+                    "{kind:?}: {r:?}"
+                );
+                assert_eq!(
+                    r.outcome.campaign_name() == "COMPLETED",
+                    conditions,
+                    "{kind:?}"
+                );
                 if !conditions {
                     assert!(!r.result_self_reported, "{kind:?}");
                 }
             }
             return;
         }
-        run_in_child("tests::test_d1c_success_only_on_the_completed_conditions_for_every_shipped_kind", CHILD_ENV);
+        run_in_child(
+            "tests::test_d1c_success_only_on_the_completed_conditions_for_every_shipped_kind",
+            CHILD_ENV,
+        );
     }
 }

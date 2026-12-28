@@ -10,8 +10,9 @@
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
 use stack_authority::{
-    ActionRequest, Authority, AuthorityConfig, Capability, Digest32, KeyId, MemoryUseStore, PublicKey, Purpose,
-    ResourceScope, RevocationList, ScopeKind, TrustAnchor, TrustSet, KEY_ID_BYTES, NONCE_BYTES,
+    ActionRequest, Authority, AuthorityConfig, Capability, Digest32, KeyId, MemoryUseStore,
+    PublicKey, Purpose, ResourceScope, RevocationList, ScopeKind, TrustAnchor, TrustSet,
+    KEY_ID_BYTES, NONCE_BYTES,
 };
 
 /// Start of test time (a fixed Unix ms value).
@@ -24,7 +25,8 @@ pub const DAY: u64 = 24 * HOUR;
 /// TEST FIXTURE SIGNING KEY: seed is SHA-256 of a public label. Not a
 /// secret, not an issuer anyone deploys.
 pub fn fixture_signing_key(label: &str) -> SigningKey {
-    let seed: [u8; 32] = Sha256::digest(format!("stack-authority TEST FIXTURE issuer: {label}").as_bytes()).into();
+    let seed: [u8; 32] =
+        Sha256::digest(format!("stack-authority TEST FIXTURE issuer: {label}").as_bytes()).into();
     SigningKey::from_bytes(&seed)
 }
 
@@ -45,7 +47,12 @@ pub fn fixture_anchor(issuer_id: &str, key_label: &str) -> TrustAnchor {
 }
 
 /// An active issuer anchor with an explicit window.
-pub fn fixture_anchor_window(issuer_id: &str, key_label: &str, not_before: u64, not_after: u64) -> TrustAnchor {
+pub fn fixture_anchor_window(
+    issuer_id: &str,
+    key_label: &str,
+    not_before: u64,
+    not_after: u64,
+) -> TrustAnchor {
     TrustAnchor::new(
         issuer_id,
         fixture_public_key(key_label),
@@ -66,7 +73,11 @@ pub fn baseline_trust_set() -> TrustSet {
 /// Encodes and signs `cap` with the fixture key for `key_label`, under
 /// that key's real key id. The honest issuing path.
 pub fn issue(cap: &Capability, key_label: &str) -> Vec<u8> {
-    issue_with_key_id(cap, fixture_key_id(key_label).as_bytes(), &fixture_signing_key(key_label))
+    issue_with_key_id(
+        cap,
+        fixture_key_id(key_label).as_bytes(),
+        &fixture_signing_key(key_label),
+    )
 }
 
 /// The baseline capability signed by `issuer-1`.
@@ -203,7 +214,11 @@ pub fn sign_region(signed_region: &[u8], key: &SigningKey) -> Vec<u8> {
 
 /// Encodes `cap` through the crate's validating encoder, under `key_id`,
 /// and signs it with `key`.
-pub fn issue_with_key_id(cap: &Capability, key_id: &[u8; KEY_ID_BYTES], key: &SigningKey) -> Vec<u8> {
+pub fn issue_with_key_id(
+    cap: &Capability,
+    key_id: &[u8; KEY_ID_BYTES],
+    key: &SigningKey,
+) -> Vec<u8> {
     let region = cap.encode_signed_region(key_id).unwrap();
     sign_region(&region, key)
 }
@@ -238,7 +253,11 @@ impl RawFields {
             audience: cap.audience.as_bytes().to_vec(),
             subject_digest: *cap.subject_digest.as_bytes(),
             decision_root: *cap.decision_root.as_bytes(),
-            operations: cap.operations.iter().map(|o| o.as_bytes().to_vec()).collect(),
+            operations: cap
+                .operations
+                .iter()
+                .map(|o| o.as_bytes().to_vec())
+                .collect(),
             resources: cap
                 .resources
                 .iter()

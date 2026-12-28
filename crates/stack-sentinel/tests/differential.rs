@@ -16,7 +16,9 @@ use std::collections::BTreeMap;
 
 use stack_sentinel::canonical::sha256_hex;
 use stack_sentinel::pyjson::{dumps, parse, Object, ParseLimits, Separators, Value};
-use stack_sentinel::{parse_key_file, subject_digest, KeySet, Verifier, VerifierConfig, VerifyError};
+use stack_sentinel::{
+    parse_key_file, subject_digest, KeySet, Verifier, VerifierConfig, VerifyError,
+};
 
 fn obj(v: &Value) -> &Object {
     v.as_object().unwrap()
@@ -37,14 +39,20 @@ fn every_python_verdict_is_reproduced() {
     let Value::Array(cases) = &manifest["cases"] else {
         panic!("no cases")
     };
-    assert!(cases.len() >= 200, "expected at least 200 cases, found {}", cases.len());
+    assert!(
+        cases.len() >= 200,
+        "expected at least 200 cases, found {}",
+        cases.len()
+    );
     let mut mismatches = Vec::new();
     let mut tally: BTreeMap<String, usize> = BTreeMap::new();
     for c in cases {
         let c = obj(c);
         let name = c["name"].as_str().unwrap();
         let base = &bases[c["base"].as_str().unwrap()];
-        let Value::Array(entries) = &c["rows"] else { panic!() };
+        let Value::Array(entries) = &c["rows"] else {
+            panic!()
+        };
         let mut rows = Vec::new();
         for e in entries {
             let e = obj(e);
@@ -72,7 +80,9 @@ fn every_python_verdict_is_reproduced() {
         );
 
         let held = parse_key_file(c["key_file"].as_str().unwrap().as_bytes(), 1 << 20, 64).unwrap();
-        let Value::Array(fps) = &c["fingerprints"] else { panic!() };
+        let Value::Array(fps) = &c["fingerprints"] else {
+            panic!()
+        };
         let fps: Vec<&str> = fps.iter().map(|f| f.as_str().unwrap()).collect();
         let keys = KeySet::from_trusted_fingerprints(held, &fps);
         let anchor = c["anchor"].as_str().map(|s| s.as_bytes().to_vec());
@@ -88,21 +98,31 @@ fn every_python_verdict_is_reproduced() {
 
         // The Python-compatible config: the default refuses a zero-entry
         // anchor (anchor_makes_no_claim), which the Python prints VERIFIED.
-        let (rs_exit, rs_verdict, rs_row, rs_also) = match Verifier::new(VerifierConfig::python_compatible(), keys) {
-            Err(VerifyError::NoTrustedKeyMaterial) => (2, None, None, false),
-            Err(e) => panic!("{name}: unexpected {e}"),
-            Ok(v) => {
-                let report = v.verify_export(text.as_bytes(), anchor.as_deref()).unwrap();
-                let row = report.finding.as_ref().map(|f| f.row_id.map_or("-".to_owned(), |i| i.to_string()));
-                (
-                    i64::from(report.finding.is_some()),
-                    Some(report.verdict().as_str().to_owned()),
-                    row,
-                    report.also.is_some(),
-                )
-            }
-        };
-        *tally.entry(py_verdict.clone().unwrap_or_else(|| format!("exit {py_exit}"))).or_default() += 1;
+        let (rs_exit, rs_verdict, rs_row, rs_also) =
+            match Verifier::new(VerifierConfig::python_compatible(), keys) {
+                Err(VerifyError::NoTrustedKeyMaterial) => (2, None, None, false),
+                Err(e) => panic!("{name}: unexpected {e}"),
+                Ok(v) => {
+                    let report = v.verify_export(text.as_bytes(), anchor.as_deref()).unwrap();
+                    let row = report
+                        .finding
+                        .as_ref()
+                        .map(|f| f.row_id.map_or("-".to_owned(), |i| i.to_string()));
+                    (
+                        i64::from(report.finding.is_some()),
+                        Some(report.verdict().as_str().to_owned()),
+                        row,
+                        report.also.is_some(),
+                    )
+                }
+            };
+        *tally
+            .entry(
+                py_verdict
+                    .clone()
+                    .unwrap_or_else(|| format!("exit {py_exit}")),
+            )
+            .or_default() += 1;
         if (py_exit, &py_verdict, &py_row, py_also) != (rs_exit, &rs_verdict, &rs_row, rs_also) {
             mismatches.push(format!(
                 "{name}: python exit={py_exit} {py_verdict:?} row={py_row:?} also={py_also}; \
@@ -110,24 +130,50 @@ fn every_python_verdict_is_reproduced() {
             ));
         }
     }
-    assert!(mismatches.is_empty(), "{} mismatches:\n{}", mismatches.len(), mismatches.join("\n"));
+    assert!(
+        mismatches.is_empty(),
+        "{} mismatches:\n{}",
+        mismatches.len(),
+        mismatches.join("\n")
+    );
     // Every one of the six verdicts, and the refusal, is exercised.
-    for word in ["VERIFIED", "TAMPERED", "TRANSPLANTED", "SEED_FORGED", "TRUNCATED", "UNATTESTED", "exit 2"] {
-        assert!(tally.contains_key(word), "no case produced {word}: {tally:?}");
+    for word in [
+        "VERIFIED",
+        "TAMPERED",
+        "TRANSPLANTED",
+        "SEED_FORGED",
+        "TRUNCATED",
+        "UNATTESTED",
+        "exit 2",
+    ] {
+        assert!(
+            tally.contains_key(word),
+            "no case produced {word}: {tally:?}"
+        );
     }
 }
 
 #[test]
 fn serializer_and_cns_digest_match_python_byte_for_byte() {
     let corpus = common::load("differential/corpus.json");
-    let Value::Array(entries) = &corpus["entries"] else { panic!() };
+    let Value::Array(entries) = &corpus["entries"] else {
+        panic!()
+    };
     assert!(entries.len() >= 400);
     for e in entries {
         let e = obj(e);
         let text = e["text"].as_str().unwrap();
         let v = parse(text.as_bytes(), ParseLimits::default()).unwrap();
-        assert_eq!(dumps(&v, Separators::Python), e["ledger"].as_str().unwrap(), "ledger form of {text:?}");
-        assert_eq!(dumps(&v, Separators::Compact), e["compact"].as_str().unwrap(), "compact form of {text:?}");
+        assert_eq!(
+            dumps(&v, Separators::Python),
+            e["ledger"].as_str().unwrap(),
+            "ledger form of {text:?}"
+        );
+        assert_eq!(
+            dumps(&v, Separators::Compact),
+            e["compact"].as_str().unwrap(),
+            "compact form of {text:?}"
+        );
         assert_eq!(
             sha256_hex(dumps(&v, Separators::Python).as_bytes()),
             e["ledger_sha256"].as_str().unwrap()
@@ -156,5 +202,8 @@ fn where_python_crashes_rust_reports_tampered() {
         .verify_export(&common::export_bytes(&columns, &rows), Some(&anchor))
         .unwrap();
     assert_eq!(report.verdict().as_str(), "TAMPERED");
-    assert_eq!(report.finding.unwrap().reason, stack_sentinel::Reason::RecomputeFailed);
+    assert_eq!(
+        report.finding.unwrap().reason,
+        stack_sentinel::Reason::RecomputeFailed
+    );
 }

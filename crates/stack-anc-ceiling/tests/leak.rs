@@ -9,10 +9,10 @@
 //! byte 31 (slowest wrong path).
 #![allow(clippy::unwrap_used)]
 
-use std::time::Duration;
 use stack_anc_ceiling::{CeilingConfig, CeilingPad, SpinBudgetConfig, WaitMode};
 use stack_anc_harness::victim::{ct_validate, leaky_validate, TOKEN_LEN};
 use stack_anc_harness::{measure_pair, Class, MeasureConfig, Report, T_THRESHOLD};
+use std::time::Duration;
 
 /// Samples per class.
 const N_PER_CLASS: usize = 20_000;

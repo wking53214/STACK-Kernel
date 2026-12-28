@@ -98,7 +98,10 @@ impl Inspector for DenyListInspector {
         if !input.history.is_empty() {
             // Only the start of the whole can complete a pattern begun in the
             // tails, so only that much is joined.
-            let head = input.whole.get(..self.longest.saturating_sub(1).min(input.whole.len())).unwrap_or(&[]);
+            let head = input
+                .whole
+                .get(..self.longest.saturating_sub(1).min(input.whole.len()))
+                .unwrap_or(&[]);
             let mut joined: Vec<u8> = input.history.concat();
             joined.extend_from_slice(head);
             if self.patterns.iter().any(|p| contains(&joined, p)) {
@@ -120,7 +123,12 @@ mod tests {
 
     fn run(i: &DenyListInspector, whole: &[u8], history: &[Vec<u8>]) -> Finding {
         let sender = fp();
-        i.inspect(&InspectInput { sender: &sender, puzzle: PuzzleId::from_bytes([1; 16]), whole, history })
+        i.inspect(&InspectInput {
+            sender: &sender,
+            puzzle: PuzzleId::from_bytes([1; 16]),
+            whole,
+            history,
+        })
     }
 
     fn inspector() -> DenyListInspector {
@@ -129,29 +137,52 @@ mod tests {
 
     #[test]
     fn construction_refuses_empty_input() {
-        assert_eq!(DenyListInspector::new(vec![]).unwrap_err(), DenyListError::NoPatterns);
-        assert_eq!(DenyListInspector::new(vec![b"x".to_vec(), vec![]]).unwrap_err(), DenyListError::EmptyPattern);
+        assert_eq!(
+            DenyListInspector::new(vec![]).unwrap_err(),
+            DenyListError::NoPatterns
+        );
+        assert_eq!(
+            DenyListInspector::new(vec![b"x".to_vec(), vec![]]).unwrap_err(),
+            DenyListError::EmptyPattern
+        );
     }
 
     #[test]
     fn a_pattern_inside_the_whole_is_hostile() {
-        assert_eq!(run(&inspector(), b"hello TROJAN world", &[]), Finding::Hostile("deny-list pattern in the whole"));
+        assert_eq!(
+            run(&inspector(), b"hello TROJAN world", &[]),
+            Finding::Hostile("deny-list pattern in the whole")
+        );
         assert_eq!(run(&inspector(), b"hello world", &[]), Finding::Pass);
     }
 
     #[test]
     fn a_pattern_split_across_a_join_is_seen_through_the_tails() {
         let tails = vec![b"...TRO".to_vec()];
-        assert_eq!(run(&inspector(), b"JAN and more", &tails), Finding::Hostile("deny-list pattern across a join"));
-        assert_eq!(run(&inspector(), b"JAN and more", &[]), Finding::Pass, "without the tails the second half is harmless");
+        assert_eq!(
+            run(&inspector(), b"JAN and more", &tails),
+            Finding::Hostile("deny-list pattern across a join")
+        );
+        assert_eq!(
+            run(&inspector(), b"JAN and more", &[]),
+            Finding::Pass,
+            "without the tails the second half is harmless"
+        );
     }
 
     #[test]
     fn a_pattern_split_over_three_wholes_needs_three_tails() {
         let two = vec![b"xx TR".to_vec(), b"OJ".to_vec()];
-        assert_eq!(run(&inspector(), b"AN", &two), Finding::Hostile("deny-list pattern across a join"));
+        assert_eq!(
+            run(&inspector(), b"AN", &two),
+            Finding::Hostile("deny-list pattern across a join")
+        );
         let one = vec![b"OJ".to_vec()];
-        assert_eq!(run(&inspector(), b"AN", &one), Finding::Pass, "a look-back that is too short misses it");
+        assert_eq!(
+            run(&inspector(), b"AN", &one),
+            Finding::Pass,
+            "a look-back that is too short misses it"
+        );
     }
 
     #[test]
@@ -159,7 +190,10 @@ mod tests {
         let tails = vec![b"TRO".to_vec()];
         let mut whole = b"JAN".to_vec();
         whole.extend(std::iter::repeat_n(b'z', 100_000));
-        assert!(matches!(run(&inspector(), &whole, &tails), Finding::Hostile(_)));
+        assert!(matches!(
+            run(&inspector(), &whole, &tails),
+            Finding::Hostile(_)
+        ));
     }
 
     #[test]

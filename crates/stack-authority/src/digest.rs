@@ -62,10 +62,7 @@ pub fn decode_hex_lower<const N: usize>(s: &str) -> Option<[u8; N]> {
     if bytes.len() != N.checked_mul(2)? {
         return None;
     }
-    if !bytes
-        .iter()
-        .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    {
+    if !bytes.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f')) {
         return None;
     }
     let mut out = [0u8; N];

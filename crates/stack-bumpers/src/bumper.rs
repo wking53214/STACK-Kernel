@@ -7,8 +7,8 @@ use crate::config::BumperConfig;
 use crate::error::{Rejection, SpecError, Trip, TripParam, TripReason};
 use crate::outcome::{GateOutcome, GatePosition, Resolution};
 use crate::spec::{
-    canonical_zero, check_name, is_control_or_format, CharPolicy, EnumSpec, NumericSpec, ParamSpec, Presence, SpecKind,
-    StringSpec, TrimPolicy, UnitMatch,
+    canonical_zero, check_name, is_control_or_format, CharPolicy, EnumSpec, NumericSpec, ParamSpec,
+    Presence, SpecKind, StringSpec, TrimPolicy, UnitMatch,
 };
 use crate::telemetry::{self, LazySha256};
 use crate::value::{Correction, CorrectionKind, NormalizedValue, ParamValue, SoftEdge};
@@ -83,7 +83,10 @@ impl Bumper {
     ///
     /// Any [`SpecError`]: an invalid config, a duplicate or badly formed
     /// parameter name, or a spec that exceeds a configured cap.
-    pub fn new(config: BumperConfig, specs: impl IntoIterator<Item = ParamSpec>) -> Result<Self, SpecError> {
+    pub fn new(
+        config: BumperConfig,
+        specs: impl IntoIterator<Item = ParamSpec>,
+    ) -> Result<Self, SpecError> {
         let span = tracing::debug_span!("stack.bumpers.build");
         let _entered = span.enter();
         let built = Self::build(config, specs);
@@ -94,7 +97,10 @@ impl Bumper {
         built
     }
 
-    fn build(config: BumperConfig, specs: impl IntoIterator<Item = ParamSpec>) -> Result<Self, SpecError> {
+    fn build(
+        config: BumperConfig,
+        specs: impl IntoIterator<Item = ParamSpec>,
+    ) -> Result<Self, SpecError> {
         config.validate()?;
         let check_len = |name: &str| -> Result<(), SpecError> {
             if name.len() > config.max_name_bytes {
@@ -108,7 +114,9 @@ impl Bumper {
         let mut map = BTreeMap::new();
         for (i, spec) in specs.into_iter().enumerate() {
             if i >= config.max_params {
-                return Err(SpecError::TooManyParams { max: config.max_params });
+                return Err(SpecError::TooManyParams {
+                    max: config.max_params,
+                });
             }
             check_name(spec.name())?;
             check_len(spec.name())?;
@@ -195,7 +203,11 @@ impl Bumper {
             Ok(n) => {
                 span.record("corrections", n.corrections.len());
                 for c in &n.corrections {
-                    tracing::debug!(param = c.param.as_str(), kind = c.kind.label(), "bumper correction");
+                    tracing::debug!(
+                        param = c.param.as_str(),
+                        kind = c.kind.label(),
+                        "bumper correction"
+                    );
                     telemetry::record_correction(c.kind.label());
                 }
                 telemetry::record_corrections_per_request(n.corrections.len());
@@ -251,7 +263,10 @@ impl Bumper {
                 } else {
                     let sha256 = telemetry::sha256_hex(key.as_bytes());
                     log_trip(None, reason, LogInput::Digest(key.len(), &sha256));
-                    TripParam::Unknown { len: key.len(), sha256 }
+                    TripParam::Unknown {
+                        len: key.len(),
+                        sha256,
+                    }
                 };
                 trips.push(Trip { param, reason });
                 continue;
@@ -274,7 +289,11 @@ impl Bumper {
 
         for spec in self.specs.values() {
             if spec.presence() == Presence::Required && !input.contains_key(spec.name()) {
-                log_trip(Some(spec.name()), TripReason::MissingRequired, LogInput::None);
+                log_trip(
+                    Some(spec.name()),
+                    TripReason::MissingRequired,
+                    LogInput::None,
+                );
                 trips.push(Trip {
                     param: TripParam::Named(spec.name().to_owned()),
                     reason: TripReason::MissingRequired,
@@ -297,13 +316,21 @@ impl Bumper {
         }
 
         if trips.is_empty() {
-            Ok(Normalized { values, corrections })
+            Ok(Normalized {
+                values,
+                corrections,
+            })
         } else {
             Err(reject(trips))
         }
     }
 
-    fn normalize_one(&self, spec: &ParamSpec, value: &ParamValue, out: &mut Vec<Correction>) -> Result<NormalizedValue, TripReason> {
+    fn normalize_one(
+        &self,
+        spec: &ParamSpec,
+        value: &ParamValue,
+        out: &mut Vec<Correction>,
+    ) -> Result<NormalizedValue, TripReason> {
         if self.text_over_cap(value) {
             return Err(TripReason::InputTooLarge);
         }
@@ -315,7 +342,9 @@ impl Bumper {
         }
         let name = spec.name();
         match spec.kind() {
-            SpecKind::Numeric(n) => normalize_numeric(name, n, value, out).map(NormalizedValue::Number),
+            SpecKind::Numeric(n) => {
+                normalize_numeric(name, n, value, out).map(NormalizedValue::Number)
+            }
             SpecKind::Enum(e) => normalize_enum(name, e, value, out).map(NormalizedValue::Variant),
             SpecKind::Text(s) => normalize_text(name, s, value, out).map(NormalizedValue::Text),
         }
@@ -433,7 +462,11 @@ fn log_trip(param: Option<&str>, reason: TripReason, raw: LogInput<'_>) {
 /// there is exactly one callsite, so an operator can rate-limit it.
 fn log_breach_summary(r: &Rejection) {
     let count = |reason: TripReason| r.trips.iter().filter(|t| t.reason == reason).count();
-    let retry_trips = r.trips.iter().filter(|t| t.reason.outcome() == GateOutcome::Retry).count();
+    let retry_trips = r
+        .trips
+        .iter()
+        .filter(|t| t.reason.outcome() == GateOutcome::Retry)
+        .count();
     tracing::warn!(
         outcome = r.outcome.as_str(),
         trips = r.trips.len(),
@@ -470,7 +503,12 @@ fn clamp_number(spec: &NumericSpec, x: f64) -> Result<(f64, Option<(f64, SoftEdg
     }
 }
 
-fn normalize_numeric(name: &str, spec: &NumericSpec, value: &ParamValue, out: &mut Vec<Correction>) -> Result<f64, TripReason> {
+fn normalize_numeric(
+    name: &str,
+    spec: &NumericSpec,
+    value: &ParamValue,
+    out: &mut Vec<Correction>,
+) -> Result<f64, TripReason> {
     let (raw, unit) = match value {
         ParamValue::Number(x) => (*x, None),
         ParamValue::Quantity { value, unit } => (*value, Some(unit.as_str())),
@@ -508,13 +546,22 @@ fn normalize_numeric(name: &str, spec: &NumericSpec, value: &ParamValue, out: &m
     if let Some((from, edge)) = moved {
         out.push(Correction {
             param: name.to_owned(),
-            kind: CorrectionKind::Clamped { from, to: clamped, edge },
+            kind: CorrectionKind::Clamped {
+                from,
+                to: clamped,
+                edge,
+            },
         });
     }
     Ok(clamped)
 }
 
-fn normalize_enum(name: &str, spec: &EnumSpec, value: &ParamValue, out: &mut Vec<Correction>) -> Result<String, TripReason> {
+fn normalize_enum(
+    name: &str,
+    spec: &EnumSpec,
+    value: &ParamValue,
+    out: &mut Vec<Correction>,
+) -> Result<String, TripReason> {
     let ParamValue::Text(s) = value else {
         return Err(TripReason::TypeMismatch);
     };
@@ -526,7 +573,9 @@ fn normalize_enum(name: &str, spec: &EnumSpec, value: &ParamValue, out: &mut Vec
     }
     let folded = trimmed.to_ascii_lowercase();
     let entry = spec.lookup(&folded).ok_or(TripReason::UnknownVariant)?;
-    let canonical = spec.variant(entry.variant).ok_or(TripReason::UnknownVariant)?;
+    let canonical = spec
+        .variant(entry.variant)
+        .ok_or(TripReason::UnknownVariant)?;
     if trimmed.len() != s.len() {
         out.push(Correction {
             param: name.to_owned(),
@@ -553,7 +602,12 @@ fn normalize_enum(name: &str, spec: &EnumSpec, value: &ParamValue, out: &mut Vec
     Ok(canonical.to_owned())
 }
 
-fn normalize_text(name: &str, spec: &StringSpec, value: &ParamValue, out: &mut Vec<Correction>) -> Result<String, TripReason> {
+fn normalize_text(
+    name: &str,
+    spec: &StringSpec,
+    value: &ParamValue,
+    out: &mut Vec<Correction>,
+) -> Result<String, TripReason> {
     let ParamValue::Text(s) = value else {
         return Err(TripReason::TypeMismatch);
     };
@@ -576,7 +630,9 @@ fn normalize_text(name: &str, spec: &StringSpec, value: &ParamValue, out: &mut V
         return Err(TripReason::TooShort);
     }
     // Bounded by max_len, which the check above has already enforced.
-    if spec.char_policy() == CharPolicy::RefuseControlAndFormat && kept.chars().any(is_control_or_format) {
+    if spec.char_policy() == CharPolicy::RefuseControlAndFormat
+        && kept.chars().any(is_control_or_format)
+    {
         return Err(TripReason::DisallowedChar);
     }
     if kept.len() != s.len() {
@@ -607,11 +663,23 @@ mod tests {
 
     #[test]
     fn clamp_edges() {
-        assert_eq!(clamp_number(&band(), -5.0), Ok((0.0, Some((-5.0, SoftEdge::Min)))));
-        assert_eq!(clamp_number(&band(), 5.0), Ok((1.0, Some((5.0, SoftEdge::Max)))));
+        assert_eq!(
+            clamp_number(&band(), -5.0),
+            Ok((0.0, Some((-5.0, SoftEdge::Min))))
+        );
+        assert_eq!(
+            clamp_number(&band(), 5.0),
+            Ok((1.0, Some((5.0, SoftEdge::Max))))
+        );
         assert_eq!(clamp_number(&band(), 0.5), Ok((0.5, None)));
-        assert_eq!(clamp_number(&band(), 10.0), Ok((1.0, Some((10.0, SoftEdge::Max)))));
-        assert_eq!(clamp_number(&band(), 10.000_001), Err(TripReason::OutsideHardBand));
+        assert_eq!(
+            clamp_number(&band(), 10.0),
+            Ok((1.0, Some((10.0, SoftEdge::Max))))
+        );
+        assert_eq!(
+            clamp_number(&band(), 10.000_001),
+            Err(TripReason::OutsideHardBand)
+        );
     }
 
     #[test]

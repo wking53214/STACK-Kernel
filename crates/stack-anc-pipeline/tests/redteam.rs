@@ -13,17 +13,17 @@
 
 use metrics_util::debugging::{DebugValue, DebuggingRecorder, Snapshotter};
 use proptest::prelude::*;
-use std::collections::BTreeSet;
-use std::io::Write;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
-use std::time::{Duration, Instant};
 use stack_anc_harness::victim::{ct_validate, leaky_validate};
 use stack_anc_harness::{measure_pair, Class, MeasureConfig, Report, SplitMix64, T_THRESHOLD};
 use stack_anc_pipeline::telemetry::{names, sha256_hex};
 use stack_anc_pipeline::{
     Accepted, GateOutcome, PipelineConfig, PipelineGate, TokenSecret, Trip, Validator, TOKEN_LEN,
 };
+use std::collections::BTreeSet;
+use std::io::Write;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 // Test fixture, not a key. Printable so a raw leak into a log is easy to spot.
 const FIXTURE: &[u8; TOKEN_LEN] = b"REDTEAM-FIXTURE-not-a-key-012345";

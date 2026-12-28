@@ -44,13 +44,23 @@ fn an_execution_timeout_is_a_timed_out_receipt_and_not_success() {
     };
     assert!(!r.is_success());
     assert_eq!(u.outcome.kind(), OutcomeKind::TimedOut);
-    assert!(u.elapsed_ns >= DEADLINE_NS, "killed early: {}", u.elapsed_ns);
+    assert!(
+        u.elapsed_ns >= DEADLINE_NS,
+        "killed early: {}",
+        u.elapsed_ns
+    );
     assert_eq!(h.runs(), 1);
     let v = h.verify_full(&case, None);
     // The receipt is honest: it verifies, and says the run timed out.
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
-    assert_eq!(v.executions[0].execution.outcome, Some(OutcomeKind::TimedOut));
-    assert_ne!(v.executions[0].execution.outcome, Some(OutcomeKind::Completed));
+    assert_eq!(
+        v.executions[0].execution.outcome,
+        Some(OutcomeKind::TimedOut)
+    );
+    assert_ne!(
+        v.executions[0].execution.outcome,
+        Some(OutcomeKind::Completed)
+    );
 }
 
 #[test]
@@ -74,21 +84,36 @@ fn a_non_returning_payload_is_terminated_within_a_measured_bound() {
                 "measured: {label} round {round}: supervisor {:?}, whole pipeline {:?} (deadline {:?}, slack {:?})",
                 supervisor, wall, deadline, SLACK
             );
-            assert!(supervisor >= deadline, "{label}: killed before the deadline: {supervisor:?}");
-            assert!(supervisor < deadline + SLACK, "{label}: supervisor took {supervisor:?}");
+            assert!(
+                supervisor >= deadline,
+                "{label}: killed before the deadline: {supervisor:?}"
+            );
+            assert!(
+                supervisor < deadline + SLACK,
+                "{label}: supervisor took {supervisor:?}"
+            );
             // The supervisor figure above is the real guarantee. The whole pipeline also does
             // process setup and receipt writing, which a loaded CI machine can stretch, so this
             // bound only has to prove the payload cannot hold the pipeline forever.
-            assert!(wall < deadline + WALL_SLACK, "{label}: the pipeline took {wall:?}");
+            assert!(
+                wall < deadline + WALL_SLACK,
+                "{label}: the pipeline took {wall:?}"
+            );
             worst = worst.max(wall);
         }
     }
-    println!("measured: worst whole-pipeline time for a non-returning payload: {worst:?} (bound {:?})", deadline + WALL_SLACK);
+    println!(
+        "measured: worst whole-pipeline time for a non-returning payload: {worst:?} (bound {:?})",
+        deadline + WALL_SLACK
+    );
     // Six receipts, all TimedOut, all verifying.
     let v = h.verify_full(&case, None);
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
     assert_eq!(v.executions.len(), 6);
-    assert!(v.executions.iter().all(|e| e.execution.outcome == Some(OutcomeKind::TimedOut)));
+    assert!(v
+        .executions
+        .iter()
+        .all(|e| e.execution.outcome == Some(OutcomeKind::TimedOut)));
     assert_eq!(h.runs(), 6);
 }
 
@@ -97,7 +122,8 @@ fn a_non_returning_payload_is_terminated_within_a_measured_bound() {
 // ---------------------------------------------------------------------------
 
 const CHILD_ENV: &str = "STACK_ADMISSION_RESTART_CHILD_DIR";
-const RESTART_TEST: &str = "a_kernel_killed_during_execution_leaves_an_incomplete_unknown_execution";
+const RESTART_TEST: &str =
+    "a_kernel_killed_during_execution_leaves_an_incomplete_unknown_execution";
 
 /// `(pid, ppid, state)` of every process, from /proc.
 fn process_table() -> Vec<(u32, u32, char)> {
@@ -106,7 +132,11 @@ fn process_table() -> Vec<(u32, u32, char)> {
         return out;
     };
     for entry in entries.flatten() {
-        let Some(pid) = entry.file_name().to_str().and_then(|n| n.parse::<u32>().ok()) else {
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|n| n.parse::<u32>().ok())
+        else {
             continue;
         };
         let Ok(stat) = std::fs::read_to_string(entry.path().join("stat")) else {
@@ -130,12 +160,18 @@ fn process_table() -> Vec<(u32, u32, char)> {
 
 /// Live (not zombie) direct children of `pid`.
 fn children_of(pid: u32) -> Vec<u32> {
-    process_table().into_iter().filter(|&(_, ppid, st)| ppid == pid && st != 'Z').map(|(p, _, _)| p).collect()
+    process_table()
+        .into_iter()
+        .filter(|&(_, ppid, st)| ppid == pid && st != 'Z')
+        .map(|(p, _, _)| p)
+        .collect()
 }
 
 /// Whether `pid` is a live, non-zombie process.
 fn alive(pid: u32) -> bool {
-    process_table().into_iter().any(|(p, _, st)| p == pid && st != 'Z')
+    process_table()
+        .into_iter()
+        .any(|(p, _, st)| p == pid && st != 'Z')
 }
 
 /// Kills the kernel under test and every worker it started when dropped,
@@ -173,7 +209,11 @@ fn attempted_in(path: &std::path::Path) -> bool {
     std::fs::read(path)
         .ok()
         .and_then(|b| stack_receipt::parse_log(&b).ok())
-        .is_some_and(|p| p.records.iter().any(|r| r.record().stage() == stack_receipt::Stage::Attempted))
+        .is_some_and(|p| {
+            p.records
+                .iter()
+                .any(|r| r.record().stage() == stack_receipt::Stage::Attempted)
+        })
 }
 
 #[test]
@@ -183,7 +223,9 @@ fn a_kernel_killed_during_execution_leaves_an_incomplete_unknown_execution() {
         // a request whose worker blocks for two minutes and is SIGKILLed
         // by the parent while the worker runs.
         let dir = PathBuf::from(dir);
-        let h = Builder::new(&dir).policy(policy_with_deadline(120_000_000_000)).start();
+        let h = Builder::new(&dir)
+            .policy(policy_with_deadline(120_000_000_000))
+            .start();
         let _ = h.process(honest_payload(&all_pass(), "block"));
         std::process::exit(17); // the parent did not kill this kernel
     }
@@ -217,7 +259,10 @@ fn a_kernel_killed_during_execution_leaves_an_incomplete_unknown_execution() {
         if attempted_in(&receipts) && !workers.is_empty() {
             break workers;
         }
-        assert!(Instant::now() < give_up, "the kernel never reached execution");
+        assert!(
+            Instant::now() < give_up,
+            "the kernel never reached execution"
+        );
         std::thread::sleep(Duration::from_millis(20));
     };
     *cleanup.workers.lock().unwrap() = workers.clone();
@@ -236,9 +281,16 @@ fn a_kernel_killed_during_execution_leaves_an_incomplete_unknown_execution() {
         std::thread::sleep(Duration::from_millis(10));
     }
     let survivors = workers.iter().filter(|&&w| alive(w)).count();
-    println!("measured: worker gone {:?} after the kernel was SIGKILLed (survivors: {survivors} of {})", t.elapsed(), workers.len());
+    println!(
+        "measured: worker gone {:?} after the kernel was SIGKILLed (survivors: {survivors} of {})",
+        t.elapsed(),
+        workers.len()
+    );
     cleanup.kill_all();
-    assert_eq!(survivors, 0, "a blocked worker outlived its killed supervisor");
+    assert_eq!(
+        survivors, 0,
+        "a blocked worker outlived its killed supervisor"
+    );
 
     // A restarted kernel reopens the log. The execution that was running
     // has an attempt and no terminal event: INCOMPLETE, outcome unknown,
@@ -248,9 +300,18 @@ fn a_kernel_killed_during_execution_leaves_an_incomplete_unknown_execution() {
     assert_eq!(v.state, State::Incomplete, "{}", v.to_json());
     assert_eq!(v.executions.len(), 1);
     let e = &v.executions[0];
-    assert_eq!(e.execution.stage_reached, Some(stack_receipt::Stage::Attempted));
+    assert_eq!(
+        e.execution.stage_reached,
+        Some(stack_receipt::Stage::Attempted)
+    );
     assert_eq!(e.execution.outcome, Some(OutcomeKind::Unknown));
-    assert!(e.findings.iter().any(|f| f.code == FindingCode::TerminalMissing), "{}", e.to_json());
+    assert!(
+        e.findings
+            .iter()
+            .any(|f| f.code == FindingCode::TerminalMissing),
+        "{}",
+        e.to_json()
+    );
     assert_eq!(e.execution.sequences, vec![1, 2, 3]);
 
     // The restarted kernel works, refuses the dead kernel's envelope as a
@@ -263,7 +324,10 @@ fn a_kernel_killed_during_execution_leaves_an_incomplete_unknown_execution() {
     match h.admission.process(&old) {
         AdmissionResult::Refused(r) => {
             assert_eq!(r.stage, Stage::Handoff);
-            assert!(matches!(&r.reason, RefusalReason::Handoff(f) if f.has(ReasonCode::Replay) || f.has(ReasonCode::SequenceNotIncreasing)), "{r:?}");
+            assert!(
+                matches!(&r.reason, RefusalReason::Handoff(f) if f.has(ReasonCode::Replay) || f.has(ReasonCode::SequenceNotIncreasing)),
+                "{r:?}"
+            );
         }
         other => panic!("{other:?}"),
     }
@@ -271,10 +335,21 @@ fn a_kernel_killed_during_execution_leaves_an_incomplete_unknown_execution() {
     let fresh = h.process(honest_payload(&case, "echo"));
     assert!(fresh.is_success(), "{fresh:?}");
     let v = h.verify_full(&case, None);
-    assert_eq!(v.state, State::VerifiedWithLimitations, "the recovered execution no longer holds the log incomplete: {}", v.to_json());
+    assert_eq!(
+        v.state,
+        State::VerifiedWithLimitations,
+        "the recovered execution no longer holds the log incomplete: {}",
+        v.to_json()
+    );
     assert_eq!(v.executions.len(), 2);
-    assert_eq!(v.executions[0].execution.outcome, Some(OutcomeKind::Unknown));
-    assert_eq!(v.executions[1].execution.outcome, Some(OutcomeKind::Completed));
+    assert_eq!(
+        v.executions[0].execution.outcome,
+        Some(OutcomeKind::Unknown)
+    );
+    assert_eq!(
+        v.executions[1].execution.outcome,
+        Some(OutcomeKind::Completed)
+    );
     drop(cleanup);
 }
 
@@ -295,9 +370,16 @@ fn an_accepted_envelope_replayed_is_refused_and_does_not_run_again() {
         panic!("expected a refusal, got {again:?}");
     };
     assert_eq!(r.stage, Stage::Handoff);
-    assert!(matches!(&r.reason, RefusalReason::Handoff(f) if f.has(ReasonCode::Replay)), "{r:?}");
+    assert!(
+        matches!(&r.reason, RefusalReason::Handoff(f) if f.has(ReasonCode::Replay)),
+        "{r:?}"
+    );
     assert_eq!(h.runs(), 1, "the replay ran nothing");
-    assert_eq!(h.verify_full(&case, None).executions.len(), 1, "and left no execution record");
+    assert_eq!(
+        h.verify_full(&case, None).executions.len(),
+        1,
+        "and left no execution record"
+    );
 }
 
 #[test]
@@ -317,7 +399,10 @@ fn an_accepted_envelope_replayed_after_a_restart_is_refused() {
         panic!("expected a refusal, got {again:?}");
     };
     assert_eq!(r.stage, Stage::Handoff);
-    assert!(matches!(&r.reason, RefusalReason::Handoff(f) if f.has(ReasonCode::Replay)), "{r:?}");
+    assert!(
+        matches!(&r.reason, RefusalReason::Handoff(f) if f.has(ReasonCode::Replay)),
+        "{r:?}"
+    );
     assert_eq!(h.runs(), 0);
 
     // The same one-time capability in a FRESH envelope after the restart:
@@ -343,7 +428,9 @@ fn a_one_time_capability_presented_again_in_a_fresh_envelope_is_refused_after_it
     let h = Builder::new(dir.path()).start();
     let case = all_pass();
     let cap = CapSpec::for_case(&case, "echo", RESOURCE).issue();
-    assert!(h.process(payload_with(&case, &cap, "echo", RESOURCE)).is_success());
+    assert!(h
+        .process(payload_with(&case, &cap, "echo", RESOURCE))
+        .is_success());
     let again = h.process(payload_with(&case, &cap, "echo", RESOURCE));
     let AdmissionResult::Refused(r) = &again else {
         panic!("expected a refusal, got {again:?}");
@@ -364,7 +451,9 @@ fn a_second_verifier_on_the_same_stores_cannot_start_it_is_locked_not_reconciled
     let first = Builder::new(first_dir.path()).start();
 
     // Same replay store, everything else distinct.
-    let r = Builder::new(second_dir.path()).replay_file(replay_path(first_dir.path())).build();
+    let r = Builder::new(second_dir.path())
+        .replay_file(replay_path(first_dir.path()))
+        .build();
     match r {
         Err(BuildError::Trident(StartError::Store(StoreError::Locked { .. }))) => {}
         other => panic!("a second verifier on the replay store must be locked out: {other:?}"),
@@ -375,7 +464,10 @@ fn a_second_verifier_on_the_same_stores_cannot_start_it_is_locked_not_reconciled
     assert!(stack_authority::FileUseStore::open(uses_path(first_dir.path()), 1024).is_err());
     // Same receipt log: the log's lock.
     let r = Builder::new(first_dir.path()).build();
-    assert!(r.is_err(), "a second writer on one receipt log must not start");
+    assert!(
+        r.is_err(),
+        "a second writer on one receipt log must not start"
+    );
 
     // The first kernel is unaffected, and once it is gone the second can
     // take over, and then it refuses the first one's envelope.
@@ -396,8 +488,14 @@ fn concurrent_presentations_of_one_envelope_or_one_capability_execute_once() {
 
     // One envelope, eight threads.
     let bytes = h.envelope(honest_payload(&case, "echo"));
-    let results: Vec<AdmissionResult> =
-        std::thread::scope(|s| (0..8).map(|_| s.spawn(|| h.admission.process(&bytes))).collect::<Vec<_>>().into_iter().map(|t| t.join().unwrap()).collect());
+    let results: Vec<AdmissionResult> = std::thread::scope(|s| {
+        (0..8)
+            .map(|_| s.spawn(|| h.admission.process(&bytes)))
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|t| t.join().unwrap())
+            .collect()
+    });
     let ok = results.iter().filter(|r| r.is_success()).count();
     assert_eq!(ok, 1, "{results:?}");
     assert_eq!(h.runs(), 1);
@@ -407,7 +505,9 @@ fn concurrent_presentations_of_one_envelope_or_one_capability_execute_once() {
     // depending on arrival order; the property asserted is the safety one:
     // exactly one execution, however the threads interleave.
     let cap = CapSpec::for_case(&case, "echo", RESOURCE).issue();
-    let envelopes: Vec<Vec<u8>> = (0..8).map(|_| h.envelope(payload_with(&case, &cap, "echo", RESOURCE))).collect();
+    let envelopes: Vec<Vec<u8>> = (0..8)
+        .map(|_| h.envelope(payload_with(&case, &cap, "echo", RESOURCE)))
+        .collect();
     let results: Vec<AdmissionResult> = std::thread::scope(|s| {
         envelopes
             .iter()

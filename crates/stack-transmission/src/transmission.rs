@@ -772,7 +772,8 @@ impl<G> Transmission<G> {
         // successful drain, or the new gear before it.
         let swapped = match drained {
             Ok(()) => {
-                let old = std::mem::replace(&mut st.gear, Arc::new(Gear::new(to_epoch, new_config)));
+                let old =
+                    std::mem::replace(&mut st.gear, Arc::new(Gear::new(to_epoch, new_config)));
                 // Handed out of the lock; dropped by `shift_checked` after
                 // the verdict is recorded (or by whoever still holds an Arc).
                 retired = Some(old);
@@ -782,8 +783,8 @@ impl<G> Transmission<G> {
             Err(reason) => {
                 if reason == Reason::DrainTimeout {
                     let held = pressed_at.elapsed().min(inner.config.max_shift_timeout);
-                    st.cooldown_until = Instant::now()
-                        .checked_add(held.saturating_mul(SHIFT_COOLDOWN_FACTOR));
+                    st.cooldown_until =
+                        Instant::now().checked_add(held.saturating_mul(SHIFT_COOLDOWN_FACTOR));
                 }
                 Err((reason, new_config))
             }
@@ -853,7 +854,10 @@ impl<G> Transmission<G> {
         telemetry::set_halted(false);
         drop(st);
         telemetry::operator_reset();
-        tracing::warn!(previous_cause = cause.as_str(), "transmission reset by operator");
+        tracing::warn!(
+            previous_cause = cause.as_str(),
+            "transmission reset by operator"
+        );
         true
     }
 }
@@ -944,7 +948,9 @@ mod tests {
         assert_eq!(counter(&snap, telemetry::OPERATOR_RESETS_TOTAL), 1);
         let poisoned = snap.iter().any(|(k, _)| {
             k.key().name() == telemetry::HALTS_TOTAL
-                && k.key().labels().any(|l| l.key() == "cause" && l.value() == "poisoned")
+                && k.key()
+                    .labels()
+                    .any(|l| l.key() == "cause" && l.value() == "poisoned")
         });
         assert!(poisoned);
     }
@@ -1048,7 +1054,8 @@ mod tests {
     fn panicking_gear_drop_is_contained_and_counted() {
         let recorder = DebuggingRecorder::new();
         let snapshotter = recorder.snapshotter();
-        let t = Transmission::new(Some(TestFixtureDropBomb), TransmissionConfig::default()).unwrap();
+        let t =
+            Transmission::new(Some(TestFixtureDropBomb), TransmissionConfig::default()).unwrap();
         metrics::with_local_recorder(&recorder, || {
             assert_eq!(t.shift(None, SHORT).unwrap().to_epoch, 1);
         });

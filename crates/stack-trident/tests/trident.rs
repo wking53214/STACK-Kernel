@@ -10,8 +10,8 @@ use serde_json::{json, Value};
 use stack_trident::canonical::{sha256_hex, to_canonical_bytes};
 use stack_trident::ReasonCode::*;
 use stack_trident::{
-    BreakerAttribution, Check, GateOutcome, GatePosition, KeyRing, ManualClock, ReasonCode, Resolution, Trident,
-    TridentConfig, Verdict,
+    BreakerAttribution, Check, GateOutcome, GatePosition, KeyRing, ManualClock, ReasonCode,
+    Resolution, Trident, TridentConfig, Verdict,
 };
 
 fn reasons(v: &Verdict) -> Vec<ReasonCode> {
@@ -75,7 +75,10 @@ fn a_sender_terminal_breach_claim_is_carried_not_rejudged() {
     )
     .unwrap();
     let v = fx.trident.verify(&env);
-    assert_eq!(v.accepted().unwrap().gate_outcome, GateOutcome::TerminalBreach);
+    assert_eq!(
+        v.accepted().unwrap().gate_outcome,
+        GateOutcome::TerminalBreach
+    );
     assert_eq!(v.accepted().unwrap().gate_position, GatePosition::Omega);
 }
 
@@ -87,7 +90,11 @@ fn a_sender_terminal_breach_claim_is_carried_not_rejudged() {
 fn every_single_field_tamper_fails_with_the_right_reason() {
     type Tamper = (&'static str, fn(&mut Value, &Fx), Vec<ReasonCode>);
     let cases: Vec<Tamper> = vec![
-        ("version bumped", |v, _| v["version"] = json!(2), vec![MacMismatch, UnsupportedVersion]),
+        (
+            "version bumped",
+            |v, _| v["version"] = json!(2),
+            vec![MacMismatch, UnsupportedVersion],
+        ),
         (
             "sender swapped for another ring member",
             |v, fx| v["sender"] = json!(fx.fp_b.to_hex()),
@@ -98,22 +105,46 @@ fn every_single_field_tamper_fails_with_the_right_reason() {
             |v, _| v["sender"] = json!("ab".repeat(32)),
             vec![UnknownSender],
         ),
-        ("sender not hex", |v, _| v["sender"] = json!("not-a-fingerprint"), vec![MalformedSender]),
-        ("sequence bumped", |v, _| v["sequence"] = json!(99), vec![MacMismatch]),
+        (
+            "sender not hex",
+            |v, _| v["sender"] = json!("not-a-fingerprint"),
+            vec![MalformedSender],
+        ),
+        (
+            "sequence bumped",
+            |v, _| v["sequence"] = json!(99),
+            vec![MacMismatch],
+        ),
         (
             "issued_at moved one ms",
             |v, _| v["issued_at_unix_ms"] = json!(v["issued_at_unix_ms"].as_u64().unwrap() - 1),
             vec![MacMismatch],
         ),
-        ("nonce changed", |v, _| v["nonce"] = json!("00".repeat(16)), vec![MacMismatch]),
-        ("nonce malformed", |v, _| v["nonce"] = json!("xyz"), vec![MacMismatch, MalformedNonce]),
-        ("gate_position flipped", |v, _| v["gate_position"] = json!("omega"), vec![MacMismatch]),
+        (
+            "nonce changed",
+            |v, _| v["nonce"] = json!("00".repeat(16)),
+            vec![MacMismatch],
+        ),
+        (
+            "nonce malformed",
+            |v, _| v["nonce"] = json!("xyz"),
+            vec![MacMismatch, MalformedNonce],
+        ),
+        (
+            "gate_position flipped",
+            |v, _| v["gate_position"] = json!("omega"),
+            vec![MacMismatch],
+        ),
         (
             "gate_position outside vocabulary",
             |v, _| v["gate_position"] = json!("gamma"),
             vec![MacMismatch, UnknownGatePosition],
         ),
-        ("gate_outcome flipped", |v, _| v["gate_outcome"] = json!("retry"), vec![MacMismatch]),
+        (
+            "gate_outcome flipped",
+            |v, _| v["gate_outcome"] = json!("retry"),
+            vec![MacMismatch],
+        ),
         (
             "gate_outcome outside vocabulary",
             |v, _| v["gate_outcome"] = json!("PASS"),
@@ -126,7 +157,9 @@ fn every_single_field_tamper_fails_with_the_right_reason() {
         ),
         (
             "subject_digest uppercased",
-            |v, _| v["subject_digest"] = json!(v["subject_digest"].as_str().unwrap().to_uppercase()),
+            |v, _| {
+                v["subject_digest"] = json!(v["subject_digest"].as_str().unwrap().to_uppercase())
+            },
             vec![MacMismatch, MalformedDigest],
         ),
         (
@@ -143,7 +176,11 @@ fn every_single_field_tamper_fails_with_the_right_reason() {
             },
             vec![MacMismatch],
         ),
-        ("mac truncated", |v, _| v["mac"] = json!(v["mac"].as_str().unwrap()[..32].to_owned()), vec![MalformedMac]),
+        (
+            "mac truncated",
+            |v, _| v["mac"] = json!(v["mac"].as_str().unwrap()[..32].to_owned()),
+            vec![MalformedMac],
+        ),
     ];
     for (name, tamper, expected) in cases {
         let fx = setup();
@@ -155,7 +192,11 @@ fn every_single_field_tamper_fails_with_the_right_reason() {
         assert_eq!(reasons(&verdict), sorted(expected.clone()), "case: {name}");
         let expected_outcome = GateOutcome::resolve(expected.iter().map(|r| r.outcome()));
         assert_eq!(verdict.outcome(), expected_outcome, "case: {name}");
-        assert_eq!(verdict.refusal().unwrap().resolution, Resolution::Reject, "case: {name}");
+        assert_eq!(
+            verdict.refusal().unwrap().resolution,
+            Resolution::Reject,
+            "case: {name}"
+        );
     }
 }
 
@@ -180,7 +221,10 @@ fn all_three_prongs_are_evaluated_and_reported() {
     let v = fx.trident.verify(&env);
     let r = v.refusal().unwrap();
     assert_eq!(r.failed_prongs(), vec![1, 2, 3]);
-    assert_eq!(sorted(r.reasons.clone()), sorted(vec![UnknownSender, SubjectDigestMismatch, Stale]));
+    assert_eq!(
+        sorted(r.reasons.clone()),
+        sorted(vec![UnknownSender, SubjectDigestMismatch, Stale])
+    );
     assert_eq!(r.outcome, GateOutcome::TerminalBreach);
 }
 
@@ -220,7 +264,10 @@ fn out_of_order_sequence_fails() {
     let mut same = fx.sealed(5);
     same.nonce = nonce_for(500).to_hex();
     remac(&mut same, "a");
-    assert_eq!(reasons(&fx.trident.verify(&same)), vec![SequenceNotIncreasing]);
+    assert_eq!(
+        reasons(&fx.trident.verify(&same)),
+        vec![SequenceNotIncreasing]
+    );
     assert!(fx.trident.verify(&fx.sealed(6)).is_accepted());
     // Sequences are per sender.
     assert!(fx.trident.verify(&fx.sealed_by(&fx.key_b, 1)).is_accepted());
@@ -268,7 +315,12 @@ fn unknown_sender_fails() {
 #[test]
 fn an_empty_ring_authenticates_nothing() {
     let clock = Arc::new(ManualClock::new(T0));
-    let t = Trident::new(TridentConfig::unbound_audience(), KeyRing::new(4), clock.clone()).unwrap();
+    let t = Trident::new(
+        TridentConfig::unbound_audience(),
+        KeyRing::new(4),
+        clock.clone(),
+    )
+    .unwrap();
     clock.advance(10_000);
     let fx = setup();
     fx.clock.set(T0 + 10_000);
@@ -283,7 +335,10 @@ fn removing_a_key_by_replacing_the_ring_revokes_the_sender() {
     let mut ring = KeyRing::new(4);
     ring.insert(fixture_key("b")).unwrap();
     fx.trident.replace_keyring(ring).unwrap();
-    assert_eq!(reasons(&fx.trident.verify(&fx.sealed(2))), vec![UnknownSender]);
+    assert_eq!(
+        reasons(&fx.trident.verify(&fx.sealed(2))),
+        vec![UnknownSender]
+    );
     assert!(fx.trident.verify(&fx.sealed_by(&fx.key_b, 1)).is_accepted());
 }
 
@@ -294,7 +349,11 @@ fn removing_a_key_by_replacing_the_ring_revokes_the_sender() {
 #[test]
 fn depth_bomb_on_the_wire_is_refused_at_admission() {
     let fx = setup();
-    let bomb = format!("{{\"payload\":{}{}}}", "[".repeat(20_000), "]".repeat(20_000));
+    let bomb = format!(
+        "{{\"payload\":{}{}}}",
+        "[".repeat(20_000),
+        "]".repeat(20_000)
+    );
     let v = fx.trident.verify_wire(bomb.as_bytes());
     assert_eq!(reasons(&v), vec![TooDeep]);
     assert_eq!(v.outcome(), GateOutcome::Retry);
@@ -305,7 +364,10 @@ fn depth_bomb_on_the_wire_is_refused_at_admission() {
 fn size_bomb_on_the_wire_is_refused_before_parsing() {
     let fx = setup();
     let bomb = vec![b' '; fx.cfg.max_envelope_bytes + 1];
-    assert_eq!(reasons(&fx.trident.verify_wire(&bomb)), vec![EnvelopeTooLarge]);
+    assert_eq!(
+        reasons(&fx.trident.verify_wire(&bomb)),
+        vec![EnvelopeTooLarge]
+    );
 }
 
 #[test]
@@ -313,7 +375,10 @@ fn node_bomb_on_the_wire_is_refused() {
     let fx = setup();
     let bomb = format!("[{}]", vec!["0"; fx.cfg.max_nodes + 1].join(","));
     assert!(bomb.len() < fx.cfg.max_envelope_bytes);
-    assert_eq!(reasons(&fx.trident.verify_wire(bomb.as_bytes())), vec![TooManyNodes]);
+    assert_eq!(
+        reasons(&fx.trident.verify_wire(bomb.as_bytes())),
+        vec![TooManyNodes]
+    );
 }
 
 #[test]
@@ -350,18 +415,39 @@ fn strict_parser_refusals_map_to_reasons() {
     let env = fx.sealed(1);
     let wire = String::from_utf8(fx.wire(&env)).unwrap();
     let cases: Vec<(String, ReasonCode)> = vec![
-        (wire.replace("\"sequence\":1", "\"sequence\":1.0"), NonIntegerNumber),
+        (
+            wire.replace("\"sequence\":1", "\"sequence\":1.0"),
+            NonIntegerNumber,
+        ),
         (wire.replace("\"seq\":1", "\"seq\":NaN"), NonFiniteNumber),
-        (wire.replace("\"seq\":1", "\"seq\":Infinity"), NonFiniteNumber),
-        (wire.replace("\"seq\":1", "\"seq\":1,\"seq\":1"), DuplicateKey),
+        (
+            wire.replace("\"seq\":1", "\"seq\":Infinity"),
+            NonFiniteNumber,
+        ),
+        (
+            wire.replace("\"seq\":1", "\"seq\":1,\"seq\":1"),
+            DuplicateKey,
+        ),
         (wire.replacen('{', "{\"version\":1,", 1), DuplicateKey),
-        (wire.replace("\"seq\":1", "\"seq\":18446744073709551616"), IntegerOutOfRange),
+        (
+            wire.replace("\"seq\":1", "\"seq\":18446744073709551616"),
+            IntegerOutOfRange,
+        ),
         (wire[..wire.len() - 1].to_owned(), MalformedJson),
         (format!("{wire} x"), MalformedJson),
         ("[]".to_owned(), MalformedEnvelope),
-        (wire.replace("\"sequence\":1", "\"sequence\":\"1\""), MalformedEnvelope),
-        (wire.replace("\"sequence\":1", "\"sequence\":-1"), MalformedEnvelope),
-        (wire.replace("\"sequence\":1", "\"sequence\":1,\"extra\":0"), MalformedEnvelope),
+        (
+            wire.replace("\"sequence\":1", "\"sequence\":\"1\""),
+            MalformedEnvelope,
+        ),
+        (
+            wire.replace("\"sequence\":1", "\"sequence\":-1"),
+            MalformedEnvelope,
+        ),
+        (
+            wire.replace("\"sequence\":1", "\"sequence\":1,\"extra\":0"),
+            MalformedEnvelope,
+        ),
     ];
     for (input, expected) in cases {
         let v = fx.trident.verify_wire(input.as_bytes());
@@ -383,7 +469,8 @@ fn skew_window_and_epoch_floor() {
 
     let fx = setup();
     let env = fx.sealed(1);
-    fx.clock.set(env.issued_at_unix_ms - fx.cfg.max_future_skew_ms - 1);
+    fx.clock
+        .set(env.issued_at_unix_ms - fx.cfg.max_future_skew_ms - 1);
     assert_eq!(reasons(&fx.trident.verify(&env)), vec![FromFuture]);
 
     // Before the start-up floor: issued at start time.
@@ -493,7 +580,10 @@ fn forgeries_and_replays_cannot_quarantine_a_sender_by_default() {
         // Forgeries under A's name: not authenticated.
         let mut forged = fx.sealed(50);
         forged.mac = "11".repeat(32);
-        assert_eq!(fx.trident.verify(&forged).refusal().unwrap().resolution, Resolution::Reject);
+        assert_eq!(
+            fx.trident.verify(&forged).refusal().unwrap().resolution,
+            Resolution::Reject
+        );
     }
     assert!(fx.trident.quarantined().unwrap().is_empty());
 }
@@ -507,8 +597,14 @@ fn claimed_sender_attribution_counts_forgeries() {
     });
     let mut forged = fx.sealed(1);
     forged.mac = "22".repeat(32);
-    assert_eq!(fx.trident.verify(&forged).refusal().unwrap().resolution, Resolution::Reject);
-    assert_eq!(fx.trident.verify(&forged).refusal().unwrap().resolution, Resolution::Quarantine);
+    assert_eq!(
+        fx.trident.verify(&forged).refusal().unwrap().resolution,
+        Resolution::Reject
+    );
+    assert_eq!(
+        fx.trident.verify(&forged).refusal().unwrap().resolution,
+        Resolution::Quarantine
+    );
     assert_eq!(fx.trident.quarantined().unwrap(), vec![fx.fp_a]);
 }
 
@@ -521,7 +617,10 @@ fn operator_halt_stops_all_work_until_reset() {
     let fx = setup();
     fx.trident.operator_halt();
     assert!(fx.trident.is_halted());
-    for v in [fx.trident.verify(&fx.sealed(1)), fx.trident.verify_wire(b"garbage")] {
+    for v in [
+        fx.trident.verify(&fx.sealed(1)),
+        fx.trident.verify_wire(b"garbage"),
+    ] {
         let r = v.refusal().unwrap();
         assert_eq!(r.reasons, vec![Halted]);
         assert_eq!(r.resolution, Resolution::Halt);
@@ -580,7 +679,11 @@ fn concurrent_duplicates_are_accepted_once() {
             std::thread::spawn(move || fx.trident.verify_wire(&bytes).is_accepted())
         })
         .collect();
-    let accepted = handles.into_iter().map(|h| h.join().unwrap()).filter(|a| *a).count();
+    let accepted = handles
+        .into_iter()
+        .map(|h| h.join().unwrap())
+        .filter(|a| *a)
+        .count();
     assert_eq!(accepted, 1);
 }
 
@@ -609,13 +712,18 @@ fn canonical_payload_matches_python_json_dumps_for_bmp_keys() {
 
 #[test]
 fn a_trident_will_not_start_without_an_audience_or_an_explicit_opt_out() {
-    let build = |cfg: TridentConfig| Trident::new(cfg, KeyRing::new(4), Arc::new(ManualClock::new(T0)));
+    let build =
+        |cfg: TridentConfig| Trident::new(cfg, KeyRing::new(4), Arc::new(ManualClock::new(T0)));
 
     match build(TridentConfig::default()) {
         Ok(_) => panic!("an empty audience must be refused"),
         Err(refused) => assert_eq!(refused.field, "audience"),
     }
 
-    assert!(build(TridentConfig { audience: "receiver-a".into(), ..TridentConfig::default() }).is_ok());
+    assert!(build(TridentConfig {
+        audience: "receiver-a".into(),
+        ..TridentConfig::default()
+    })
+    .is_ok());
     assert!(build(TridentConfig::unbound_audience()).is_ok());
 }

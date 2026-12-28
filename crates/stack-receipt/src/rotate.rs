@@ -137,7 +137,11 @@ impl HandoverNote {
 
     /// The text written to the note file: the body and its hash.
     pub fn render(&self) -> String {
-        format!("{}note_sha256={}\n", self.body(), hex::encode(self.note_hash()))
+        format!(
+            "{}note_sha256={}\n",
+            self.body(),
+            hex::encode(self.note_hash())
+        )
     }
 
     /// Parses a note file and checks its recorded hash.
@@ -202,7 +206,10 @@ pub struct ArchiveReport {
 }
 
 fn segment_names(n: u64) -> (String, String) {
-    (format!("segment-{n:06}.log"), format!("segment-{n:06}.note"))
+    (
+        format!("segment-{n:06}.log"),
+        format!("segment-{n:06}.note"),
+    )
 }
 
 fn sha256_file(path: &Path) -> Result<([u8; 32], u64), ArchiveError> {
@@ -228,14 +235,19 @@ fn sync_dir(dir: &Path) -> Result<(), ArchiveError> {
 }
 
 fn write_new(path: &Path, bytes: &[u8]) -> Result<(), ArchiveError> {
-    let mut f = OpenOptions::new().write(true).create_new(true).open(path).map_err(|e| {
-        if e.kind() == io::ErrorKind::AlreadyExists {
-            ArchiveError::SegmentExists
-        } else {
-            ArchiveError::io("create", &e)
-        }
-    })?;
-    f.write_all(bytes).map_err(|e| ArchiveError::io("write", &e))?;
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .map_err(|e| {
+            if e.kind() == io::ErrorKind::AlreadyExists {
+                ArchiveError::SegmentExists
+            } else {
+                ArchiveError::io("create", &e)
+            }
+        })?;
+    f.write_all(bytes)
+        .map_err(|e| ArchiveError::io("write", &e))?;
     f.sync_all().map_err(|e| ArchiveError::io("sync", &e))
 }
 
@@ -262,12 +274,20 @@ pub fn check_archive(
     }
     let mut found: Vec<u64> = Vec::new();
     for entry in fs::read_dir(archive_dir).map_err(|e| ArchiveError::io("read directory", &e))? {
-        let name = entry.map_err(|e| ArchiveError::io("read directory", &e))?.file_name();
+        let name = entry
+            .map_err(|e| ArchiveError::io("read directory", &e))?
+            .file_name();
         let Some(name) = name.to_str() else { continue };
-        let Some(rest) = name.strip_prefix("segment-") else { continue };
-        let digits = rest.strip_suffix(".log").or_else(|| rest.strip_suffix(".note"));
+        let Some(rest) = name.strip_prefix("segment-") else {
+            continue;
+        };
+        let digits = rest
+            .strip_suffix(".log")
+            .or_else(|| rest.strip_suffix(".note"));
         let Some(digits) = digits else {
-            return Err(ArchiveError::Archive("an unexpected segment file name".to_owned()));
+            return Err(ArchiveError::Archive(
+                "an unexpected segment file name".to_owned(),
+            ));
         };
         let n: u64 = digits
             .parse()
@@ -282,42 +302,60 @@ pub fn check_archive(
     for (i, n) in found.iter().enumerate() {
         let expected = i as u64 + 1;
         if *n != expected {
-            return Err(ArchiveError::Archive(format!("segment {expected} is missing")));
+            return Err(ArchiveError::Archive(format!(
+                "segment {expected} is missing"
+            )));
         }
         let (log_name, note_name) = segment_names(*n);
-        let note_text = fs::read_to_string(archive_dir.join(&note_name))
-            .map_err(|e| ArchiveError::Archive(format!("segment {n}: note unreadable ({})", e.kind())))?;
+        let note_text = fs::read_to_string(archive_dir.join(&note_name)).map_err(|e| {
+            ArchiveError::Archive(format!("segment {n}: note unreadable ({})", e.kind()))
+        })?;
         let note = HandoverNote::parse(&note_text)?;
         if note.segment != *n {
-            return Err(ArchiveError::Archive(format!("segment {n}: the note numbers another segment")));
+            return Err(ArchiveError::Archive(format!(
+                "segment {n}: the note numbers another segment"
+            )));
         }
         if note.kernel_id != kernel_id {
-            return Err(ArchiveError::Archive(format!("segment {n}: the note names another kernel")));
+            return Err(ArchiveError::Archive(format!(
+                "segment {n}: the note names another kernel"
+            )));
         }
         if note.previous_note != previous {
-            return Err(ArchiveError::Archive(format!("segment {n}: the chain of notes is broken")));
+            return Err(ArchiveError::Archive(format!(
+                "segment {n}: the chain of notes is broken"
+            )));
         }
         let log_path = archive_dir.join(&log_name);
-        let (sha, len) = sha256_file(&log_path)
-            .map_err(|_| ArchiveError::Archive(format!("segment {n}: the log file is unreadable")))?;
+        let (sha, len) = sha256_file(&log_path).map_err(|_| {
+            ArchiveError::Archive(format!("segment {n}: the log file is unreadable"))
+        })?;
         if len != note.file_len || sha != note.file_sha256 {
-            return Err(ArchiveError::Archive(format!("segment {n}: the log file does not match its note")));
+            return Err(ArchiveError::Archive(format!(
+                "segment {n}: the log file does not match its note"
+            )));
         }
         let bytes = fs::read(&log_path).map_err(|e| ArchiveError::io("read", &e))?;
         let parsed = parse_log(&bytes)?;
         if parsed.discarded_tail_bytes > 0 || parsed.adopted_tail {
-            return Err(ArchiveError::Archive(format!("segment {n}: the log has an unfinished tail")));
+            return Err(ArchiveError::Archive(format!(
+                "segment {n}: the log has an unfinished tail"
+            )));
         }
         for r in &parsed.records {
             if r.record().kernel_id != kernel_id || !keys.iter().any(|k| r.verify(k).is_ok()) {
-                return Err(ArchiveError::Archive(format!("segment {n}: a record does not verify")));
+                return Err(ArchiveError::Archive(format!(
+                    "segment {n}: a record does not verify"
+                )));
             }
         }
         if parsed.records.len() as u64 != note.records
             || parsed.head.sequence != note.last_sequence
             || parsed.head.hash != note.head_hash
         {
-            return Err(ArchiveError::Archive(format!("segment {n}: the log does not end where its note says")));
+            return Err(ArchiveError::Archive(format!(
+                "segment {n}: the log does not end where its note says"
+            )));
         }
         records += note.records;
         previous = note.note_hash();
@@ -363,7 +401,8 @@ pub fn retire(
     let sha: [u8; 32] = Sha256::digest(&bytes).into();
     if report.segments > 0 {
         let (_, last_note_name) = segment_names(report.segments);
-        let text = fs::read_to_string(archive_dir.join(last_note_name)).map_err(|e| ArchiveError::io("read", &e))?;
+        let text = fs::read_to_string(archive_dir.join(last_note_name))
+            .map_err(|e| ArchiveError::io("read", &e))?;
         let last = HandoverNote::parse(&text)?;
         if last.file_sha256 == sha && last.file_len == bytes.len() as u64 {
             fs::remove_file(log_path).map_err(|e| ArchiveError::io("remove live log", &e))?;
@@ -388,7 +427,9 @@ pub fn retire(
     write_new(&copy_path, &bytes)?;
     let (copy_sha, copy_len) = sha256_file(&copy_path)?;
     if copy_sha != sha || copy_len != bytes.len() as u64 {
-        return Err(ArchiveError::Archive("the copy does not match the live log".to_owned()));
+        return Err(ArchiveError::Archive(
+            "the copy does not match the live log".to_owned(),
+        ));
     }
     write_new(&archive_dir.join(&note_name), note.render().as_bytes())?;
     sync_dir(archive_dir)?;

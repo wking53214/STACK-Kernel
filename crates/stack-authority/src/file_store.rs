@@ -157,13 +157,20 @@ fn parse_record(bytes: &[u8], head: &[u8; 32]) -> Parsed {
     if prev != head || record_hash(head, body) != stored_hash {
         return Parsed::Corrupt;
     }
-    let (Some(id_len), Some(id_field), Some(rest)) = (body.first(), body.get(1..1 + MAX_ID_BYTES), body.get(1 + MAX_ID_BYTES..)) else {
+    let (Some(id_len), Some(id_field), Some(rest)) = (
+        body.first(),
+        body.get(1..1 + MAX_ID_BYTES),
+        body.get(1 + MAX_ID_BYTES..),
+    ) else {
         return Parsed::Corrupt;
     };
     if !id_len_ok(*id_len) {
         return Parsed::Corrupt;
     }
-    let (Some(id_raw), Some(padding)) = (id_field.get(..usize::from(*id_len)), id_field.get(usize::from(*id_len)..)) else {
+    let (Some(id_raw), Some(padding)) = (
+        id_field.get(..usize::from(*id_len)),
+        id_field.get(usize::from(*id_len)..),
+    ) else {
         return Parsed::Corrupt;
     };
     if padding.iter().any(|b| *b != 0) {
@@ -172,13 +179,18 @@ fn parse_record(bytes: &[u8], head: &[u8; 32]) -> Parsed {
     let Ok(cap_id) = std::str::from_utf8(id_raw) else {
         return Parsed::Corrupt;
     };
-    let (Some(digest_raw), Some(one_time), Some(expires_raw)) = (rest.get(..32), rest.get(32), rest.get(33..41)) else {
+    let (Some(digest_raw), Some(one_time), Some(expires_raw)) =
+        (rest.get(..32), rest.get(32), rest.get(33..41))
+    else {
         return Parsed::Corrupt;
     };
     if *one_time > 1 {
         return Parsed::Corrupt;
     }
-    let (Ok(digest_arr), Ok(expires_arr)) = (<[u8; 32]>::try_from(digest_raw), <[u8; 8]>::try_from(expires_raw)) else {
+    let (Ok(digest_arr), Ok(expires_arr)) = (
+        <[u8; 32]>::try_from(digest_raw),
+        <[u8; 8]>::try_from(expires_raw),
+    ) else {
         return Parsed::Corrupt;
     };
     let Ok(hash) = <[u8; 32]>::try_from(stored_hash) else {
@@ -215,8 +227,10 @@ impl FileUseStore {
         if size > MAX_LOG_BYTES {
             return Err(UseError::Unavailable);
         }
-        let mut bytes = Vec::with_capacity(usize::try_from(size).map_err(|_| UseError::Unavailable)?);
-        file.read_to_end(&mut bytes).map_err(|_| UseError::Unavailable)?;
+        let mut bytes =
+            Vec::with_capacity(usize::try_from(size).map_err(|_| UseError::Unavailable)?);
+        file.read_to_end(&mut bytes)
+            .map_err(|_| UseError::Unavailable)?;
 
         let mut index = HashMap::new();
         let mut head = genesis();
@@ -227,8 +241,10 @@ impl FileUseStore {
                 return Err(UseError::Unavailable);
             }
             file.set_len(0).map_err(|_| UseError::Unavailable)?;
-            file.seek(SeekFrom::Start(0)).map_err(|_| UseError::Unavailable)?;
-            file.write_all(LOG_HEADER).map_err(|_| UseError::Unavailable)?;
+            file.seek(SeekFrom::Start(0))
+                .map_err(|_| UseError::Unavailable)?;
+            file.write_all(LOG_HEADER)
+                .map_err(|_| UseError::Unavailable)?;
             file.sync_data().map_err(|_| UseError::Unavailable)?;
             LOG_HEADER.len()
         } else {
@@ -305,9 +321,16 @@ impl FileUseStore {
         self.len().map(|n| n == 0)
     }
 
-    fn append(inner: &mut Inner, key: &UseKey<'_>, one_time: bool, expires_at_ms: u64, now_ms: u64) -> std::io::Result<()> {
+    fn append(
+        inner: &mut Inner,
+        key: &UseKey<'_>,
+        one_time: bool,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> std::io::Result<()> {
         let mut body = Vec::with_capacity(BODY_LEN);
-        let id_len = u8::try_from(key.cap_id.len()).map_err(|_| std::io::Error::other("id length"))?;
+        let id_len =
+            u8::try_from(key.cap_id.len()).map_err(|_| std::io::Error::other("id length"))?;
         if !id_len_ok(id_len) {
             return Err(std::io::Error::other("id length"));
         }
@@ -342,12 +365,25 @@ impl FileUseStore {
 }
 
 impl FileUseStore {
-    fn record_evidenced(&self, key: &UseKey<'_>, one_time: bool, expires_at_ms: u64, now_ms: u64) -> Result<UseEvidence, UseError> {
+    fn record_evidenced(
+        &self,
+        key: &UseKey<'_>,
+        one_time: bool,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<UseEvidence, UseError> {
         let mut inner = self.inner.lock().map_err(|_| UseError::Unavailable)?;
         if inner.poisoned {
             return Err(UseError::Unavailable);
         }
-        let inserted = check_and_record(&mut inner.index, self.capacity, key, one_time, expires_at_ms, now_ms)?;
+        let inserted = check_and_record(
+            &mut inner.index,
+            self.capacity,
+            key,
+            one_time,
+            expires_at_ms,
+            now_ms,
+        )?;
         let position = u64::try_from(inner.records).unwrap_or(u64::MAX);
         if !inserted {
             // A reusable capability already on record: nothing to write.
@@ -373,11 +409,24 @@ impl FileUseStore {
 }
 
 impl UseStore for FileUseStore {
-    fn record_use(&self, key: &UseKey<'_>, one_time: bool, expires_at_ms: u64, now_ms: u64) -> Result<(), UseError> {
-        self.record_evidenced(key, one_time, expires_at_ms, now_ms).map(|_| ())
+    fn record_use(
+        &self,
+        key: &UseKey<'_>,
+        one_time: bool,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), UseError> {
+        self.record_evidenced(key, one_time, expires_at_ms, now_ms)
+            .map(|_| ())
     }
 
-    fn record_use_evidenced(&self, key: &UseKey<'_>, one_time: bool, expires_at_ms: u64, now_ms: u64) -> Result<UseEvidence, UseError> {
+    fn record_use_evidenced(
+        &self,
+        key: &UseKey<'_>,
+        one_time: bool,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<UseEvidence, UseError> {
         self.record_evidenced(key, one_time, expires_at_ms, now_ms)
     }
 

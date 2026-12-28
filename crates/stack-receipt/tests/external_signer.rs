@@ -11,10 +11,13 @@ use std::sync::Arc;
 use common::*;
 use ed25519_dalek::{Signer, SigningKey};
 use sha2::{Digest, Sha256};
-use stack_receipt::{ExternalSignFailure, ExternalSigner, ReceiptPublicKey, Record, RecordSigner, SignError};
+use stack_receipt::{
+    ExternalSignFailure, ExternalSigner, ReceiptPublicKey, Record, RecordSigner, SignError,
+};
 
 fn fixture_key(label: &str) -> SigningKey {
-    let secret: [u8; 32] = Sha256::digest(format!("stack-receipt TEST FIXTURE key: {label}").as_bytes()).into();
+    let secret: [u8; 32] =
+        Sha256::digest(format!("stack-receipt TEST FIXTURE key: {label}").as_bytes()).into();
     SigningKey::from_bytes(&secret)
 }
 
@@ -60,14 +63,20 @@ fn a_signer_that_cannot_be_reached_produces_no_record() {
         public_of(&fixture_key("k1")),
         Box::new(|_| Err(ExternalSignFailure)),
     );
-    assert_eq!(ext.sign(named_for(&ext)).unwrap_err(), SignError::SignerUnavailable);
+    assert_eq!(
+        ext.sign(named_for(&ext)).unwrap_err(),
+        SignError::SignerUnavailable
+    );
 }
 
 #[test]
 fn a_signature_from_the_wrong_key_is_rejected_not_recorded() {
     let calls = Arc::new(AtomicUsize::new(0));
     let ext = external("k1", fixture_key("some other key"), calls);
-    assert_eq!(ext.sign(named_for(&ext)).unwrap_err(), SignError::SignatureRejected);
+    assert_eq!(
+        ext.sign(named_for(&ext)).unwrap_err(),
+        SignError::SignatureRejected
+    );
 }
 
 #[test]
@@ -81,7 +90,10 @@ fn a_signature_with_one_flipped_bit_is_rejected() {
             Ok(sig)
         }),
     );
-    assert_eq!(ext.sign(named_for(&ext)).unwrap_err(), SignError::SignatureRejected);
+    assert_eq!(
+        ext.sign(named_for(&ext)).unwrap_err(),
+        SignError::SignatureRejected
+    );
 }
 
 #[test]
@@ -107,5 +119,8 @@ fn debug_output_names_the_key_id_and_nothing_secret() {
     let calls = Arc::new(AtomicUsize::new(0));
     let ext = external("k1", fixture_key("k1"), calls);
     let shown = format!("{ext:?}");
-    assert!(shown.contains("ExternalSigner") && shown.contains("key_id"), "{shown}");
+    assert!(
+        shown.contains("ExternalSigner") && shown.contains("key_id"),
+        "{shown}"
+    );
 }

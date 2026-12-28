@@ -168,7 +168,13 @@ pub(crate) fn flag_value(b: bool) -> f64 {
 /// Registers every gauge without changing its value. Adding zero leaves a
 /// value another instance wrote in place, where `set(0.0)` would clear it.
 pub(crate) fn register_gauges() {
-    for name in [IN_FLIGHT, WAITING_ENGAGERS, CLUTCH_PRESSED, GEAR_EPOCH, HALTED] {
+    for name in [
+        IN_FLIGHT,
+        WAITING_ENGAGERS,
+        CLUTCH_PRESSED,
+        GEAR_EPOCH,
+        HALTED,
+    ] {
         metrics::gauge!(name).increment(0.0);
     }
 }
@@ -265,7 +271,12 @@ mod tests {
                 assert!(name.ends_with("_total"), "{name}");
             }
         }
-        for span in [SPAN_ENGAGE, SPAN_SHIFT, SPAN_OPERATOR_HALT, SPAN_OPERATOR_RESET] {
+        for span in [
+            SPAN_ENGAGE,
+            SPAN_SHIFT,
+            SPAN_OPERATOR_HALT,
+            SPAN_OPERATOR_RESET,
+        ] {
             assert!(span.starts_with("stack.transmission."), "{span}");
         }
     }

@@ -38,29 +38,50 @@ fn a_kernel_whose_key_is_held_by_a_separate_signer_admits_runs_and_writes_receip
             Ok(key.sign(message).to_bytes())
         }),
     );
-    let h = Builder::new(tmp.path()).receipt_signer(Box::new(signer)).start();
+    let h = Builder::new(tmp.path())
+        .receipt_signer(Box::new(signer))
+        .start();
     let result = h.admission.process(&request(&h));
     assert!(result.is_success(), "{result:?}");
     assert_eq!(h.runs.load(Ordering::SeqCst), 1);
-    assert!(calls.load(Ordering::SeqCst) >= 2, "at least the write-ahead and the terminal receipt were signed outside");
+    assert!(
+        calls.load(Ordering::SeqCst) >= 2,
+        "at least the write-ahead and the terminal receipt were signed outside"
+    );
 
     let exp = stack_receipt::Expectations {
         kernel_id: Some(KERNEL),
         audience: Some(KERNEL),
         ..stack_receipt::Expectations::default()
     };
-    let log = stack_receipt::verify_log_bytes(&std::fs::read(receipts_path(&h.dir)).unwrap(), &receipt_trust(), &exp);
+    let log = stack_receipt::verify_log_bytes(
+        &std::fs::read(receipts_path(&h.dir)).unwrap(),
+        &receipt_trust(),
+        &exp,
+    );
     assert!(log.findings.is_empty(), "{}", log.to_json());
 }
 
 #[test]
 fn when_the_separate_signer_is_down_the_kernel_refuses_and_nothing_runs() {
     let tmp = TempDir::new("ext-signer-down");
-    let signer = ExternalSigner::new(receipt_public_key(KERNEL), Box::new(|_| Err(ExternalSignFailure)));
-    let h = Builder::new(tmp.path()).receipt_signer(Box::new(signer)).start();
+    let signer = ExternalSigner::new(
+        receipt_public_key(KERNEL),
+        Box::new(|_| Err(ExternalSignFailure)),
+    );
+    let h = Builder::new(tmp.path())
+        .receipt_signer(Box::new(signer))
+        .start();
     let result = h.admission.process(&request(&h));
-    assert!(!result.is_success(), "a kernel that cannot sign must not succeed: {result:?}");
-    assert_eq!(h.runs.load(Ordering::SeqCst), 0, "the worker must not run without a write-ahead receipt");
+    assert!(
+        !result.is_success(),
+        "a kernel that cannot sign must not succeed: {result:?}"
+    );
+    assert_eq!(
+        h.runs.load(Ordering::SeqCst),
+        0,
+        "the worker must not run without a write-ahead receipt"
+    );
 }
 
 #[test]
@@ -75,7 +96,9 @@ fn when_the_separate_signer_answers_with_a_bad_signature_the_kernel_refuses_and_
             Ok(signature)
         }),
     );
-    let h = Builder::new(tmp.path()).receipt_signer(Box::new(signer)).start();
+    let h = Builder::new(tmp.path())
+        .receipt_signer(Box::new(signer))
+        .start();
     let result = h.admission.process(&request(&h));
     assert!(!result.is_success(), "{result:?}");
     assert_eq!(h.runs.load(Ordering::SeqCst), 0);

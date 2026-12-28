@@ -37,10 +37,12 @@ use sha2::{Digest, Sha256};
 use stack_authority::{Digest32, UseEvidence};
 
 use crate::record::{
-    check_text, Action, ActualAction, AppliedLimits, Assurance, Attempted, Authorized, CapabilityBinding, DecisionEvidence, Event,
-    ExecutionId, ExitObserved, FieldName, FrameStatus, GateOutcome, GatePosition, Handoff, NativeDigest, Observed,
-    LastStage, Outcome, Proposed, Provenance, ReceiptKeyId, Record, Recovered, Rejected, Subject, Terminal,
-    TerminalObserved, ValidationError, Verdict, WorkerBinding, MAX_ID_BYTES, MAX_OPERATION_BYTES, MAX_SEATS, MAX_TEXT_BYTES,
+    check_text, Action, ActualAction, AppliedLimits, Assurance, Attempted, Authorized,
+    CapabilityBinding, DecisionEvidence, Event, ExecutionId, ExitObserved, FieldName, FrameStatus,
+    GateOutcome, GatePosition, Handoff, LastStage, NativeDigest, Observed, Outcome, Proposed,
+    Provenance, ReceiptKeyId, Record, Recovered, Rejected, Subject, Terminal, TerminalObserved,
+    ValidationError, Verdict, WorkerBinding, MAX_ID_BYTES, MAX_OPERATION_BYTES, MAX_SEATS,
+    MAX_TEXT_BYTES,
 };
 
 /// The domain and version tag every canonical record starts with (format
@@ -179,7 +181,13 @@ impl Encoder {
     fn digest(&mut self, d: &Digest32) {
         self.raw(d.as_bytes());
     }
-    fn text(&mut self, field: FieldName, s: &str, min: usize, max: usize) -> Result<(), ValidationError> {
+    fn text(
+        &mut self,
+        field: FieldName,
+        s: &str,
+        min: usize,
+        max: usize,
+    ) -> Result<(), ValidationError> {
         check_text(field, s, min, max)?;
         // max is at most MAX_TEXT_BYTES, which fits in u16.
         self.u16(u16::try_from(s.len()).unwrap_or(u16::MAX));
@@ -288,7 +296,11 @@ fn encode_event(e: &mut Encoder, event: &Event) -> Result<(), ValidationError> {
             }
         }
         Event::Authorized(a) => {
-            e.u8(if a.use_evidence.is_some() { TAG_AUTHORIZED_EVIDENCED } else { TAG_AUTHORIZED });
+            e.u8(if a.use_evidence.is_some() {
+                TAG_AUTHORIZED_EVIDENCED
+            } else {
+                TAG_AUTHORIZED
+            });
             let c = &a.capability;
             e.digest(&c.cap_digest);
             e.id("capability.cap_id", &c.cap_id)?;
@@ -336,8 +348,17 @@ fn encode_event(e: &mut Encoder, event: &Event) -> Result<(), ValidationError> {
             });
         }
         Event::Attempted(a) => {
-            e.u8(if a.worker.is_some() { TAG_ATTEMPTED_WORKER } else { TAG_ATTEMPTED });
-            e.text("attempted.action", &a.action.operation, 1, MAX_OPERATION_BYTES)?;
+            e.u8(if a.worker.is_some() {
+                TAG_ATTEMPTED_WORKER
+            } else {
+                TAG_ATTEMPTED
+            });
+            e.text(
+                "attempted.action",
+                &a.action.operation,
+                1,
+                MAX_OPERATION_BYTES,
+            )?;
             e.text("attempted.action", &a.action.resource, 1, MAX_TEXT_BYTES)?;
             e.digest(&a.action.argument_digest);
             e.u64(a.started_at_ms);
@@ -355,7 +376,11 @@ fn encode_event(e: &mut Encoder, event: &Event) -> Result<(), ValidationError> {
             let Some((t, observed)) = event.terminal_parts() else {
                 return Ok(());
             };
-            e.u8(if observed.is_some() { TAG_TERMINAL_OBSERVED } else { TAG_TERMINAL });
+            e.u8(if observed.is_some() {
+                TAG_TERMINAL_OBSERVED
+            } else {
+                TAG_TERMINAL
+            });
             match &t.outcome {
                 Outcome::Completed {
                     exit_code,
@@ -445,29 +470,46 @@ struct Decoder<'a> {
 
 impl<'a> Decoder<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], DecodeError> {
-        let end = self.pos.checked_add(n).ok_or(DecodeError::Truncated(self.pos))?;
-        let s = self.b.get(self.pos..end).ok_or(DecodeError::Truncated(self.pos))?;
+        let end = self
+            .pos
+            .checked_add(n)
+            .ok_or(DecodeError::Truncated(self.pos))?;
+        let s = self
+            .b
+            .get(self.pos..end)
+            .ok_or(DecodeError::Truncated(self.pos))?;
         self.pos = end;
         Ok(s)
     }
     fn u8(&mut self) -> Result<u8, DecodeError> {
-        self.take(1)?.first().copied().ok_or(DecodeError::Truncated(self.pos))
+        self.take(1)?
+            .first()
+            .copied()
+            .ok_or(DecodeError::Truncated(self.pos))
     }
     fn u16(&mut self) -> Result<u16, DecodeError> {
         let s = self.take(2)?;
-        Ok(u16::from_be_bytes(<[u8; 2]>::try_from(s).map_err(|_| DecodeError::Truncated(self.pos))?))
+        Ok(u16::from_be_bytes(
+            <[u8; 2]>::try_from(s).map_err(|_| DecodeError::Truncated(self.pos))?,
+        ))
     }
     fn u32(&mut self) -> Result<u32, DecodeError> {
         let s = self.take(4)?;
-        Ok(u32::from_be_bytes(<[u8; 4]>::try_from(s).map_err(|_| DecodeError::Truncated(self.pos))?))
+        Ok(u32::from_be_bytes(
+            <[u8; 4]>::try_from(s).map_err(|_| DecodeError::Truncated(self.pos))?,
+        ))
     }
     fn u64(&mut self) -> Result<u64, DecodeError> {
         let s = self.take(8)?;
-        Ok(u64::from_be_bytes(<[u8; 8]>::try_from(s).map_err(|_| DecodeError::Truncated(self.pos))?))
+        Ok(u64::from_be_bytes(
+            <[u8; 8]>::try_from(s).map_err(|_| DecodeError::Truncated(self.pos))?,
+        ))
     }
     fn i32(&mut self) -> Result<i32, DecodeError> {
         let s = self.take(4)?;
-        Ok(i32::from_be_bytes(<[u8; 4]>::try_from(s).map_err(|_| DecodeError::Truncated(self.pos))?))
+        Ok(i32::from_be_bytes(
+            <[u8; 4]>::try_from(s).map_err(|_| DecodeError::Truncated(self.pos))?,
+        ))
     }
     fn arr32(&mut self) -> Result<[u8; 32], DecodeError> {
         let s = self.take(32)?;
@@ -599,7 +641,11 @@ fn decode_decision(d: &mut Decoder<'_>) -> Result<DecisionEvidence, DecodeError>
             digest: d.text("verdict.digest", 0, MAX_TEXT_BYTES)?,
         });
     }
-    Ok(DecisionEvidence { root, seats, verdicts })
+    Ok(DecisionEvidence {
+        root,
+        seats,
+        verdicts,
+    })
 }
 
 fn decode_event(d: &mut Decoder<'_>, version: u8) -> Result<Event, DecodeError> {
@@ -742,8 +788,12 @@ fn decode_event(d: &mut Decoder<'_>, version: u8) -> Result<Event, DecodeError> 
                 OUT_CRASHED => Outcome::Crashed { signal: d.i32()? },
                 OUT_SECCOMP => Outcome::SeccompViolation { signal: d.i32()? },
                 OUT_RESOURCE => Outcome::ResourceLimit { signal: d.i32()? },
-                OUT_RESULT_MISSING => Outcome::ResultMissing { exit_code: d.i32()? },
-                OUT_EXITED_NON_ZERO => Outcome::ExitedNonZero { exit_code: d.i32()? },
+                OUT_RESULT_MISSING => Outcome::ResultMissing {
+                    exit_code: d.i32()?,
+                },
+                OUT_EXITED_NON_ZERO => Outcome::ExitedNonZero {
+                    exit_code: d.i32()?,
+                },
                 OUT_RESULT_OVERSIZED => Outcome::ResultOversized,
                 OUT_INTERRUPTED => Outcome::Interrupted {
                     reason: d.text("terminal.reason", 1, MAX_TEXT_BYTES)?,
@@ -798,12 +848,14 @@ fn decode_event(d: &mut Decoder<'_>, version: u8) -> Result<Event, DecodeError> 
 /// have written, and `Some(bytes present)` otherwise.
 pub fn prefix_consistent(bytes: &[u8], sequence: u64, prev: &[u8; 32]) -> bool {
     // Any format version's tag may start the record being written.
-    [DOMAIN_TAG, DOMAIN_TAG_V2, DOMAIN_TAG_V3].into_iter().any(|tag| {
-        let mut expected = Vec::with_capacity(FIXED_PREFIX_BYTES);
-        expected.extend_from_slice(tag);
-        expected.extend_from_slice(&sequence.to_be_bytes());
-        expected.extend_from_slice(prev);
-        let n = bytes.len().min(FIXED_PREFIX_BYTES);
-        bytes.get(..n) == expected.get(..n)
-    })
+    [DOMAIN_TAG, DOMAIN_TAG_V2, DOMAIN_TAG_V3]
+        .into_iter()
+        .any(|tag| {
+            let mut expected = Vec::with_capacity(FIXED_PREFIX_BYTES);
+            expected.extend_from_slice(tag);
+            expected.extend_from_slice(&sequence.to_be_bytes());
+            expected.extend_from_slice(prev);
+            let n = bytes.len().min(FIXED_PREFIX_BYTES);
+            bytes.get(..n) == expected.get(..n)
+        })
 }

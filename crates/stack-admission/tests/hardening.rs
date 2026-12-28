@@ -35,7 +35,10 @@ fn control_a_reusable_capability_starts_the_same_action_twice_when_the_policy_al
     let cap = reusable_cap(&case);
     let first = h.process(payload_with(&case, &cap, "echo", RESOURCE));
     let second = h.process(payload_with(&case, &cap, "echo", RESOURCE));
-    assert!(first.is_success() && second.is_success(), "{first:?} / {second:?}");
+    assert!(
+        first.is_success() && second.is_success(),
+        "{first:?} / {second:?}"
+    );
     assert_eq!(h.runs(), 2, "one capability, two fresh envelopes, two runs");
 }
 
@@ -93,7 +96,10 @@ fn refused_reusable_capabilities_use_no_slot_in_the_use_store() {
     let mut payload = honest_payload(&case, "echo");
     payload["args"] = Value::Null;
     let r = h.process(payload);
-    assert!(r.is_success(), "an honest request after three refusals: {r:?}");
+    assert!(
+        r.is_success(),
+        "an honest request after three refusals: {r:?}"
+    );
     assert_eq!(h.runs(), 1);
 }
 
@@ -114,7 +120,14 @@ fn arguments_are_refused_before_anything_is_recorded_when_the_policy_says_so() {
     let dir = TempDir::new("hardening-args-refused");
     let h = Builder::new(dir.path()).policy(strict_policy()).start();
     let case = all_pass();
-    for args in [json!({"k": 1}), json!([]), json!([1]), json!("x"), json!(0), json!(false)] {
+    for args in [
+        json!({"k": 1}),
+        json!([]),
+        json!([1]),
+        json!("x"),
+        json!(0),
+        json!(false),
+    ] {
         let mut payload = honest_payload(&case, "echo");
         payload["args"] = args.clone();
         let r = h.refusal(payload);

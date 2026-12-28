@@ -16,20 +16,22 @@ use ed25519_dalek::{Signer, SigningKey};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use stack_admission::{
-    Admission, AdmissionResult, BuildError, ExecutionLimits, Executor, ExecutorError, KernelPolicy, ObservedRun, Parts, Refused, RunReport,
-    SandboxedExecutor, SupervisedExecutor, WorkerConfig, WorkerKind,
+    Admission, AdmissionResult, BuildError, ExecutionLimits, Executor, ExecutorError, KernelPolicy,
+    ObservedRun, Parts, Refused, RunReport, SandboxedExecutor, SupervisedExecutor, WorkerConfig,
+    WorkerKind,
 };
 use stack_authority::{
-    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, Capability, Digest32, FileUseStore, KeyId, KeyStatus,
-    KeyStatusSource, ManualClock, PublicKey, Purpose, ResourceScope, RevocationList, TrustAnchor, TrustSet, NONCE_BYTES,
+    ActionRequest, Authority, AuthorityConfig, AuthorizedAction, Capability, Digest32,
+    FileUseStore, KeyId, KeyStatus, KeyStatusSource, ManualClock, PublicKey, Purpose,
+    ResourceScope, RevocationList, TrustAnchor, TrustSet, NONCE_BYTES,
 };
 use stack_receipt::{
-    Expectations, FileReceiptLog, LogVerification, Provenance, ReceiptKeyAnchor, ReceiptLog, ReceiptPublicKey,
-    ReceiptSigner, Stage as ReceiptStage, State, TrustedReceiptKeys,
+    Expectations, FileReceiptLog, LogVerification, Provenance, ReceiptKeyAnchor, ReceiptLog,
+    ReceiptPublicKey, ReceiptSigner, Stage as ReceiptStage, State, TrustedReceiptKeys,
 };
 use stack_trident::{
-    seal_for, EnvelopeDraft, FileStore, GateOutcome, GatePosition, KeyMeta, KeyPurpose, KeyRing, Nonce, SecretKey,
-    StartError, StoreError, TridentConfig,
+    seal_for, EnvelopeDraft, FileStore, GateOutcome, GatePosition, KeyMeta, KeyPurpose, KeyRing,
+    Nonce, SecretKey, StartError, StoreError, TridentConfig,
 };
 
 /// The real executor for tests: the worker program this build compiled, the
@@ -40,8 +42,10 @@ pub fn test_executor() -> SupervisedExecutor {
     let executor = SupervisedExecutor::new(WorkerConfig {
         worker_path: PathBuf::from(stack_ffi::WORKER_BUILD_PATH),
         worker_sha256: Some(
-            stack_ffi::worker_image_sha256(&std::ffi::CString::new(stack_ffi::WORKER_BUILD_PATH).expect("no NUL"))
-                .expect("hash the worker build"),
+            stack_ffi::worker_image_sha256(
+                &std::ffi::CString::new(stack_ffi::WORKER_BUILD_PATH).expect("no NUL"),
+            )
+            .expect("hash the worker build"),
         ),
         context_id: 0,
         required_capabilities: 0x01,
@@ -49,7 +53,9 @@ pub fn test_executor() -> SupervisedExecutor {
         reap_timeout_ns: 0,
     })
     .expect("the test worker is usable");
-    GRANT.call_once(|| stack_ffi::host_set_capabilities(0x01, 0, 0, 0).expect("grant the test capability"));
+    GRANT.call_once(|| {
+        stack_ffi::host_set_capabilities(0x01, 0, 0, 0).expect("grant the test capability")
+    });
     executor
 }
 
@@ -109,16 +115,27 @@ pub fn receipt_public_key(label: &str) -> ReceiptPublicKey {
 /// auditor; nothing the producer said goes into it.
 pub fn receipt_trust() -> TrustedReceiptKeys {
     let mut t = TrustedReceiptKeys::new(16);
-    t.insert(ReceiptKeyAnchor::new(KERNEL, receipt_public_key(KERNEL), T0 - DAY, T0 + DAY).unwrap())
-        .unwrap();
+    t.insert(
+        ReceiptKeyAnchor::new(KERNEL, receipt_public_key(KERNEL), T0 - DAY, T0 + DAY).unwrap(),
+    )
+    .unwrap();
     t
 }
 
 /// A trust set holding `ISSUER` under the fixture key `ISSUER`.
 pub fn issuer_trust() -> TrustSet {
     let mut ts = TrustSet::new(16);
-    ts.insert(TrustAnchor::new(ISSUER, issuer_public_key(ISSUER), Purpose::CapabilityIssuer, T0 - DAY, T0 + DAY).unwrap())
-        .unwrap();
+    ts.insert(
+        TrustAnchor::new(
+            ISSUER,
+            issuer_public_key(ISSUER),
+            Purpose::CapabilityIssuer,
+            T0 - DAY,
+            T0 + DAY,
+        )
+        .unwrap(),
+    )
+    .unwrap();
     ts
 }
 
@@ -140,9 +157,15 @@ pub fn sender_ring() -> KeyRing {
 
 /// Every case of `tests/fixtures/cns-governed-decisions.json`.
 pub fn load_cases() -> Vec<Value> {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cns-governed-decisions.json");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/cns-governed-decisions.json"
+    );
     let file: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
-    assert_eq!(file["schema"].as_str(), Some("stack-admission-cns-governed-decisions/1"));
+    assert_eq!(
+        file["schema"].as_str(),
+        Some("stack-admission-cns-governed-decisions/1")
+    );
     assert_eq!(file["cns_commit"].as_str(), Some(CNS_COMMIT));
     file["cases"].as_array().unwrap().clone()
 }
@@ -177,7 +200,10 @@ pub fn policy() -> KernelPolicy {
         audience: KERNEL.into(),
         required_seats: vec!["Governance_Gateway:door".into(), "DIT:judge".into()],
         seat_positions: BTreeMap::from([
-            ("Governance_Gateway:door".to_owned(), stack_receipt::GatePosition::Alpha),
+            (
+                "Governance_Gateway:door".to_owned(),
+                stack_receipt::GatePosition::Alpha,
+            ),
             ("DIT:judge".to_owned(), stack_receipt::GatePosition::Omega),
         ]),
         operations: BTreeMap::from([
@@ -235,12 +261,22 @@ impl CountingExecutor {
 }
 
 impl Executor for CountingExecutor {
-    fn run(&self, kind: WorkerKind, limits: &ExecutionLimits, args: &[u8]) -> Result<RunReport, ExecutorError> {
+    fn run(
+        &self,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+        args: &[u8],
+    ) -> Result<RunReport, ExecutorError> {
         self.note_run();
         self.inner.run(kind, limits, args)
     }
 
-    fn run_observed(&self, kind: WorkerKind, limits: &ExecutionLimits, args: &[u8]) -> Result<ObservedRun, ExecutorError> {
+    fn run_observed(
+        &self,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+        args: &[u8],
+    ) -> Result<ObservedRun, ExecutorError> {
         self.note_run();
         self.inner.run_observed(kind, limits, args)
     }
@@ -264,10 +300,15 @@ impl Executor for CountingExecutor {
         args: &[u8],
     ) -> Result<ObservedRun, ExecutorError> {
         self.note_run();
-        self.inner.run_observed_authorized(authorization, kind, limits, args)
+        self.inner
+            .run_observed_authorized(authorization, kind, limits, args)
     }
 
-    fn worker_binding(&self, kind: WorkerKind, limits: &ExecutionLimits) -> Option<stack_receipt::WorkerBinding> {
+    fn worker_binding(
+        &self,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+    ) -> Option<stack_receipt::WorkerBinding> {
         self.inner.worker_binding(kind, limits)
     }
 }
@@ -278,7 +319,12 @@ impl Executor for CountingExecutor {
 pub struct ScriptedExecutor(pub Result<RunReport, ExecutorError>);
 
 impl Executor for ScriptedExecutor {
-    fn run(&self, _: WorkerKind, _: &ExecutionLimits, _: &[u8]) -> Result<RunReport, ExecutorError> {
+    fn run(
+        &self,
+        _: WorkerKind,
+        _: &ExecutionLimits,
+        _: &[u8],
+    ) -> Result<RunReport, ExecutorError> {
         self.0.clone()
     }
 }
@@ -294,7 +340,8 @@ pub struct FailingFileLog {
 
 impl FailingFileLog {
     pub fn open(dir: &Path, fail_on: &[usize]) -> Self {
-        let inner = FileReceiptLog::open(receipts_path(dir), KERNEL, &[receipt_public_key(KERNEL)]).unwrap();
+        let inner = FileReceiptLog::open(receipts_path(dir), KERNEL, &[receipt_public_key(KERNEL)])
+            .unwrap();
         Self {
             inner,
             fail_on: fail_on.to_vec(),
@@ -310,7 +357,10 @@ impl ReceiptLog for FailingFileLog {
     fn head(&self) -> Result<stack_receipt::Head, stack_receipt::LogError> {
         self.inner.head()
     }
-    fn append(&mut self, record: &stack_receipt::SignedRecord) -> Result<(), stack_receipt::LogError> {
+    fn append(
+        &mut self,
+        record: &stack_receipt::SignedRecord,
+    ) -> Result<(), stack_receipt::LogError> {
         self.calls += 1;
         if self.fail_on.contains(&self.calls) {
             return Err(stack_receipt::LogError::Poisoned);
@@ -320,7 +370,9 @@ impl ReceiptLog for FailingFileLog {
     fn is_durable(&self) -> bool {
         self.inner.is_durable()
     }
-    fn acknowledged_records(&self) -> Result<Vec<stack_receipt::SignedRecord>, stack_receipt::LogError> {
+    fn acknowledged_records(
+        &self,
+    ) -> Result<Vec<stack_receipt::SignedRecord>, stack_receipt::LogError> {
         self.inner.acknowledged_records()
     }
 }
@@ -337,7 +389,10 @@ impl TempDir {
     pub fn new(label: &str) -> Self {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, Ordering::SeqCst);
-        let dir = std::env::temp_dir().join(format!("stack-admission-test-{}-{n}-{label}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!(
+            "stack-admission-test-{}-{n}-{label}",
+            std::process::id()
+        ));
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
     }
@@ -393,7 +448,9 @@ pub struct AllowEveryKey(pub Arc<ManualClock>);
 
 impl KeyStatusSource for AllowEveryKey {
     fn status(&self, _issuer_id: &str, _key_id: &KeyId) -> KeyStatus {
-        KeyStatus::Allowed { as_of_ms: stack_authority::Clock::now_unix_ms(self.0.as_ref()) }
+        KeyStatus::Allowed {
+            as_of_ms: stack_authority::Clock::now_unix_ms(self.0.as_ref()),
+        }
     }
 }
 
@@ -506,22 +563,33 @@ impl Builder {
         let receipt_log: Box<dyn ReceiptLog> = match self.receipt_log {
             Some(l) => l,
             None => Box::new(
-                FileReceiptLog::open(receipts_path(&self.dir), &self.policy.kernel_id, &[receipt_public_key(KERNEL)])
-                    .map_err(|e| BuildError::Recorder(e.into()))?,
+                FileReceiptLog::open(
+                    receipts_path(&self.dir),
+                    &self.policy.kernel_id,
+                    &[receipt_public_key(KERNEL)],
+                )
+                .map_err(|e| BuildError::Recorder(e.into()))?,
             ),
         };
         let replay_store: Box<dyn stack_trident::ReplayStore> = match self.replay_store {
             Some(s) => s,
             None => Box::new(
-                FileStore::open(self.replay.clone().unwrap_or_else(|| replay_path(&self.dir)))
-                    .map_err(stack_trident::StartError::from)?,
+                FileStore::open(
+                    self.replay
+                        .clone()
+                        .unwrap_or_else(|| replay_path(&self.dir)),
+                )
+                .map_err(stack_trident::StartError::from)?,
             ),
         };
         let use_store: Box<dyn stack_authority::UseStore> = match self.use_store {
             Some(s) => s,
             None => Box::new(
-                FileUseStore::open(self.uses.clone().unwrap_or_else(|| uses_path(&self.dir)), 1024)
-                    .map_err(|_| BuildError::UseStoreNotDurable)?,
+                FileUseStore::open(
+                    self.uses.clone().unwrap_or_else(|| uses_path(&self.dir)),
+                    1024,
+                )
+                .map_err(|_| BuildError::UseStoreNotDurable)?,
             ),
         };
         let parts = Parts {
@@ -529,12 +597,16 @@ impl Builder {
             keyring: sender_ring(),
             replay_store,
             trust: self.trust,
-            key_status: self.key_status.unwrap_or_else(|| Box::new(AllowEveryKey(self.clock.clone()))),
+            key_status: self
+                .key_status
+                .unwrap_or_else(|| Box::new(AllowEveryKey(self.clock.clone()))),
             max_key_status_age_ms: self.key_status_max_age_ms,
             revocations: RevocationList::new(1024),
             use_store,
             receipt_log,
-            receipt_signer: self.receipt_signer.unwrap_or_else(|| Box::new(receipt_signer(KERNEL))),
+            receipt_signer: self
+                .receipt_signer
+                .unwrap_or_else(|| Box::new(receipt_signer(KERNEL))),
             executor: SandboxedExecutor::unsandboxed_for_tests(executor),
             clock: self.clock.clone(),
         };
@@ -560,8 +632,13 @@ impl Builder {
     /// retries, printing how long it waited whenever it had to.
     pub fn start_after_release(self) -> Harness {
         let skew = self.trident.max_future_skew_ms;
-        let (dir, clock, policy, trident, trust) =
-            (self.dir.clone(), Arc::clone(&self.clock), self.policy.clone(), self.trident.clone(), self.trust.clone());
+        let (dir, clock, policy, trident, trust) = (
+            self.dir.clone(),
+            Arc::clone(&self.clock),
+            self.policy.clone(),
+            self.trident.clone(),
+            self.trust.clone(),
+        );
         let first = self.build();
         let h = match first {
             Ok(h) => h,
@@ -570,12 +647,24 @@ impl Builder {
                 let mut last = e;
                 loop {
                     assert!(
-                        matches!(last, BuildError::Trident(StartError::Store(StoreError::Locked { .. })) | BuildError::Recorder(_) | BuildError::UseStoreNotDurable),
+                        matches!(
+                            last,
+                            BuildError::Trident(StartError::Store(StoreError::Locked { .. }))
+                                | BuildError::Recorder(_)
+                                | BuildError::UseStoreNotDurable
+                        ),
                         "the restart failed for a reason other than a lock: {last}"
                     );
-                    assert!(begun.elapsed() < std::time::Duration::from_secs(10), "stores still locked after 10 s: {last}");
+                    assert!(
+                        begun.elapsed() < std::time::Duration::from_secs(10),
+                        "stores still locked after 10 s: {last}"
+                    );
                     std::thread::sleep(std::time::Duration::from_millis(5));
-                    let retry = Builder::new(&dir).clock(Arc::clone(&clock)).policy(policy.clone()).trident(trident.clone()).trust(trust.clone());
+                    let retry = Builder::new(&dir)
+                        .clock(Arc::clone(&clock))
+                        .policy(policy.clone())
+                        .trident(trident.clone())
+                        .trust(trust.clone());
                     match retry.build() {
                         Ok(h) => {
                             println!("observed: stores were locked for {:?} after the previous kernel was dropped", begun.elapsed());
@@ -594,7 +683,9 @@ impl Builder {
     /// epoch floor so fresh envelopes are accepted.
     pub fn start(self) -> Harness {
         let skew = self.trident.max_future_skew_ms;
-        let h = self.build().unwrap_or_else(|e| panic!("harness failed to start: {e}"));
+        let h = self
+            .build()
+            .unwrap_or_else(|e| panic!("harness failed to start: {e}"));
         h.clock.advance(skew + 1);
         h
     }
@@ -651,7 +742,13 @@ impl Harness {
         self.envelope_with(payload, KERNEL, GateOutcome::Pass, seq)
     }
 
-    fn envelope_with(&self, payload: Value, audience: &str, outcome: GateOutcome, seq: u64) -> Vec<u8> {
+    fn envelope_with(
+        &self,
+        payload: Value,
+        audience: &str,
+        outcome: GateOutcome,
+        seq: u64,
+    ) -> Vec<u8> {
         let env = seal_for(
             EnvelopeDraft {
                 sequence: seq,
@@ -714,7 +811,9 @@ impl Harness {
     pub fn assert_rejected_recorded(&self, refused: &Refused) {
         assert!(refused.recorded, "refusal was not recorded: {refused:?}");
         assert_eq!(refused.record_error, None);
-        let id = refused.execution_id.expect("a recorded refusal has an execution id");
+        let id = refused
+            .execution_id
+            .expect("a recorded refusal has an execution id");
         let v = self.verify_log(Expectations::default());
         let e = v
             .executions
@@ -777,11 +876,21 @@ impl CapSpec {
     /// subject under the case's root, for `operation` on exactly
     /// `resource`, valid from `T0` for one hour.
     pub fn for_case(case: &Value, operation: &str, resource: &str) -> Self {
-        Self::for_digests(case_subject_digest(case), case_root(case), operation, resource)
+        Self::for_digests(
+            case_subject_digest(case),
+            case_root(case),
+            operation,
+            resource,
+        )
     }
 
     /// As [`CapSpec::for_case`] with explicit digests.
-    pub fn for_digests(subject_digest: Digest32, decision_root: Digest32, operation: &str, resource: &str) -> Self {
+    pub fn for_digests(
+        subject_digest: Digest32,
+        decision_root: Digest32,
+        operation: &str,
+        resource: &str,
+    ) -> Self {
         let n = CAP_COUNTER.fetch_add(1, Ordering::SeqCst);
         Self {
             cap_id: format!("cap-{n:04}"),

@@ -21,11 +21,12 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use common::*;
-use stack_trident::{
-    seal, AcceptRecord, Clock, EnvelopeDraft, Fingerprint, GateOutcome, GatePosition, HandoffEnvelope, KeyRing,
-    ManualClock, Nonce, ReasonCode, ReplayStore, RestoredState, SecretKey, StoreError, Trident, TridentConfig, Verdict,
-};
 use stack_trident::store::{RestoredNonce, RestoredSender};
+use stack_trident::{
+    seal, AcceptRecord, Clock, EnvelopeDraft, Fingerprint, GateOutcome, GatePosition,
+    HandoffEnvelope, KeyRing, ManualClock, Nonce, ReasonCode, ReplayStore, RestoredState,
+    SecretKey, StoreError, Trident, TridentConfig, Verdict,
+};
 
 // ---------------------------------------------------------------------------
 // A store over shared in-process state (test only)
@@ -50,7 +51,9 @@ impl SharedStore {
         let mut nonces: HashMap<(Fingerprint, Nonce), u64> = HashMap::new();
         let mut high_water_ms = 0;
         for r in &st.records {
-            let e = senders.entry(r.sender).or_insert((r.sequence, r.accepted_at_unix_ms));
+            let e = senders
+                .entry(r.sender)
+                .or_insert((r.sequence, r.accepted_at_unix_ms));
             e.0 = e.0.max(r.sequence);
             e.1 = e.1.max(r.accepted_at_unix_ms);
             let n = nonces.entry((r.sender, r.nonce)).or_insert(0);
@@ -60,11 +63,13 @@ impl SharedStore {
         RestoredState {
             senders: senders
                 .into_iter()
-                .map(|(sender, (last_sequence, last_accepted_at_unix_ms))| RestoredSender {
-                    sender,
-                    last_sequence,
-                    last_accepted_at_unix_ms,
-                })
+                .map(
+                    |(sender, (last_sequence, last_accepted_at_unix_ms))| RestoredSender {
+                        sender,
+                        last_sequence,
+                        last_accepted_at_unix_ms,
+                    },
+                )
                 .collect(),
             nonces: nonces
                 .into_iter()
@@ -96,10 +101,13 @@ impl ReplayStore for SharedStore {
         // record ever committed.
         let mut st = self.0.lock().unwrap();
         let mine = st.records.iter().filter(|r| r.sender == record.sender);
-        let nonce_consumed = mine
-            .clone()
-            .any(|r| r.nonce == record.nonce && r.nonce_expires_at_unix_ms > record.accepted_at_unix_ms);
-        let stored_sequence = mine.map(|r| r.sequence).max().filter(|s| record.sequence <= *s);
+        let nonce_consumed = mine.clone().any(|r| {
+            r.nonce == record.nonce && r.nonce_expires_at_unix_ms > record.accepted_at_unix_ms
+        });
+        let stored_sequence = mine
+            .map(|r| r.sequence)
+            .max()
+            .filter(|s| record.sequence <= *s);
         let epoch_floor_ms = Some(st.epoch_floor_ms).filter(|f| record.issued_at_unix_ms < *f);
         if nonce_consumed || stored_sequence.is_some() || epoch_floor_ms.is_some() {
             return Err(StoreError::Conflict {
@@ -116,8 +124,16 @@ impl ReplayStore for SharedStore {
         false
     }
 
-    fn record_quarantine(&mut self, sender: &Fingerprint, since_unix_ms: u64) -> Result<(), StoreError> {
-        self.0.lock().unwrap().quarantined.insert(*sender, since_unix_ms);
+    fn record_quarantine(
+        &mut self,
+        sender: &Fingerprint,
+        since_unix_ms: u64,
+    ) -> Result<(), StoreError> {
+        self.0
+            .lock()
+            .unwrap()
+            .quarantined
+            .insert(*sender, since_unix_ms);
         Ok(())
     }
 
@@ -149,7 +165,13 @@ fn cfg() -> TridentConfig {
 }
 
 fn start(store: &SharedStore, clock: &Arc<ManualClock>) -> Trident {
-    Trident::new_with_store(cfg(), ring(), Arc::clone(clock) as Arc<dyn Clock>, Box::new(store.clone())).unwrap()
+    Trident::new_with_store(
+        cfg(),
+        ring(),
+        Arc::clone(clock) as Arc<dyn Clock>,
+        Box::new(store.clone()),
+    )
+    .unwrap()
 }
 
 /// Two verifiers on one shared store, both started at `T0`, with the clock
@@ -203,7 +225,11 @@ fn two_verifiers_sharing_one_store_accept_the_same_envelope_at_most_once() {
         accepted, 1,
         "the same envelope was accepted by both verifiers sharing one store: second verdict {second:?}"
     );
-    assert_eq!(store.accepted(), 1, "the store recorded more than one acceptance");
+    assert_eq!(
+        store.accepted(),
+        1,
+        "the store recorded more than one acceptance"
+    );
     assert!(matches!(second, Verdict::Refused(_)));
 }
 
@@ -220,7 +246,9 @@ fn shared_store_conforms() {
 fn shared_store_conforms_when_reached_through_many_handles() {
     common::conformance::replay_store_shared_conformance(|n| {
         let store = SharedStore::default();
-        (0..n).map(|_| Box::new(store.clone()) as Box<dyn ReplayStore>).collect()
+        (0..n)
+            .map(|_| Box::new(store.clone()) as Box<dyn ReplayStore>)
+            .collect()
     });
 }
 
@@ -235,7 +263,11 @@ fn two_verifiers_racing_one_envelope_accept_it_exactly_once() {
         let barrier = Arc::new(std::sync::Barrier::new(16));
         let threads: Vec<_> = (0..16)
             .map(|i| {
-                let tr = if i % 2 == 0 { Arc::clone(&a) } else { Arc::clone(&b) };
+                let tr = if i % 2 == 0 {
+                    Arc::clone(&a)
+                } else {
+                    Arc::clone(&b)
+                };
                 let (env, barrier) = (Arc::clone(&env), Arc::clone(&barrier));
                 std::thread::spawn(move || {
                     barrier.wait();
@@ -243,8 +275,15 @@ fn two_verifiers_racing_one_envelope_accept_it_exactly_once() {
                 })
             })
             .collect();
-        let accepted = threads.into_iter().map(|t| t.join().unwrap()).filter(|x| *x).count();
-        assert_eq!(accepted, 1, "round {round}: accepted {accepted} times across two verifiers");
+        let accepted = threads
+            .into_iter()
+            .map(|t| t.join().unwrap())
+            .filter(|x| *x)
+            .count();
+        assert_eq!(
+            accepted, 1,
+            "round {round}: accepted {accepted} times across two verifiers"
+        );
         assert_eq!(store.accepted(), 1, "round {round}");
     }
 }
@@ -259,9 +298,17 @@ fn a_store_conflict_refuses_with_the_matching_reason_and_does_not_poison_memory(
     assert!(a.verify(&env).is_accepted());
     let hw_before = b.high_water_ms().unwrap();
     let v = b.verify(&env);
-    assert_eq!(v.reasons(), &[ReasonCode::Replay, ReasonCode::SequenceNotIncreasing], "{v:?}");
+    assert_eq!(
+        v.reasons(),
+        &[ReasonCode::Replay, ReasonCode::SequenceNotIncreasing],
+        "{v:?}"
+    );
     assert_eq!(v.outcome(), GateOutcome::TerminalBreach);
-    assert_eq!(b.high_water_ms().unwrap(), hw_before, "a refused envelope moved the high-water mark");
+    assert_eq!(
+        b.high_water_ms().unwrap(),
+        hw_before,
+        "a refused envelope moved the high-water mark"
+    );
     // The refusal did not teach B a false sequence or nonce: the next
     // envelope from the same sender is accepted by B.
     clock.advance(1);
@@ -284,7 +331,11 @@ fn an_epoch_floor_raised_by_one_verifier_binds_the_other_through_the_store() {
     assert_eq!(v.reasons(), &[ReasonCode::IssuedBeforeEpoch], "{v:?}");
     // A verifier started later on the same store starts at that floor.
     let c = start(&store, &clock);
-    assert!(c.verify(&before).refusal().unwrap().has(ReasonCode::IssuedBeforeEpoch));
+    assert!(c
+        .verify(&before)
+        .refusal()
+        .unwrap()
+        .has(ReasonCode::IssuedBeforeEpoch));
     clock.advance(cfg().max_future_skew_ms + 1);
     assert!(b.verify(&sealed(2, &clock)).is_accepted());
 }
@@ -318,12 +369,25 @@ fn a_duplicate_sequence_across_two_verifiers_is_refused() {
     clock.advance(1);
     // Fresh nonce, fresh time, the same sequence: only the store knows.
     let same = sealed_at(&fixture_key("a"), 5, nonce_for(50), clock.now_unix_ms());
-    assert_eq!(b.verify(&same).reasons(), &[ReasonCode::SequenceNotIncreasing]);
+    assert_eq!(
+        b.verify(&same).reasons(),
+        &[ReasonCode::SequenceNotIncreasing]
+    );
     let lower = sealed_at(&fixture_key("a"), 4, nonce_for(40), clock.now_unix_ms());
-    assert_eq!(b.verify(&lower).reasons(), &[ReasonCode::SequenceNotIncreasing]);
+    assert_eq!(
+        b.verify(&lower).reasons(),
+        &[ReasonCode::SequenceNotIncreasing]
+    );
     assert_eq!(store.accepted(), 1);
     // Sender B is independent of sender A.
-    assert!(b.verify(&sealed_at(&fixture_key("b"), 5, nonce_for(5), clock.now_unix_ms())).is_accepted());
+    assert!(b
+        .verify(&sealed_at(
+            &fixture_key("b"),
+            5,
+            nonce_for(5),
+            clock.now_unix_ms()
+        ))
+        .is_accepted());
 }
 
 #[test]

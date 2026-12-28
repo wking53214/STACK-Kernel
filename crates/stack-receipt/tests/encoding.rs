@@ -7,9 +7,9 @@ mod common;
 use common::*;
 use stack_receipt::encode::{prefix_consistent, FIXED_PREFIX_BYTES};
 use stack_receipt::{
-    canonical_bytes, decode_record, genesis_hash, record_hash, Assurance, DecodeError, Event, ExecutionId,
-    GateOutcome, GatePosition, Outcome, Problem, ReceiptKeyId, Record, ValidationError, DOMAIN_TAG, MAX_ID_BYTES,
-    MAX_RECORD_BYTES, MAX_SEATS, MAX_TEXT_BYTES,
+    canonical_bytes, decode_record, genesis_hash, record_hash, Assurance, DecodeError, Event,
+    ExecutionId, GateOutcome, GatePosition, Outcome, Problem, ReceiptKeyId, Record,
+    ValidationError, DOMAIN_TAG, MAX_ID_BYTES, MAX_RECORD_BYTES, MAX_SEATS, MAX_TEXT_BYTES,
 };
 
 fn hash_of(r: &Record) -> [u8; 32] {
@@ -43,7 +43,11 @@ fn every_event_and_outcome_round_trips_exactly() {
         events.push(Event::Proposed(p));
     }
     for (i, event) in events.into_iter().enumerate() {
-        let r = record(u64::try_from(i).unwrap() + 1, [u8::try_from(i).unwrap(); 32], event);
+        let r = record(
+            u64::try_from(i).unwrap() + 1,
+            [u8::try_from(i).unwrap(); 32],
+            event,
+        );
         let bytes = canonical_bytes(&r).unwrap();
         let back = decode_record(&bytes).unwrap();
         assert_eq!(back, r);
@@ -55,13 +59,20 @@ fn every_event_and_outcome_round_trips_exactly() {
 fn genesis_and_record_hashes_are_domain_separated_full_sha256() {
     use sha2::{Digest, Sha256};
     let g = genesis_hash();
-    assert_eq!(g, <[u8; 32]>::from(Sha256::digest(b"stack-receipt/genesis/1\n")));
+    assert_eq!(
+        g,
+        <[u8; 32]>::from(Sha256::digest(b"stack-receipt/genesis/1\n"))
+    );
     let bytes = canonical_bytes(&record(1, g, proposed())).unwrap();
     let mut h = Sha256::new();
     h.update(b"stack-receipt/record-hash/1\n");
     h.update(&bytes);
     assert_eq!(record_hash(&bytes), <[u8; 32]>::from(h.finalize()));
-    assert_ne!(record_hash(&bytes), <[u8; 32]>::from(Sha256::digest(&bytes)), "no bare sha256");
+    assert_ne!(
+        record_hash(&bytes),
+        <[u8; 32]>::from(Sha256::digest(&bytes)),
+        "no bare sha256"
+    );
 }
 
 /// One mutation per field of the four honest records. Every mutation must
@@ -77,12 +88,22 @@ fn mutations() -> Vec<(&'static str, Record)> {
     push("kernel_id", &|r| r.kernel_id = "kernel-2".into());
     push("sequence", &|r| r.sequence = 2);
     push("prev_hash", &|r| r.prev_hash = [1; 32]);
-    push("execution_id", &|r| r.execution_id = ExecutionId::from_bytes([0x12; 16]));
+    push("execution_id", &|r| {
+        r.execution_id = ExecutionId::from_bytes([0x12; 16])
+    });
     push("recorded_at_ms", &|r| r.recorded_at_ms += 1);
-    push("key_id", &|r| r.key_id = ReceiptKeyId::from_bytes([0x78; 32]));
-    push("provenance.component", &|r| r.provenance.component = "other".into());
-    push("provenance.version", &|r| r.provenance.version = "0.2.0".into());
-    push("provenance.host_id", &|r| r.provenance.host_id = "host-2".into());
+    push("key_id", &|r| {
+        r.key_id = ReceiptKeyId::from_bytes([0x78; 32])
+    });
+    push("provenance.component", &|r| {
+        r.provenance.component = "other".into()
+    });
+    push("provenance.version", &|r| {
+        r.provenance.version = "0.2.0".into()
+    });
+    push("provenance.host_id", &|r| {
+        r.provenance.host_id = "host-2".into()
+    });
     push("event.stage", &|r| r.event = authorized());
     let prop = |r: &mut Record, f: &dyn Fn(&mut stack_receipt::Proposed)| {
         if let Event::Proposed(p) = &mut r.event {
@@ -91,42 +112,108 @@ fn mutations() -> Vec<(&'static str, Record)> {
             panic!("not proposed");
         }
     };
-    push("subject.identity", &|r| prop(r, &|p| p.subject.identity = "invoice-43".into()));
-    push("subject.digest", &|r| prop(r, &|p| p.subject.digest = d(0x23)));
-    push("decision.root", &|r| prop(r, &|p| p.decision.root = d(0x44)));
-    push("decision.seats.order", &|r| prop(r, &|p| p.decision.seats.reverse()));
-    push("decision.seats.name", &|r| prop(r, &|p| p.decision.seats[0] = "DGK:door".into()));
-    push("decision.seats.removed", &|r| prop(r, &|p| {
-        p.decision.seats.pop();
-    }));
-    push("decision.seats.added", &|r| prop(r, &|p| p.decision.seats.push("CNS:same_subject".into())));
-    push("decision.verdicts.order", &|r| prop(r, &|p| p.decision.verdicts.reverse()));
-    push("decision.verdicts.removed", &|r| prop(r, &|p| {
-        p.decision.verdicts.pop();
-    }));
-    push("decision.verdicts.added", &|r| prop(r, &|p| {
-        let v = p.decision.verdicts[0].clone();
-        p.decision.verdicts.push(v);
-    }));
-    push("verdict.gate", &|r| prop(r, &|p| p.decision.verdicts[0].gate = "gate".into()));
-    push("verdict.position", &|r| prop(r, &|p| p.decision.verdicts[0].position = GatePosition::Omega));
-    push("verdict.outcome.retry", &|r| prop(r, &|p| p.decision.verdicts[0].outcome = GateOutcome::Retry));
-    push("verdict.outcome.breach", &|r| prop(r, &|p| p.decision.verdicts[0].outcome = GateOutcome::TerminalBreach));
-    push("verdict.subject", &|r| prop(r, &|p| p.decision.verdicts[0].subject = "x".into()));
-    push("verdict.subject.empty", &|r| prop(r, &|p| p.decision.verdicts[0].subject = String::new()));
-    push("verdict.digest", &|r| prop(r, &|p| p.decision.verdicts[0].digest = d(0x34).to_hex()));
-    push("verdict.digest.empty", &|r| prop(r, &|p| p.decision.verdicts[0].digest = String::new()));
-    push("proposed.action.operation", &|r| prop(r, &|p| p.action.operation = "write".into()));
-    push("proposed.action.resource", &|r| prop(r, &|p| p.action.resource = "/data/b".into()));
+    push("subject.identity", &|r| {
+        prop(r, &|p| p.subject.identity = "invoice-43".into())
+    });
+    push("subject.digest", &|r| {
+        prop(r, &|p| p.subject.digest = d(0x23))
+    });
+    push("decision.root", &|r| {
+        prop(r, &|p| p.decision.root = d(0x44))
+    });
+    push("decision.seats.order", &|r| {
+        prop(r, &|p| p.decision.seats.reverse())
+    });
+    push("decision.seats.name", &|r| {
+        prop(r, &|p| p.decision.seats[0] = "DGK:door".into())
+    });
+    push("decision.seats.removed", &|r| {
+        prop(r, &|p| {
+            p.decision.seats.pop();
+        })
+    });
+    push("decision.seats.added", &|r| {
+        prop(r, &|p| p.decision.seats.push("CNS:same_subject".into()))
+    });
+    push("decision.verdicts.order", &|r| {
+        prop(r, &|p| p.decision.verdicts.reverse())
+    });
+    push("decision.verdicts.removed", &|r| {
+        prop(r, &|p| {
+            p.decision.verdicts.pop();
+        })
+    });
+    push("decision.verdicts.added", &|r| {
+        prop(r, &|p| {
+            let v = p.decision.verdicts[0].clone();
+            p.decision.verdicts.push(v);
+        })
+    });
+    push("verdict.gate", &|r| {
+        prop(r, &|p| p.decision.verdicts[0].gate = "gate".into())
+    });
+    push("verdict.position", &|r| {
+        prop(r, &|p| {
+            p.decision.verdicts[0].position = GatePosition::Omega
+        })
+    });
+    push("verdict.outcome.retry", &|r| {
+        prop(r, &|p| p.decision.verdicts[0].outcome = GateOutcome::Retry)
+    });
+    push("verdict.outcome.breach", &|r| {
+        prop(r, &|p| {
+            p.decision.verdicts[0].outcome = GateOutcome::TerminalBreach
+        })
+    });
+    push("verdict.subject", &|r| {
+        prop(r, &|p| p.decision.verdicts[0].subject = "x".into())
+    });
+    push("verdict.subject.empty", &|r| {
+        prop(r, &|p| p.decision.verdicts[0].subject = String::new())
+    });
+    push("verdict.digest", &|r| {
+        prop(r, &|p| p.decision.verdicts[0].digest = d(0x34).to_hex())
+    });
+    push("verdict.digest.empty", &|r| {
+        prop(r, &|p| p.decision.verdicts[0].digest = String::new())
+    });
+    push("proposed.action.operation", &|r| {
+        prop(r, &|p| p.action.operation = "write".into())
+    });
+    push("proposed.action.resource", &|r| {
+        prop(r, &|p| p.action.resource = "/data/b".into())
+    });
     push("handoff.absent", &|r| prop(r, &|p| p.handoff = None));
-    push("handoff.sender", &|r| prop(r, &|p| p.handoff.as_mut().unwrap().sender_fingerprint = [0x89; 32]));
-    push("handoff.audience", &|r| prop(r, &|p| p.handoff.as_mut().unwrap().audience = "kernel-2".into()));
-    push("handoff.sequence", &|r| prop(r, &|p| p.handoff.as_mut().unwrap().sequence = 10));
-    push("handoff.nonce", &|r| prop(r, &|p| p.handoff.as_mut().unwrap().nonce = [0x9a; 16]));
-    push("handoff.assurance", &|r| prop(r, &|p| p.handoff.as_mut().unwrap().assurance = Assurance::Development));
+    push("handoff.sender", &|r| {
+        prop(r, &|p| {
+            p.handoff.as_mut().unwrap().sender_fingerprint = [0x89; 32]
+        })
+    });
+    push("handoff.audience", &|r| {
+        prop(r, &|p| {
+            p.handoff.as_mut().unwrap().audience = "kernel-2".into()
+        })
+    });
+    push("handoff.sequence", &|r| {
+        prop(r, &|p| p.handoff.as_mut().unwrap().sequence = 10)
+    });
+    push("handoff.nonce", &|r| {
+        prop(r, &|p| p.handoff.as_mut().unwrap().nonce = [0x9a; 16])
+    });
+    push("handoff.assurance", &|r| {
+        prop(r, &|p| {
+            p.handoff.as_mut().unwrap().assurance = Assurance::Development
+        })
+    });
     push("native.absent", &|r| prop(r, &|p| p.native_digest = None));
-    push("native.label", &|r| prop(r, &|p| p.native_digest.as_mut().unwrap().label = "other".into()));
-    push("native.digest", &|r| prop(r, &|p| p.native_digest.as_mut().unwrap().digest = d(0xab)));
+    push("native.label", &|r| {
+        prop(r, &|p| {
+            p.native_digest.as_mut().unwrap().label = "other".into()
+        })
+    });
+    push("native.digest", &|r| {
+        prop(r, &|p| p.native_digest.as_mut().unwrap().digest = d(0xab))
+    });
     out
 }
 
@@ -144,8 +231,12 @@ fn authorized_mutations() -> Vec<(&'static str, Record)> {
     push("cap_id", &|a| a.capability.cap_id = "cap-2".into());
     push("issuer_id", &|a| a.capability.issuer_id = "issuer-2".into());
     push("issuer_key_id", &|a| a.capability.issuer_key_id = d(0x67));
-    push("policy_ref", &|a| a.capability.policy_ref = "policy/2".into());
-    push("policy_ref.empty", &|a| a.capability.policy_ref = String::new());
+    push("policy_ref", &|a| {
+        a.capability.policy_ref = "policy/2".into()
+    });
+    push("policy_ref.empty", &|a| {
+        a.capability.policy_ref = String::new()
+    });
     push("audience", &|a| a.capability.audience = "kernel-2".into());
     push("subject_digest", &|a| a.capability.subject_digest = d(0x23));
     push("decision_root", &|a| a.capability.decision_root = d(0x44));
@@ -168,7 +259,9 @@ fn attempted_and_terminal_mutations() -> Vec<(&'static str, Record)> {
     };
     push("actual.operation", &|a| a.action.operation = "write".into());
     push("actual.resource", &|a| a.action.resource = "/data/b".into());
-    push("actual.argument_digest", &|a| a.action.argument_digest = d(0xbc));
+    push("actual.argument_digest", &|a| {
+        a.action.argument_digest = d(0xbc)
+    });
     push("started_at_ms", &|a| a.started_at_ms += 1);
     let base = record(4, [3; 32], terminal(completed()));
     let mut push = |name: &'static str, f: &dyn Fn(&mut stack_receipt::Terminal)| {
@@ -205,7 +298,10 @@ fn attempted_and_terminal_mutations() -> Vec<(&'static str, Record)> {
         "outcome.terminated",
         "outcome.termination_unconfirmed",
     ];
-    for (name, o) in outcome_names.into_iter().zip(every_outcome().into_iter().skip(1)) {
+    for (name, o) in outcome_names
+        .into_iter()
+        .zip(every_outcome().into_iter().skip(1))
+    {
         push(name, &|t| t.outcome = o.clone());
     }
     let mut r = base.clone();
@@ -219,7 +315,11 @@ fn changing_any_field_changes_the_hash_and_no_two_changes_collide() {
     let mut all = mutations();
     all.extend(authorized_mutations());
     all.extend(attempted_and_terminal_mutations());
-    assert_eq!(all.len(), 72, "one mutation per field; update this count when a field is added");
+    assert_eq!(
+        all.len(),
+        72,
+        "one mutation per field; update this count when a field is added"
+    );
     let bases = [
         hash_of(&record(1, genesis_hash(), proposed())),
         hash_of(&record(2, [1; 32], authorized())),
@@ -255,7 +355,10 @@ fn truncation_at_every_length_and_a_trailing_byte_are_refused() {
         }
         let mut longer = bytes.clone();
         longer.push(0);
-        assert!(matches!(decode_record(&longer), Err(DecodeError::TrailingBytes(_))));
+        assert!(matches!(
+            decode_record(&longer),
+            Err(DecodeError::TrailingBytes(_))
+        ));
     }
 }
 
@@ -276,8 +379,14 @@ fn a_wrong_tag_an_unknown_variant_and_an_over_cap_record_are_refused() {
     assert_eq!(bytes[event_tag], 1);
     let mut bad = bytes.clone();
     bad[event_tag] = 9;
-    assert_eq!(decode_record(&bad), Err(DecodeError::BadTagByte("event", 9)));
-    assert_eq!(decode_record(&vec![0; MAX_RECORD_BYTES + 1]), Err(DecodeError::TooLarge));
+    assert_eq!(
+        decode_record(&bad),
+        Err(DecodeError::BadTagByte("event", 9))
+    );
+    assert_eq!(
+        decode_record(&vec![0; MAX_RECORD_BYTES + 1]),
+        Err(DecodeError::TooLarge)
+    );
 }
 
 #[test]
@@ -291,7 +400,11 @@ fn every_single_byte_flip_either_fails_to_decode_or_decodes_to_a_different_recor
                 m[i] ^= 1 << bit;
                 if let Ok(other) = decode_record(&m) {
                     assert_ne!(other, r, "byte {i} bit {bit}: flip not visible");
-                    assert_eq!(canonical_bytes(&other).unwrap(), m, "byte {i} bit {bit}: not canonical");
+                    assert_eq!(
+                        canonical_bytes(&other).unwrap(),
+                        m,
+                        "byte {i} bit {bit}: not canonical"
+                    );
                 }
             }
         }
@@ -362,7 +475,10 @@ fn validation_bounds_are_enforced_on_encode_and_decode() {
     );
     // A decoder refuses invalid UTF-8 inside a string.
     bad[last] = 0xff;
-    assert_eq!(decode_record(&bad), Err(DecodeError::BadUtf8("rejected.reason")));
+    assert_eq!(
+        decode_record(&bad),
+        Err(DecodeError::BadUtf8("rejected.reason"))
+    );
 }
 
 #[test]
@@ -371,10 +487,27 @@ fn a_torn_prefix_is_judged_by_what_the_writer_would_have_put_there() {
     for n in 0..=FIXED_PREFIX_BYTES + 4 {
         assert!(prefix_consistent(&bytes[..n], 7, &[5; 32]), "len {n}");
     }
-    assert!(!prefix_consistent(&bytes[..FIXED_PREFIX_BYTES], 8, &[5; 32]));
-    assert!(!prefix_consistent(&bytes[..FIXED_PREFIX_BYTES], 7, &[6; 32]));
-    assert!(!prefix_consistent(&bytes[..24], 8, &[5; 32]), "sequence visible");
-    assert!(prefix_consistent(&bytes[..24], 7, &[6; 32]), "prev not yet visible");
-    assert!(prefix_consistent(&bytes[..20], 8, &[5; 32]), "low sequence byte not yet visible");
+    assert!(!prefix_consistent(
+        &bytes[..FIXED_PREFIX_BYTES],
+        8,
+        &[5; 32]
+    ));
+    assert!(!prefix_consistent(
+        &bytes[..FIXED_PREFIX_BYTES],
+        7,
+        &[6; 32]
+    ));
+    assert!(
+        !prefix_consistent(&bytes[..24], 8, &[5; 32]),
+        "sequence visible"
+    );
+    assert!(
+        prefix_consistent(&bytes[..24], 7, &[6; 32]),
+        "prev not yet visible"
+    );
+    assert!(
+        prefix_consistent(&bytes[..20], 8, &[5; 32]),
+        "low sequence byte not yet visible"
+    );
     assert!(!prefix_consistent(b"garbage", 7, &[5; 32]));
 }

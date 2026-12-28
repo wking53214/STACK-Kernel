@@ -10,17 +10,20 @@ use sha2::{Digest, Sha256};
 use subtle::{Choice, ConstantTimeEq};
 use tracing::field;
 
-use crate::cns_digest::subject_digest_raw;
 use crate::canonical::{decode_hex_lower, parse_strict, sha256_hex, CanonicalError, Limits};
 use crate::clock::{Clock, SystemClock};
+use crate::cns_digest::subject_digest_raw;
 use crate::config::{BreakerAttribution, ConfigError, DeploymentProfile, TridentConfig};
-use crate::envelope::{encode_payload_counted, hmac_sha256, HandoffEnvelope, Nonce, ENVELOPE_OWN_NODES, ENVELOPE_VERSION};
+use crate::envelope::{
+    encode_payload_counted, hmac_sha256, HandoffEnvelope, Nonce, ENVELOPE_OWN_NODES,
+    ENVELOPE_VERSION,
+};
 use crate::keys::{Fingerprint, KeyCheck, KeyRing};
 use crate::state::{ReplayCache, SenderTable, State};
 use crate::store::{AcceptRecord, MemoryStore, ReplayStore, StoreError};
 use crate::telemetry::{self as t, gauge_value, HaltCause};
-use crate::vocab::{GateOutcome, GatePosition, ReasonCode, Resolution};
 use crate::verdict::{Assurance, Verdict, VerifiedHandoff};
+use crate::vocab::{GateOutcome, GatePosition, ReasonCode, Resolution};
 
 /// Returned by operator calls that cannot run because the Trident is halted
 /// on a poisoned lock. Call [`Trident::operator_reset`] first.
@@ -92,7 +95,10 @@ pub enum ReplaceKeyringError {
 fn refuse_legacy_keys(config: &TridentConfig, keyring: &KeyRing) -> Result<(), ConfigError> {
     let legacy = keyring.legacy_count();
     if config.profile == DeploymentProfile::Production && legacy > 0 {
-        tracing::error!(legacy, "stack.trident Production profile refuses keys without issuer metadata");
+        tracing::error!(
+            legacy,
+            "stack.trident Production profile refuses keys without issuer metadata"
+        );
         return Err(ConfigError {
             field: "keyring.legacy_keys",
             value: u64::try_from(legacy).unwrap_or(u64::MAX),
@@ -144,7 +150,11 @@ impl Trident {
     /// Replay state lives in a [`MemoryStore`]: nothing survives the
     /// process. Use [`Trident::new_with_store`] with a durable store for
     /// anything beyond development.
-    pub fn new(config: TridentConfig, keyring: KeyRing, clock: Arc<dyn Clock>) -> Result<Self, ConfigError> {
+    pub fn new(
+        config: TridentConfig,
+        keyring: KeyRing,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, ConfigError> {
         match Self::new_with_store(config, keyring, clock, Box::new(MemoryStore::new())) {
             Ok(t) => Ok(t),
             Err(StartError::Config(e)) => Err(e),
@@ -219,12 +229,21 @@ impl Trident {
         let high_water_ms = restored.high_water_ms.max(config.restored_high_water_ms);
         // A floor an operator reset stored (possibly on another verifier
         // sharing the store) is honoured from the start.
-        let epoch_floor_ms = Self::epoch_floor(&config, clock.as_ref(), restored.epoch_floor_ms, high_water_ms);
+        let epoch_floor_ms = Self::epoch_floor(
+            &config,
+            clock.as_ref(),
+            restored.epoch_floor_ms,
+            high_water_ms,
+        );
         let mut replay = ReplayCache::new(config.replay_cache_capacity);
         // Restored in expiry order so that in-order expiry keeps working.
         // Every nonce still inside its window is kept, even beyond the
         // cache capacity: correctness first, and the next accept trims.
-        for n in restored.nonces.iter().filter(|n| n.expires_at_unix_ms > now) {
+        for n in restored
+            .nonces
+            .iter()
+            .filter(|n| n.expires_at_unix_ms > now)
+        {
             replay.insert(n.sender, n.nonce, n.expires_at_unix_ms);
         }
         let mut senders = SenderTable::new(
@@ -236,14 +255,19 @@ impl Trident {
             capacity: config.max_tracked_senders,
         };
         for (fp, since) in &restored.quarantined {
-            senders.get_or_insert(*fp, now).ok_or_else(|| too_many.clone())?.quarantined_since = Some(*since);
+            senders
+                .get_or_insert(*fp, now)
+                .ok_or_else(|| too_many.clone())?
+                .quarantined_since = Some(*since);
         }
         // Most recent first, so that when the table is full it is the idle
         // senders (whose envelopes are all stale) that are left out.
         let mut by_recency = restored.senders.clone();
         by_recency.sort_by_key(|s| std::cmp::Reverse(s.last_accepted_at_unix_ms));
         for s in &by_recency {
-            let entry = senders.get_or_insert(s.sender, now).ok_or_else(|| too_many.clone())?;
+            let entry = senders
+                .get_or_insert(s.sender, now)
+                .ok_or_else(|| too_many.clone())?;
             entry.last_sequence = Some(s.last_sequence);
             entry.last_accepted_at = Some(s.last_accepted_at_unix_ms);
         }
@@ -289,9 +313,16 @@ impl Trident {
     /// The epoch floor: the largest of the previous floor,
     /// `now + max_future_skew_ms` and one past the high-water mark, so it
     /// never goes down even when the clock does. 0 when disabled.
-    fn epoch_floor(config: &TridentConfig, clock: &dyn Clock, previous: u64, high_water_ms: u64) -> u64 {
+    fn epoch_floor(
+        config: &TridentConfig,
+        clock: &dyn Clock,
+        previous: u64,
+        high_water_ms: u64,
+    ) -> u64 {
         if config.enforce_startup_epoch {
-            let from_clock = clock.now_unix_ms().saturating_add(config.max_future_skew_ms);
+            let from_clock = clock
+                .now_unix_ms()
+                .saturating_add(config.max_future_skew_ms);
             let past_accepted = if high_water_ms > 0 {
                 high_water_ms.saturating_add(1)
             } else {
@@ -400,7 +431,10 @@ impl Trident {
     fn enter_halt(&self, cause: HaltCause) {
         if !self.halted.swap(true, Ordering::SeqCst) {
             counter!(t::HALTS_TOTAL, "cause" => cause.as_str()).increment(1);
-            tracing::error!(cause = cause.as_str(), "stack.trident halted; operator reset required");
+            tracing::error!(
+                cause = cause.as_str(),
+                "stack.trident halted; operator reset required"
+            );
         }
     }
 
@@ -425,15 +459,20 @@ impl Trident {
     }
 
     /// Admission (canonical encoding), custody, then all three prongs.
-    fn evaluate(&self, env: Cow<'_, HandoffEnvelope>, record_into: Option<&tracing::Span>) -> Verdict {
+    fn evaluate(
+        &self,
+        env: Cow<'_, HandoffEnvelope>,
+        record_into: Option<&tracing::Span>,
+    ) -> Verdict {
         // ---- Admission: canonical encoding under the caps. No hashing yet.
         // The node count starts at the envelope object and its nine scalars
         // and the byte cap is applied to the whole canonical wire form, so an
         // in-process envelope meets exactly the caps its wire form would.
-        let payload_bytes = match encode_payload_counted(&env.payload, &self.limits, ENVELOPE_OWN_NODES) {
-            Ok(b) => b,
-            Err(e) => return Self::admission(e),
-        };
+        let payload_bytes =
+            match encode_payload_counted(&env.payload, &self.limits, ENVELOPE_OWN_NODES) {
+                Ok(b) => b,
+                Err(e) => return Self::admission(e),
+            };
         match env.canonical_len(payload_bytes.len(), true, &self.limits) {
             Ok(n) if n <= self.limits.max_bytes => {}
             Ok(_) => return Self::admission(CanonicalError::TooLarge),
@@ -485,7 +524,9 @@ impl Trident {
             None => Choice::from(0),
         };
         let mut authentic = bool::from(
-            tag_eq & Choice::from(u8::from(key.is_some())) & Choice::from(u8::from(provided_mac.is_some())),
+            tag_eq
+                & Choice::from(u8::from(key.is_some()))
+                & Choice::from(u8::from(provided_mac.is_some())),
         );
         if fp.is_none() {
             reasons.push(ReasonCode::MalformedSender);
@@ -737,11 +778,13 @@ impl Trident {
         let counts = match self.config.breaker_attribution {
             BreakerAttribution::AuthenticatedOnly => {
                 authentic
-                    && reasons
-                        .iter()
-                        .any(|r| r.outcome() == GateOutcome::TerminalBreach && *r != ReasonCode::Replay)
+                    && reasons.iter().any(|r| {
+                        r.outcome() == GateOutcome::TerminalBreach && *r != ReasonCode::Replay
+                    })
             }
-            BreakerAttribution::ClaimedSender => still_trusted && outcome == GateOutcome::TerminalBreach,
+            BreakerAttribution::ClaimedSender => {
+                still_trusted && outcome == GateOutcome::TerminalBreach
+            }
         };
         let mut halt_for_store = false;
         if let (true, Some(f)) = (counts, fp) {
@@ -797,12 +840,14 @@ impl Trident {
             Verdict::Accepted(_) => "accept",
             Verdict::Refused(r) => r.resolution.as_str(),
         };
-        counter!(t::VERIFICATIONS_TOTAL, "outcome" => outcome, "resolution" => resolution).increment(1);
+        counter!(t::VERIFICATIONS_TOTAL, "outcome" => outcome, "resolution" => resolution)
+            .increment(1);
         for r in verdict.reasons() {
             counter!(t::CHECK_FAILURES_TOTAL, "check" => r.check().as_str(), "reason" => r.as_str())
                 .increment(1);
         }
-        histogram!(t::VERIFY_DURATION_SECONDS, "outcome" => outcome).record(started.elapsed().as_secs_f64());
+        histogram!(t::VERIFY_DURATION_SECONDS, "outcome" => outcome)
+            .record(started.elapsed().as_secs_f64());
         span.record("outcome", outcome);
         span.record("resolution", resolution);
         match verdict {
@@ -894,7 +939,12 @@ impl Trident {
             Ok(g) => g,
             Err(poisoned) => poisoned.into_inner(),
         };
-        let floor = Self::epoch_floor(&self.config, self.clock.as_ref(), st.epoch_floor_ms, st.high_water_ms);
+        let floor = Self::epoch_floor(
+            &self.config,
+            self.clock.as_ref(),
+            st.epoch_floor_ms,
+            st.high_water_ms,
+        );
         st.replay.clear();
         st.senders.reset_keep_quarantine();
         st.epoch_floor_ms = floor;
@@ -992,8 +1042,10 @@ mod tests {
         // TEST FIXTURE KEY. Not for any deployment.
         let key = SecretKey::from_bytes(vec![0x42; 32]).unwrap();
         let fp_hex = key.fingerprint().to_hex();
-        ring.insert(SecretKey::from_bytes(vec![0x42; 32]).unwrap()).unwrap();
-        let trident = Arc::new(Trident::new(TridentConfig::unbound_audience(), ring, clock.clone()).unwrap());
+        ring.insert(SecretKey::from_bytes(vec![0x42; 32]).unwrap())
+            .unwrap();
+        let trident =
+            Arc::new(Trident::new(TridentConfig::unbound_audience(), ring, clock.clone()).unwrap());
         clock.advance(10_000);
 
         let tr = Arc::clone(&trident);
@@ -1031,7 +1083,11 @@ mod tests {
         assert!(!trident.is_halted());
         // The reset raised the epoch floor: the envelope issued before it is
         // refused, a fresh one is accepted.
-        assert!(trident.verify(&env).refusal().unwrap().has(ReasonCode::IssuedBeforeEpoch));
+        assert!(trident
+            .verify(&env)
+            .refusal()
+            .unwrap()
+            .has(ReasonCode::IssuedBeforeEpoch));
         clock.advance(10_000);
         let fresh = seal(
             EnvelopeDraft {
@@ -1066,7 +1122,8 @@ mod tests {
         // TEST FIXTURE KEY. Not for any deployment.
         let key = SecretKey::from_bytes(vec![0x43; 32]).unwrap();
         let mut ring = KeyRing::new(4);
-        ring.insert(SecretKey::from_bytes(vec![0x43; 32]).unwrap()).unwrap();
+        ring.insert(SecretKey::from_bytes(vec![0x43; 32]).unwrap())
+            .unwrap();
         let cfg = TridentConfig {
             audience: "rx-1".into(),
             ..TridentConfig::default()
@@ -1075,7 +1132,10 @@ mod tests {
         clock.advance(10_000);
         let now = clock.now_unix_ms();
         let unbound = seal(draft(1, now), &key, &trident.limits).unwrap();
-        assert_eq!(trident.verify(&unbound).reasons(), &[ReasonCode::MacMismatch]);
+        assert_eq!(
+            trident.verify(&unbound).reasons(),
+            &[ReasonCode::MacMismatch]
+        );
         let other = seal_for(draft(2, now), &key, "rx-2", &trident.limits).unwrap();
         assert_eq!(trident.verify(&other).reasons(), &[ReasonCode::MacMismatch]);
         let mine = seal_for(draft(3, now), &key, "rx-1", &trident.limits).unwrap();

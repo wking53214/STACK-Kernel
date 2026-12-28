@@ -9,8 +9,8 @@ use stack_sentinel::canonical::{canonical_form, content_prehash};
 use stack_sentinel::pyjson::{Object, Value};
 use stack_sentinel::verify::GENESIS;
 use stack_sentinel::{
-    deep_verify_row, parse_export, verify_rows, Finding, GateOutcome, KeySet, LedgerRow, Reason, Report, Resolution,
-    Verdict, Verifier, VerifierConfig, VerifyError,
+    deep_verify_row, parse_export, verify_rows, Finding, GateOutcome, KeySet, LedgerRow, Reason,
+    Report, Resolution, Verdict, Verifier, VerifierConfig, VerifyError,
 };
 
 const PRE: &str = "ledger_export_pre_receipts.json";
@@ -82,8 +82,14 @@ fn the_fixture_abv2_signature_checks_under_its_key_and_only_its_key() {
     let prehash = content_prehash(&canonical_form(signed).unwrap());
     let good = KeySet::new(None, vec![common::key(common::FIXTURE_KEY)], vec![]);
     let other = KeySet::new(None, vec![common::key(common::OTHER_KEY)], vec![]);
-    assert_eq!(verify_signature(signed, &good, &prehash).status, AttestationStatus::Ok);
-    assert_eq!(verify_signature(signed, &other, &prehash).status, AttestationStatus::UnknownKey);
+    assert_eq!(
+        verify_signature(signed, &good, &prehash).status,
+        AttestationStatus::Ok
+    );
+    assert_eq!(
+        verify_signature(signed, &other, &prehash).status,
+        AttestationStatus::UnknownKey
+    );
 }
 
 #[test]
@@ -91,31 +97,46 @@ fn acceptance_a_editing_input_data_is_tampered_and_quarantined() {
     let (_, base_rows) = base(POST);
     let mut rows = base_rows.clone();
     let d = idx(&rows, "governance_decision", 1);
-    let Value::Object(mut input) = rows[d]["input_data"].clone() else { panic!() };
+    let Value::Object(mut input) = rows[d]["input_data"].clone() else {
+        panic!()
+    };
     input.insert("score".into(), Value::Str("0.99".into()));
     rows[d].insert("input_data".into(), Value::Object(input));
     let report = check(&rows, &base_rows, &[common::FIXTURE_KEY]);
     let f = first(&report);
-    assert_eq!((f.verdict(), f.reason), (Verdict::Tampered, Reason::HashMismatch));
+    assert_eq!(
+        (f.verdict(), f.reason),
+        (Verdict::Tampered, Reason::HashMismatch)
+    );
     assert_eq!(f.row_id, Some(rows[d]["id"].as_int()));
     assert_eq!(report.gate_outcome(), GateOutcome::TerminalBreach);
     assert_eq!(report.resolution(), Some(Resolution::Quarantine));
-    assert!(report.render().starts_with(&format!("TAMPERED row={} hash mismatch", f.row_id.unwrap())));
+    assert!(report
+        .render()
+        .starts_with(&format!("TAMPERED row={} hash mismatch", f.row_id.unwrap())));
 }
 
 #[test]
 fn acceptance_b_a_copied_subject_digest_is_transplanted_even_after_rechaining() {
     let (_, base_rows) = base(POST);
     let mut rows = base_rows.clone();
-    let (a, b) = (idx(&rows, "governance_decision", 0), idx(&rows, "governance_decision", 1));
+    let (a, b) = (
+        idx(&rows, "governance_decision", 0),
+        idx(&rows, "governance_decision", 1),
+    );
     let stolen = rows[a]["subject_digest"].clone();
     rows[b].insert("subject_digest".into(), stolen);
     common::rechain(&mut rows, b);
     let report = check(&rows, &base_rows, &[common::FIXTURE_KEY]);
     let f = first(&report);
-    assert_eq!((f.verdict(), f.reason), (Verdict::Transplanted, Reason::SubjectDigestMismatch));
+    assert_eq!(
+        (f.verdict(), f.reason),
+        (Verdict::Transplanted, Reason::SubjectDigestMismatch)
+    );
     assert_eq!(report.also.as_ref().unwrap().reason, Reason::HeadMismatch);
-    assert!(report.render().contains("\n  also: anchor mismatch as well: "));
+    assert!(report
+        .render()
+        .contains("\n  also: anchor mismatch as well: "));
     assert_eq!(report.gate_outcome(), GateOutcome::TerminalBreach);
 }
 
@@ -124,12 +145,17 @@ fn content_cns_cannot_encode_is_transplanted() {
     let (_, base_rows) = base(POST);
     let mut rows = base_rows.clone();
     let d = idx(&rows, "governance_decision", 1);
-    let Value::Object(mut input) = rows[d]["input_data"].clone() else { panic!() };
+    let Value::Object(mut input) = rows[d]["input_data"].clone() else {
+        panic!()
+    };
     input.insert("score".into(), Value::Float(f64::NAN));
     rows[d].insert("input_data".into(), Value::Object(input));
     common::rechain(&mut rows, d);
     let f = first(&check(&rows, &base_rows, &[common::FIXTURE_KEY])).clone();
-    assert_eq!((f.verdict(), f.reason), (Verdict::Transplanted, Reason::SubjectNotEncodable));
+    assert_eq!(
+        (f.verdict(), f.reason),
+        (Verdict::Transplanted, Reason::SubjectNotEncodable)
+    );
 }
 
 #[test]
@@ -143,7 +169,10 @@ fn acceptance_c_a_seed_the_server_would_not_derive_is_seed_forged() {
     let f = first(&report);
     // The row is abv3-signed, so the forged seed also breaks its signature;
     // the seed check runs first so the verdict names the attack.
-    assert_eq!((f.verdict(), f.reason), (Verdict::SeedForged, Reason::SeedNotDerived));
+    assert_eq!(
+        (f.verdict(), f.reason),
+        (Verdict::SeedForged, Reason::SeedNotDerived)
+    );
     assert_eq!(report.gate_outcome(), GateOutcome::TerminalBreach);
 }
 
@@ -156,8 +185,14 @@ fn acceptance_d_a_signature_nulled_after_the_marker_is_unattested() {
     common::rechain(&mut rows, d);
     let report = check(&rows, &base_rows, &[common::FIXTURE_KEY]);
     let f = first(&report);
-    assert_eq!((f.verdict(), f.reason), (Verdict::Unattested, Reason::UnsignedAfterPolicy));
-    assert!(!f.detail.contains("harness:production"), "the claim itself must not be echoed");
+    assert_eq!(
+        (f.verdict(), f.reason),
+        (Verdict::Unattested, Reason::UnsignedAfterPolicy)
+    );
+    assert!(
+        !f.detail.contains("harness:production"),
+        "the claim itself must not be echoed"
+    );
     assert_eq!(report.gate_outcome(), GateOutcome::TerminalBreach);
 }
 
@@ -173,7 +208,9 @@ fn before_the_marker_an_unsigned_claim_is_not_judged() {
             columns: r.clone(),
         })
         .collect();
-    assert!(rows.iter().any(|r| r["authorized_by"].is_truthy() && !r["authorized_by_sig"].is_truthy()));
+    assert!(rows
+        .iter()
+        .any(|r| r["authorized_by"].is_truthy() && !r["authorized_by_sig"].is_truthy()));
     assert_eq!(verify_rows(&ledger, &common::verifier_keys()).finding, None);
 }
 
@@ -183,7 +220,10 @@ fn acceptance_e_deleting_the_last_three_rows_is_truncated() {
     let rows = base_rows[..base_rows.len() - 3].to_vec();
     let report = check(&rows, &base_rows, &[common::FIXTURE_KEY]);
     let f = first(&report);
-    assert_eq!((f.verdict(), f.reason), (Verdict::Truncated, Reason::TailMissing));
+    assert_eq!(
+        (f.verdict(), f.reason),
+        (Verdict::Truncated, Reason::TailMissing)
+    );
     assert_eq!(f.row_id, Some(rows.last().unwrap()["id"].as_int()));
     assert!(f.detail.contains("missing from the tail"));
 }
@@ -193,8 +233,14 @@ fn a_key_the_auditor_does_not_trust_is_unattested_and_retryable() {
     let (_, base_rows) = base(POST);
     let report = check(&base_rows, &base_rows, &[common::OTHER_KEY]);
     let f = first(&report);
-    assert_eq!((f.verdict(), f.reason), (Verdict::Unattested, Reason::SignatureUnknownKey));
-    assert_eq!(report.also.as_ref().unwrap().reason, Reason::AnchorUnknownKey);
+    assert_eq!(
+        (f.verdict(), f.reason),
+        (Verdict::Unattested, Reason::SignatureUnknownKey)
+    );
+    assert_eq!(
+        report.also.as_ref().unwrap().reason,
+        Reason::AnchorUnknownKey
+    );
     assert_eq!(report.gate_outcome(), GateOutcome::Retry);
     assert_eq!(report.resolution(), Some(Resolution::Reject));
 }
@@ -207,7 +253,10 @@ fn a_missing_or_unreadable_anchor_is_truncated_before_any_row_is_read() {
     let missing = v.verify_export(&export, None).unwrap();
     assert_eq!(first(&missing).reason, Reason::AnchorMissing);
     assert_eq!(missing.rows_checked, 0);
-    assert_eq!(missing.render(), "TRUNCATED row=- no head anchor was supplied");
+    assert_eq!(
+        missing.render(),
+        "TRUNCATED row=- no head anchor was supplied"
+    );
     let garbage = v.verify_export(&export, Some(b"{\"v\": 1}")).unwrap();
     assert_eq!(first(&garbage).reason, Reason::AnchorUnreadable);
     assert_eq!(garbage.gate_outcome(), GateOutcome::Retry);
@@ -216,11 +265,15 @@ fn a_missing_or_unreadable_anchor_is_truncated_before_any_row_is_read() {
 #[test]
 fn an_altered_anchor_is_a_terminal_truncation() {
     let (cols, rows) = base(POST);
-    let anchor = String::from_utf8(common::anchor_bytes(&rows, rows.len(), common::FIXTURE_KEY)).unwrap();
+    let anchor =
+        String::from_utf8(common::anchor_bytes(&rows, rows.len(), common::FIXTURE_KEY)).unwrap();
     let altered = anchor.replace("\"entries\": 16", "\"entries\": 15");
     assert_ne!(anchor, altered);
     let report = common::verifier(&[common::FIXTURE_KEY])
-        .verify_export(&common::export_bytes(&cols, &rows), Some(altered.as_bytes()))
+        .verify_export(
+            &common::export_bytes(&cols, &rows),
+            Some(altered.as_bytes()),
+        )
         .unwrap();
     assert_eq!(first(&report).reason, Reason::AnchorInvalid);
     assert_eq!(report.gate_outcome(), GateOutcome::TerminalBreach);
@@ -235,14 +288,29 @@ fn retired_keys_behave_as_the_python_does() {
     // no longer the default, so this runs the Python-compatible config with
     // an unrelated trusted key beside the retired fixture key.
     let (cols, rows) = base(POST);
-    let keys = KeySet::new(None, vec![common::key(common::OTHER_KEY)], vec![common::key(common::FIXTURE_KEY)]);
+    let keys = KeySet::new(
+        None,
+        vec![common::key(common::OTHER_KEY)],
+        vec![common::key(common::FIXTURE_KEY)],
+    );
     let v = Verifier::new(VerifierConfig::python_compatible(), keys).unwrap();
     let anchor = common::anchor_bytes(&rows, rows.len(), common::FIXTURE_KEY);
-    let report = v.verify_export(&common::export_bytes(&cols, &rows), Some(&anchor)).unwrap();
+    let report = v
+        .verify_export(&common::export_bytes(&cols, &rows), Some(&anchor))
+        .unwrap();
     let f = first(&report);
-    assert_eq!((f.verdict(), f.reason), (Verdict::SeedForged, Reason::SeedRetiredKey));
-    assert_eq!(f.row_id, Some(rows[idx(&rows, "governance_decision", 2)]["id"].as_int()));
-    assert_eq!(report.also, None, "an anchor under a retired key is accepted");
+    assert_eq!(
+        (f.verdict(), f.reason),
+        (Verdict::SeedForged, Reason::SeedRetiredKey)
+    );
+    assert_eq!(
+        f.row_id,
+        Some(rows[idx(&rows, "governance_decision", 2)]["id"].as_int())
+    );
+    assert_eq!(
+        report.also, None,
+        "an anchor under a retired key is accepted"
+    );
 }
 
 #[test]
@@ -254,13 +322,19 @@ fn with_no_key_seeds_and_signatures_are_unverifiable() {
         id: seeded["id"].as_int(),
         columns: seeded.clone(),
     };
-    assert_eq!(deep_verify_row(&row, &empty).unwrap_err().0, Reason::SeedUnverifiable);
+    assert_eq!(
+        deep_verify_row(&row, &empty).unwrap_err().0,
+        Reason::SeedUnverifiable
+    );
     let signed = &rows[idx(&rows, "governance_decision", 0)];
     let row = LedgerRow {
         id: signed["id"].as_int(),
         columns: signed.clone(),
     };
-    assert_eq!(deep_verify_row(&row, &empty).unwrap_err().0, Reason::SignatureUnverifiable);
+    assert_eq!(
+        deep_verify_row(&row, &empty).unwrap_err().0,
+        Reason::SignatureUnverifiable
+    );
     assert_eq!(Reason::SeedUnverifiable.gate_outcome(), GateOutcome::Retry);
 }
 
@@ -279,7 +353,10 @@ fn the_first_row_must_link_to_genesis() {
 fn a_non_hash_stored_value_is_described_not_echoed() {
     let (_, base_rows) = base(POST);
     let mut rows = base_rows.clone();
-    rows[4].insert("current_hash".into(), Value::Str("<script>alert(1)</script>".into()));
+    rows[4].insert(
+        "current_hash".into(),
+        Value::Str("<script>alert(1)</script>".into()),
+    );
     let f = first(&check(&rows, &base_rows, &[common::FIXTURE_KEY])).clone();
     assert_eq!(f.reason, Reason::HashMismatch);
     assert!(!f.detail.contains("script"));
@@ -298,7 +375,10 @@ fn caps_refuse_over_budget_input_without_a_verdict() {
     let v = Verifier::new(tight, common::verifier_keys()).unwrap();
     let err = v.verify_export(&export, None).unwrap_err();
     assert_eq!(err, VerifyError::TooManyRows { len: 16, max: 3 });
-    assert_eq!((err.gate_outcome(), err.resolution()), (GateOutcome::Retry, Resolution::Reject));
+    assert_eq!(
+        (err.gate_outcome(), err.resolution()),
+        (GateOutcome::Retry, Resolution::Reject)
+    );
 
     let roomy = VerifierConfig {
         max_anchor_bytes: 10,
@@ -306,7 +386,10 @@ fn caps_refuse_over_budget_input_without_a_verdict() {
     };
     let v = Verifier::new(roomy, common::verifier_keys()).unwrap();
     let anchor = common::anchor_bytes(&rows, rows.len(), common::FIXTURE_KEY);
-    assert_eq!(first(&v.verify_export(&export, Some(&anchor)).unwrap()).reason, Reason::AnchorUnreadable);
+    assert_eq!(
+        first(&v.verify_export(&export, Some(&anchor)).unwrap()).reason,
+        Reason::AnchorUnreadable
+    );
 
     let deep = format!(
         "{{\"format\": \"sentinel_os.ledger_export.v1\", \"rows\": [], \"x\": {}{}}}",
@@ -315,7 +398,9 @@ fn caps_refuse_over_budget_input_without_a_verdict() {
     );
     assert!(matches!(
         v.verify_export(deep.as_bytes(), None),
-        Err(VerifyError::ExportNotJson(stack_sentinel::pyjson::JsonError::TooDeep(256)))
+        Err(VerifyError::ExportNotJson(
+            stack_sentinel::pyjson::JsonError::TooDeep(256)
+        ))
     ));
 }
 
@@ -326,9 +411,18 @@ fn malformed_exports_are_refused_not_judged() {
     for (text, want) in [
         (format!("{{{fmt}, \"rows\": {{}}}}"), "rows_missing"),
         (format!("{{{fmt}, \"rows\": [1]}}"), "row_not_an_object"),
-        (format!("{{{fmt}, \"rows\": [{{\"id\": \"1\"}}]}}"), "row_id_invalid"),
-        (format!("{{{fmt}, \"rows\": [{{\"id\": 99999999999999999999}}]}}"), "row_id_invalid"),
-        (format!("{{{fmt}, \"rows\": [], \"rows\": []}}"), "export_not_json"),
+        (
+            format!("{{{fmt}, \"rows\": [{{\"id\": \"1\"}}]}}"),
+            "row_id_invalid",
+        ),
+        (
+            format!("{{{fmt}, \"rows\": [{{\"id\": 99999999999999999999}}]}}"),
+            "row_id_invalid",
+        ),
+        (
+            format!("{{{fmt}, \"rows\": [], \"rows\": []}}"),
+            "export_not_json",
+        ),
         ("[]".to_owned(), "not_an_export"),
     ] {
         let err = parse_export(text.as_bytes(), &cfg).unwrap_err();
@@ -393,7 +487,12 @@ fn the_cli_prints_what_the_python_tool_prints_and_exits_the_same_way() {
 
     let mut tampered = rows.clone();
     tampered[3].insert("reason".into(), Value::Str("edited".into()));
-    let (code, out, _) = cli(&common::export_bytes(&cols, &tampered), Some(&anchor), &key_line, &fp);
+    let (code, out, _) = cli(
+        &common::export_bytes(&cols, &tampered),
+        Some(&anchor),
+        &key_line,
+        &fp,
+    );
     assert_eq!(code, 1);
     assert!(out.starts_with("TAMPERED row=4 "), "{out}");
 
@@ -430,7 +529,10 @@ fn an_ordinary_export_of_several_mib_is_not_refused_by_the_parse_budget() {
     while rows.len() < 4800 {
         for r in &base_rows {
             let mut r = r.clone();
-            r.insert("id".into(), Value::Int(stack_sentinel::pyjson::PyInt::from_i64(id)));
+            r.insert(
+                "id".into(),
+                Value::Int(stack_sentinel::pyjson::PyInt::from_i64(id)),
+            );
             id += 1;
             rows.push(r);
         }

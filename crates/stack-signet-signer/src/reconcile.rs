@@ -103,7 +103,9 @@ pub enum ReconcileError {
 }
 
 fn is_digest(s: &str) -> bool {
-    s.len() == 64 && s.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+    s.len() == 64
+        && s.bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
 /// The signature entries for `purpose` in SIGNET's log text, one JSON object
@@ -119,7 +121,10 @@ pub fn signet_entries(log: &str, purpose: &str) -> Result<Vec<SignetEntry>, Reco
             continue;
         }
         let line_no = i + 1;
-        let bad = |why: &str| ReconcileError::BadLine { line: line_no, why: why.to_string() };
+        let bad = |why: &str| ReconcileError::BadLine {
+            line: line_no,
+            why: why.to_string(),
+        };
         let value: serde_json::Value = serde_json::from_str(line).map_err(|_| bad("not JSON"))?;
         let object = value.as_object().ok_or_else(|| bad("not a JSON object"))?;
         if object.get("outcome").and_then(|v| v.as_str()) != Some("signed")
@@ -137,7 +142,11 @@ pub fn signet_entries(log: &str, purpose: &str) -> Result<Vec<SignetEntry>, Reco
                 _ => Err(bad(&format!("{name} is not 64 lowercase hex characters"))),
             }
         };
-        out.push(SignetEntry { seq, data_sha256: digest("data_sha256")?, signature_sha256: digest("signature_sha256")? });
+        out.push(SignetEntry {
+            seq,
+            data_sha256: digest("data_sha256")?,
+            signature_sha256: digest("signature_sha256")?,
+        });
     }
     Ok(out)
 }
@@ -168,7 +177,10 @@ pub fn reconcile(receipts: &[SignedRecord], entries: &[SignetEntry]) -> Reconcil
             Some(candidates) => {
                 accounted.insert(candidates[0].data_sha256.as_str());
                 if !candidates.iter().any(|c| c.signature_sha256 == signature) {
-                    findings.push(Finding::SignatureDiffers { sequence, signet_seq: candidates[0].seq });
+                    findings.push(Finding::SignatureDiffers {
+                        sequence,
+                        signet_seq: candidates[0].seq,
+                    });
                 }
             }
         }
@@ -178,7 +190,11 @@ pub fn reconcile(receipts: &[SignedRecord], entries: &[SignetEntry]) -> Reconcil
             findings.push(Finding::SignatureWithoutReceipt { signet_seq: e.seq });
         }
     }
-    Reconciliation { receipts: receipts.len(), signatures: entries.len(), findings }
+    Reconciliation {
+        receipts: receipts.len(),
+        signatures: entries.len(),
+        findings,
+    }
 }
 
 /// Reads both logs from disk and compares them. `signet_log` is SIGNET's
@@ -187,12 +203,25 @@ pub fn reconcile(receipts: &[SignedRecord], entries: &[SignetEntry]) -> Reconcil
 /// # Errors
 /// A file that cannot be read, a receipt log that does not parse, or a SIGNET
 /// line this check does not understand.
-pub fn reconcile_files(receipt_log: &Path, signet_log: &Path, purpose: &str) -> Result<Reconciliation, ReconcileError> {
+pub fn reconcile_files(
+    receipt_log: &Path,
+    signet_log: &Path,
+    purpose: &str,
+) -> Result<Reconciliation, ReconcileError> {
     let read = |p: &Path| {
-        std::fs::read(p).map_err(|e| ReconcileError::Read { path: p.display().to_string(), why: e.to_string() })
+        std::fs::read(p).map_err(|e| ReconcileError::Read {
+            path: p.display().to_string(),
+            why: e.to_string(),
+        })
     };
-    let receipts = parse_log(&read(receipt_log)?).map_err(|e| ReconcileError::Receipts(e.to_string()))?;
-    let text = String::from_utf8(read(signet_log)?)
-        .map_err(|_| ReconcileError::BadLine { line: 0, why: "the log is not UTF-8".into() })?;
-    Ok(reconcile(&receipts.records, &signet_entries(&text, purpose)?))
+    let receipts =
+        parse_log(&read(receipt_log)?).map_err(|e| ReconcileError::Receipts(e.to_string()))?;
+    let text = String::from_utf8(read(signet_log)?).map_err(|_| ReconcileError::BadLine {
+        line: 0,
+        why: "the log is not UTF-8".into(),
+    })?;
+    Ok(reconcile(
+        &receipts.records,
+        &signet_entries(&text, purpose)?,
+    ))
 }

@@ -116,7 +116,9 @@ pub enum LogError {
         detail: &'static str,
     },
     /// The file is shorter than its committed length.
-    #[error("receipt log was truncated: header commits {committed_len} bytes, file holds {actual_len}")]
+    #[error(
+        "receipt log was truncated: header commits {committed_len} bytes, file holds {actual_len}"
+    )]
     Truncated {
         /// Length the header commits.
         committed_len: u64,
@@ -195,7 +197,8 @@ pub struct MemoryReceiptLog {
 impl MemoryReceiptLog {
     /// An empty in-memory log for `kernel_id`.
     pub fn new(kernel_id: &str) -> Result<Self, LogError> {
-        check_text("kernel_id", kernel_id, 1, MAX_ID_BYTES).map_err(|_| LogError::BadConfig("kernel id"))?;
+        check_text("kernel_id", kernel_id, 1, MAX_ID_BYTES)
+            .map_err(|_| LogError::BadConfig("kernel id"))?;
         Ok(Self {
             kernel_id: kernel_id.to_owned(),
             records: Vec::new(),
@@ -385,7 +388,11 @@ fn read_header(bytes: &[u8]) -> Result<(Slot, bool), LogError> {
 
 /// Parses one frame at `pos`, which must chain to `head`. Returns the
 /// record and the position after it.
-fn parse_chained_frame(bytes: &[u8], pos: usize, head: &Head) -> Result<(SignedRecord, usize), LogError> {
+fn parse_chained_frame(
+    bytes: &[u8],
+    pos: usize,
+    head: &Head,
+) -> Result<(SignedRecord, usize), LogError> {
     let at = pos as u64;
     let rest = bytes.get(pos..).ok_or(LogError::Corrupt {
         offset: at,
@@ -538,7 +545,11 @@ pub fn parse_log(bytes: &[u8]) -> Result<ParsedLog, LogError> {
 /// prefix consistent with the next sequence and the head hash.
 fn torn_tail_plausible(tail: &[u8], head: &Head) -> bool {
     if tail.len() >= 4 {
-        let declared = u32::from_be_bytes(tail.get(..4).and_then(|s| s.try_into().ok()).unwrap_or([0; 4]));
+        let declared = u32::from_be_bytes(
+            tail.get(..4)
+                .and_then(|s| s.try_into().ok())
+                .unwrap_or([0; 4]),
+        );
         if declared == 0 || declared as usize > MAX_RECORD_BYTES {
             return false;
         }
@@ -585,8 +596,13 @@ impl FileReceiptLog {
     /// exclusive lock, verifies the chain and every record's signature
     /// under one of `keys` (the kernel's current receipt key, and its
     /// previous ones while their records remain in the log).
-    pub fn open(path: impl AsRef<Path>, kernel_id: &str, keys: &[ReceiptPublicKey]) -> Result<Self, LogError> {
-        check_text("kernel_id", kernel_id, 1, MAX_ID_BYTES).map_err(|_| LogError::BadConfig("kernel id"))?;
+    pub fn open(
+        path: impl AsRef<Path>,
+        kernel_id: &str,
+        keys: &[ReceiptPublicKey],
+    ) -> Result<Self, LogError> {
+        check_text("kernel_id", kernel_id, 1, MAX_ID_BYTES)
+            .map_err(|_| LogError::BadConfig("kernel id"))?;
         if keys.is_empty() {
             return Err(LogError::BadConfig("no receipt key"));
         }
@@ -689,11 +705,15 @@ impl FileReceiptLog {
         header.extend_from_slice(MAGIC);
         header.extend_from_slice(&slot.encode());
         header.extend_from_slice(&[0u8; SLOT_LEN as usize]);
-        self.file.seek(SeekFrom::Start(0)).map_err(|e| LogError::io("seek", &e))?;
+        self.file
+            .seek(SeekFrom::Start(0))
+            .map_err(|e| LogError::io("seek", &e))?;
         self.file
             .write_all(&header)
             .map_err(|e| LogError::io("write header", &e))?;
-        self.file.sync_all().map_err(|e| LogError::io("sync header", &e))?;
+        self.file
+            .sync_all()
+            .map_err(|e| LogError::io("sync header", &e))?;
         sync_parent(&self.path)?;
         Ok(())
     }
@@ -704,7 +724,11 @@ impl FileReceiptLog {
             committed_len: self.committed_len,
             head: self.head.hash,
         };
-        let offset = if slot.generation.is_multiple_of(2) { SLOT_A } else { SLOT_B };
+        let offset = if slot.generation.is_multiple_of(2) {
+            SLOT_A
+        } else {
+            SLOT_B
+        };
         self.file
             .seek(SeekFrom::Start(offset))
             .map_err(|e| LogError::io("seek", &e))?;
@@ -732,7 +756,9 @@ impl FileReceiptLog {
         self.file
             .write_all(&frame)
             .map_err(|e| LogError::io("write record", &e))?;
-        self.file.sync_data().map_err(|e| LogError::io("sync record", &e))?;
+        self.file
+            .sync_data()
+            .map_err(|e| LogError::io("sync record", &e))?;
         let new_len = self
             .committed_len
             .checked_add(frame.len() as u64)
@@ -798,7 +824,8 @@ impl ReceiptLog for FileReceiptLog {
         if len > MAX_LOG_BYTES {
             return Err(LogError::TooLarge);
         }
-        file.seek(SeekFrom::Start(0)).map_err(|e| LogError::io("seek", &e))?;
+        file.seek(SeekFrom::Start(0))
+            .map_err(|e| LogError::io("seek", &e))?;
         // Bounded read: the stat above can be stale if a writer that ignores the lock grows the file,
         // so never read more than one byte past the cap.
         let mut bytes = Vec::new();
@@ -813,7 +840,10 @@ impl ReceiptLog for FileReceiptLog {
         // handle holds is what `open` verified plus what `append` wrote since, so the file must still
         // say exactly that, and every record must still verify under the keys the log was opened with.
         // Anything else is refused, so recovery never believes bytes `open` would have refused.
-        if parsed.adopted_tail || parsed.head != self.head || parsed.committed_len != self.committed_len {
+        if parsed.adopted_tail
+            || parsed.head != self.head
+            || parsed.committed_len != self.committed_len
+        {
             return Err(LogError::Corrupt {
                 offset: self.committed_len,
                 detail: "the file no longer matches the log this handle holds",

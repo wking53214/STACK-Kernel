@@ -195,11 +195,7 @@ pub struct Transaction {
 }
 
 impl Transaction {
-    pub fn new(
-        agent_id: String,
-        subject_digest: [u8; 32],
-        deadline_ns: u64,
-    ) -> Self {
+    pub fn new(agent_id: String, subject_digest: [u8; 32], deadline_ns: u64) -> Self {
         let now_ns = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .unwrap_or_default()
@@ -248,22 +244,10 @@ mod tests {
 
     #[test]
     fn test_context_child_creation() {
-        let parent = ExecutionContext::root(
-            uuid::Uuid::new_v4(),
-            "test".to_string(),
-            [0u8; 32],
-            1000000,
-        );
+        let parent =
+            ExecutionContext::root(uuid::Uuid::new_v4(), "test".to_string(), [0u8; 32], 1000000);
 
-        let child = ExecutionContext::at_boundary(
-            &parent,
-            2,
-            100,
-            true,
-            0,
-            [0u8; 32],
-            0,
-        );
+        let child = ExecutionContext::at_boundary(&parent, 2, 100, true, 0, [0u8; 32], 0);
 
         assert_eq!(child.depth, 1);
         assert_eq!(child.boundary_layer, 2);

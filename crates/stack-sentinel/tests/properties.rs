@@ -5,7 +5,9 @@
 mod common;
 
 use proptest::prelude::*;
-use stack_sentinel::pyjson::{dumps, float_repr, parse, Object, ParseLimits, PyInt, Separators, Value};
+use stack_sentinel::pyjson::{
+    dumps, float_repr, parse, Object, ParseLimits, PyInt, Separators, Value,
+};
 use stack_sentinel::{Reason, Verdict};
 
 const POST: &str = "differential/base_post_receipts.json";
@@ -159,21 +161,37 @@ fn edit_a_hashed_field(row: &mut Object) {
     let before = stack_sentinel::recompute_current_hash(row).unwrap();
     let edited = Value::Str("edited".into());
     if let Some((col, keys)) = hashed_mapping_keys(row) {
-        let mut m = row.get(col).and_then(Value::as_object).cloned().unwrap_or_default();
+        let mut m = row
+            .get(col)
+            .and_then(Value::as_object)
+            .cloned()
+            .unwrap_or_default();
         // A decision hashes only bool(data.parameter_changed): flip truthiness.
         let truthy = m.get(keys[0]).is_some_and(Value::is_truthy);
-        m.insert(keys[0].into(), if truthy { Value::Bool(false) } else { edited });
+        m.insert(
+            keys[0].into(),
+            if truthy { Value::Bool(false) } else { edited },
+        );
         row.insert(col.into(), Value::Object(m));
     } else {
         let (read, _) = hashed_columns(row);
-        let col = read.iter().find(|c| !matches!(**c, "record_kind" | "previous_hash")).unwrap();
+        let col = read
+            .iter()
+            .find(|c| !matches!(**c, "record_kind" | "previous_hash"))
+            .unwrap();
         row.insert((*col).into(), edited);
     }
-    assert_ne!(stack_sentinel::recompute_current_hash(row).unwrap(), before, "the edit must move the hash");
+    assert_ne!(
+        stack_sentinel::recompute_current_hash(row).unwrap(),
+        before,
+        "the edit must move the hash"
+    );
 }
 
 fn keyed(row: &Object) -> bool {
-    ["authorized_by_sig", "shuffle_seed"].iter().any(|c| row.get(*c).is_some_and(Value::is_truthy))
+    ["authorized_by_sig", "shuffle_seed"]
+        .iter()
+        .any(|c| row.get(*c).is_some_and(Value::is_truthy))
 }
 
 proptest! {

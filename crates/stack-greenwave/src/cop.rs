@@ -255,11 +255,9 @@ impl<T, C: Clock> TrafficCop<T, C> {
 
     fn build(config: &GreenWaveConfig, clock: C) -> Result<Self, ConfigError> {
         config.validate()?;
-        let epoch_len = config
-            .epoch_len_ns()
-            .ok_or(ConfigError::EpochTooLong {
-                max: crate::config::MAX_EPOCH_NS,
-            })?;
+        let epoch_len = config.epoch_len_ns().ok_or(ConfigError::EpochTooLong {
+            max: crate::config::MAX_EPOCH_NS,
+        })?;
         let timing = Timing::new(config.phase_len_ns, config.phases_per_epoch, epoch_len);
         let weights: Vec<u32> = config.lanes.iter().map(|l| l.weight).collect();
         let table = PhaseTable::build(&weights, config.phases_per_epoch)?;
@@ -364,7 +362,9 @@ impl<T, C: Clock> TrafficCop<T, C> {
     /// containing `t`. This is the `retry_after` a full queue returns.
     #[must_use]
     pub fn next_lane_phase_start(&self, lane: LaneId, t: Nanos) -> Option<Nanos> {
-        let abs = self.table.next_phase_after(lane, self.timing.abs_phase(t))?;
+        let abs = self
+            .table
+            .next_phase_after(lane, self.timing.abs_phase(t))?;
         self.timing.phase_start(abs)
     }
 
@@ -502,7 +502,12 @@ impl<T, C: Clock> TrafficCop<T, C> {
         let missed = abs.saturating_sub(cur).saturating_sub(1);
         if missed > 0 {
             telemetry::record_phases_missed(missed);
-            tracing::warn!(missed, from_phase = cur, to_phase = abs, "phases passed without a poll");
+            tracing::warn!(
+                missed,
+                from_phase = cur,
+                to_phase = abs,
+                "phases passed without a poll"
+            );
         }
         if abs != cur {
             self.current_phase = abs;
@@ -513,7 +518,10 @@ impl<T, C: Clock> TrafficCop<T, C> {
             telemetry::record_op(Op::Poll, GateOutcome::Pass);
             return Ok(Vec::new());
         };
-        let budget = self.max_dispatch.saturating_sub(self.dispatched_in_phase).min(limit) as usize;
+        let budget = self
+            .max_dispatch
+            .saturating_sub(self.dispatched_in_phase)
+            .min(limit) as usize;
         let issuer = self.issuer;
         let Some(q) = self.lanes.get_mut(owner.index()) else {
             telemetry::record_op(Op::Poll, GateOutcome::Pass);
@@ -523,7 +531,9 @@ impl<T, C: Clock> TrafficCop<T, C> {
         let mut out = Vec::with_capacity(n);
         let mut expired: u64 = 0;
         for _ in 0..n {
-            let Some(item) = q.items.pop_front() else { break };
+            let Some(item) = q.items.pop_front() else {
+                break;
+            };
             let ticket = DispatchTicket {
                 issuer,
                 id: item.id,
@@ -557,7 +567,11 @@ impl<T, C: Clock> TrafficCop<T, C> {
         telemetry::record_dispatched(count as u64);
         if expired > 0 {
             telemetry::record_tickets_expired(expired);
-            tracing::warn!(lane = owner.index(), expired, "live tickets expired at the lane cap");
+            tracing::warn!(
+                lane = owner.index(),
+                expired,
+                "live tickets expired at the lane cap"
+            );
         }
         telemetry::record_op(Op::Poll, GateOutcome::Pass);
         if count > 0 {
@@ -583,9 +597,14 @@ impl<T, C: Clock> TrafficCop<T, C> {
     ///   TERMINAL_BREACH, reject.
     /// - [`TripReason::ClockRegressed`], [`TripReason::Halted`]:
     ///   TERMINAL_BREACH, halt.
-    pub fn stage_check(&mut self, ticket: &DispatchTicket, stage: usize) -> Result<StageClearance, Trip> {
+    pub fn stage_check(
+        &mut self,
+        ticket: &DispatchTicket,
+        stage: usize,
+    ) -> Result<StageClearance, Trip> {
         let _guard =
-            tracing::trace_span!("stack.greenwave.stage_check", seq = ticket.id.seq, stage).entered();
+            tracing::trace_span!("stack.greenwave.stage_check", seq = ticket.id.seq, stage)
+                .entered();
         let result = self.try_stage_check(ticket, stage);
         match &result {
             Ok(c) => {
@@ -600,7 +619,11 @@ impl<T, C: Clock> TrafficCop<T, C> {
         result
     }
 
-    fn try_stage_check(&mut self, ticket: &DispatchTicket, stage: usize) -> Result<StageClearance, Trip> {
+    fn try_stage_check(
+        &mut self,
+        ticket: &DispatchTicket,
+        stage: usize,
+    ) -> Result<StageClearance, Trip> {
         let now = self.observe(Op::StageCheck)?;
         self.check_live(Op::StageCheck, ticket)?;
         let slot = self
@@ -631,7 +654,8 @@ impl<T, C: Clock> TrafficCop<T, C> {
     /// - [`TripReason::ClockRegressed`], [`TripReason::Halted`]:
     ///   TERMINAL_BREACH, halt.
     pub fn complete(&mut self, ticket: &DispatchTicket) -> Result<Release, Trip> {
-        let _guard = tracing::trace_span!("stack.greenwave.complete", seq = ticket.id.seq).entered();
+        let _guard =
+            tracing::trace_span!("stack.greenwave.complete", seq = ticket.id.seq).entered();
         let result = self.try_complete(ticket);
         match &result {
             Ok(r) => {
@@ -695,7 +719,8 @@ impl<T, C: Clock> TrafficCop<T, C> {
     ///   counters are kept, so a reset cannot refresh a phase's dispatch
     ///   budget.
     pub fn reset(&mut self) {
-        let _guard = tracing::info_span!("stack.greenwave.reset", was_halted = self.halted).entered();
+        let _guard =
+            tracing::info_span!("stack.greenwave.reset", was_halted = self.halted).entered();
         let now = self.clock.now();
         if !self.halted {
             if now < self.last_now {

@@ -17,7 +17,8 @@
 use std::collections::BTreeSet;
 
 use crate::canonical::{
-    hashed_columns, hashed_mapping_keys, record_kind_label, OPTIONAL_HASHED_FIELDS, RECORD_KIND_LABELS, SHIPPED_COLUMNS,
+    hashed_columns, hashed_mapping_keys, record_kind_label, OPTIONAL_HASHED_FIELDS,
+    RECORD_KIND_LABELS, SHIPPED_COLUMNS,
 };
 use crate::pyjson::{dumps, Object, PyInt, Separators, Value};
 use crate::verdict::{Finding, Report};
@@ -215,11 +216,17 @@ fn add_row(acc: &mut Paths, row: &crate::pyjson::Object) -> bool {
 /// The column scope of an export: every field of [`Scope`] but the
 /// limitations.
 pub(crate) fn column_scope(rows: &[LedgerRow]) -> Scope {
-    let mut per_kind: Vec<Paths> = RECORD_KIND_LABELS.iter().map(|_| Paths::default()).collect();
+    let mut per_kind: Vec<Paths> = RECORD_KIND_LABELS
+        .iter()
+        .map(|_| Paths::default())
+        .collect();
     let mut other = false;
     for row in rows {
         let label = record_kind_label(&row.columns);
-        let at = RECORD_KIND_LABELS.iter().position(|k| *k == label).unwrap_or(RECORD_KIND_LABELS.len() - 1);
+        let at = RECORD_KIND_LABELS
+            .iter()
+            .position(|k| *k == label)
+            .unwrap_or(RECORD_KIND_LABELS.len() - 1);
         if let Some(acc) = per_kind.get_mut(at) {
             other |= add_row(acc, &row.columns);
         }
@@ -258,7 +265,10 @@ fn anchored_rows(report: &Report) -> usize {
                 0
             } else {
                 // Digits too many for usize seal more rows than any export holds.
-                a.entries.parse::<usize>().unwrap_or(usize::MAX).min(report.rows_total)
+                a.entries
+                    .parse::<usize>()
+                    .unwrap_or(usize::MAX)
+                    .min(report.rows_total)
             }
         }
         _ => 0,
@@ -266,7 +276,11 @@ fn anchored_rows(report: &Report) -> usize {
 }
 
 /// The limitation codes for `report`, computed from its data.
-pub(crate) fn limitations(report: &Report, unhashed_present: bool, unjudged_digest: bool) -> Vec<Limitation> {
+pub(crate) fn limitations(
+    report: &Report,
+    unhashed_present: bool,
+    unjudged_digest: bool,
+) -> Vec<Limitation> {
     let vouched = report.anchor.as_ref().is_some_and(|a| a.vouched);
     Limitation::ALL
         .into_iter()
@@ -316,7 +330,9 @@ impl ScopedReport {
         o.insert("verdict".into(), s(r.verdict().as_str()));
         o.insert(
             "reason".into(),
-            r.finding.as_ref().map_or(Value::Null, |f| s(f.reason.label())),
+            r.finding
+                .as_ref()
+                .map_or(Value::Null, |f| s(f.reason.label())),
         );
         o.insert("row".into(), row(r.finding.as_ref().and_then(|f| f.row_id)));
         o.insert("gate_outcome".into(), s(r.gate_outcome().as_str()));
@@ -332,8 +348,14 @@ impl ScopedReport {
             "unhashed_columns".into(),
             Value::Array(sc.unhashed_columns.iter().map(|c| s(c)).collect()),
         );
-        o.insert("other_unhashed_columns".into(), Value::Bool(sc.other_unhashed_columns));
-        o.insert("subject_digest_required".into(), Value::Bool(sc.subject_digest_required));
+        o.insert(
+            "other_unhashed_columns".into(),
+            Value::Bool(sc.other_unhashed_columns),
+        );
+        o.insert(
+            "subject_digest_required".into(),
+            Value::Bool(sc.subject_digest_required),
+        );
         o.insert(
             "by_record_kind".into(),
             Value::Array(
@@ -343,8 +365,14 @@ impl ScopedReport {
                         let mut m = Object::new();
                         m.insert("kind".into(), s(k.kind));
                         m.insert("rows".into(), int(k.rows));
-                        m.insert("hashed".into(), Value::Array(k.hashed.iter().map(|c| s(c)).collect()));
-                        m.insert("unhashed".into(), Value::Array(k.unhashed.iter().map(|c| s(c)).collect()));
+                        m.insert(
+                            "hashed".into(),
+                            Value::Array(k.hashed.iter().map(|c| s(c)).collect()),
+                        );
+                        m.insert(
+                            "unhashed".into(),
+                            Value::Array(k.unhashed.iter().map(|c| s(c)).collect()),
+                        );
                         Value::Object(m)
                     })
                     .collect(),
@@ -379,7 +407,10 @@ mod tests {
     fn limitation_codes_are_distinct_snake_case() {
         let mut seen = std::collections::BTreeSet::new();
         for l in Limitation::ALL {
-            assert!(l.as_str().bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
+            assert!(l
+                .as_str()
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b == b'_'));
             assert!(seen.insert(l.as_str()));
         }
     }
