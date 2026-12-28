@@ -44,7 +44,8 @@
 //! that is not exactly 32 bytes from its length alone (before reading a
 //! byte), caps the number of checks in flight, runs the validator, and
 //! emits telemetry. The default and only production-allowed validator is
-//! `constant_time`; the other two need `allow_leaky_validators = true`.
+//! `constant_time`. The other two need the `leaky-validators` build feature
+//! (off by default) and `allow_leaky_validators = true`.
 //!
 //! Why equal instruction counts are not equal time (branch prediction,
 //! caches and TLB, data-dependent latency, frequency scaling and SMT) is

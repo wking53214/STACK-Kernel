@@ -47,8 +47,10 @@ pub struct PipelineConfig {
     pub validator: Validator,
     /// Must be `true` to build a gate with a leaky validator
     /// ([`Validator::EarlyExit`] or [`Validator::BalancedDummy`]). Default
-    /// `false`, so a production profile cannot pick a leaky validator by
-    /// accident. Measurement code sets it.
+    /// `false`. It only takes effect when the crate is built with the
+    /// `leaky-validators` feature, which is off by default, so a shipped
+    /// build cannot run a leaky gate whatever its config says. Measurement
+    /// code turns on both.
     pub allow_leaky_validators: bool,
     /// Largest number of checks running at once. Default
     /// [`DEFAULT_MAX_IN_FLIGHT`] (64). Bounds `1 ..= MAX_IN_FLIGHT`.
@@ -87,11 +89,20 @@ impl PipelineConfig {
                 reason: "exceeds MAX_IN_FLIGHT",
             });
         }
-        if self.validator.is_leaky() && !self.allow_leaky_validators {
-            return Err(ConfigError::LeakyValidator);
-        }
-        Ok(())
+        leaky_permitted(
+            self.validator,
+            self.allow_leaky_validators,
+            cfg!(feature = "leaky-validators"),
+        )
     }
+}
+
+/// A leaky validator needs both the build feature and the config flag.
+fn leaky_permitted(validator: Validator, allowed: bool, built_in: bool) -> Result<(), ConfigError> {
+    if validator.is_leaky() && !(allowed && built_in) {
+        return Err(ConfigError::LeakyValidator);
+    }
+    Ok(())
 }
 
 /// The server's secret token. Supplied by the caller from its key store;
@@ -364,6 +375,16 @@ mod tests {
             let leaky = PipelineConfig { validator: v, ..ok };
             assert_eq!(leaky.validate(), Err(ConfigError::LeakyValidator));
         }
+    }
+
+    #[test]
+    fn a_build_without_the_feature_refuses_leaky_validators() {
+        for v in [Validator::EarlyExit, Validator::BalancedDummy] {
+            assert_eq!(leaky_permitted(v, true, false), Err(ConfigError::LeakyValidator));
+            assert_eq!(leaky_permitted(v, false, true), Err(ConfigError::LeakyValidator));
+            assert_eq!(leaky_permitted(v, true, true), Ok(()));
+        }
+        assert_eq!(leaky_permitted(Validator::ConstantTime, false, false), Ok(()));
     }
 
     #[test]

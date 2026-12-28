@@ -1196,6 +1196,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "stack-anc-harness",
+ "stack-anc-pipeline",
  "subtle",
  "thiserror",
  "tracing",
