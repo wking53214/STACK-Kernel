@@ -25,7 +25,9 @@
 //          [--canary-share S --canary-ns D0 [--canary-key K]]
 
 use stack_p3_2::governed_limits::HttpSource;
-use stack_p3_2::{ContextLocal, GovernedLimits, HardPreemptionKernel, LimitKind, P32Config, TrapEvent};
+use stack_p3_2::{
+    ContextLocal, GovernedLimits, HardPreemptionKernel, LimitKind, P32Config, TrapEvent,
+};
 use std::collections::HashMap;
 use std::time::Duration;
 
@@ -73,10 +75,20 @@ fn csv_tasks(path: &str, agent: &str, lo: u64, hi: u64) -> Vec<Task> {
     let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("cannot read {path}: {e}"));
     let mut lines = text.lines();
     let header: Vec<&str> = lines.next().expect("empty csv").split(',').collect();
-    let col = |n: &str| header.iter().position(|h| *h == n).unwrap_or_else(|| panic!("csv lacks column {n}"));
+    let col = |n: &str| {
+        header
+            .iter()
+            .position(|h| *h == n)
+            .unwrap_or_else(|| panic!("csv lacks column {n}"))
+    };
     let (ca, cs, cd, ct, cm, ce, cb) = (
-        col("agent_id"), col("seq"), col("duration_ns"), col("tokens_requested"),
-        col("memory_requested_bytes"), col("expected_load"), col("is_bad"),
+        col("agent_id"),
+        col("seq"),
+        col("duration_ns"),
+        col("tokens_requested"),
+        col("memory_requested_bytes"),
+        col("expected_load"),
+        col("is_bad"),
     );
     let mut out = Vec::new();
     for line in lines {
@@ -101,9 +113,13 @@ fn csv_tasks(path: &str, agent: &str, lo: u64, hi: u64) -> Vec<Task> {
 }
 
 fn generated_tasks(profile: &str, agent: &str, round: u64, n: u64, seed: u64) -> Vec<Task> {
-    let agent_hash = agent.bytes().fold(1469598103934665603u64, |h, b| (h ^ b as u64).wrapping_mul(1099511628211));
+    let agent_hash = agent.bytes().fold(1469598103934665603u64, |h, b| {
+        (h ^ b as u64).wrapping_mul(1099511628211)
+    });
     let mut rng = Rng(seed ^ agent_hash ^ round.wrapping_mul(0x9E3779B97F4A7C15) | 1);
-    for _ in 0..8 { rng.next(); }
+    for _ in 0..8 {
+        rng.next();
+    }
     let (median_ms, runaway_p) = match profile {
         "healthy" => (20.0, 0.0),
         "runaway" => (20.0, 0.05),
@@ -112,14 +128,32 @@ fn generated_tasks(profile: &str, agent: &str, round: u64, n: u64, seed: u64) ->
         "regressed" => (if round < 20 { 20.0 } else { 60.0 }, 0.0),
         other => panic!("unknown profile {other}"),
     };
-    (0..n).map(|i| {
-        let bad = rng.next() < runaway_p;
-        let dur_ns = if bad { 500_000_000 } else { (median_ms * (0.5 * rng.normal()).exp() * 1e6) as u64 };
-        Task { seq: round * n + i, dur_ns, tokens: 800, memory: 100 << 20, expected: false, bad }
-    }).collect()
+    (0..n)
+        .map(|i| {
+            let bad = rng.next() < runaway_p;
+            let dur_ns = if bad {
+                500_000_000
+            } else {
+                (median_ms * (0.5 * rng.normal()).exp() * 1e6) as u64
+            };
+            Task {
+                seq: round * n + i,
+                dur_ns,
+                tokens: 800,
+                memory: 100 << 20,
+                expected: false,
+                bad,
+            }
+        })
+        .collect()
 }
 
-fn synthetic_trap(kernel_trap: &TrapEvent, reason: &str, tokens_deficit: Option<u64>, memory: Option<u64>) -> TrapEvent {
+fn synthetic_trap(
+    kernel_trap: &TrapEvent,
+    reason: &str,
+    tokens_deficit: Option<u64>,
+    memory: Option<u64>,
+) -> TrapEvent {
     let mut t = kernel_trap.clone();
     t.trap_id = uuid::Uuid::new_v4();
     t.trap_reason = reason.to_string();
@@ -136,25 +170,40 @@ fn main() {
     let mut i = 1;
     while i < a.len() {
         let k = a[i].trim_start_matches("--").to_owned();
-        if k == "static" { m.insert(k, "1".into()); i += 1; } else { m.insert(k, a[i + 1].clone()); i += 2; }
+        if k == "static" {
+            m.insert(k, "1".into());
+            i += 1;
+        } else {
+            m.insert(k, a[i + 1].clone());
+            i += 2;
+        }
     }
     let get = |k: &str| m.get(k).cloned().unwrap_or_else(|| panic!("missing --{k}"));
     let num = |k: &str, d: u64| m.get(k).map(|v| v.parse::<u64>().unwrap()).unwrap_or(d);
     let agent = get("agent");
     let n = num("tasks", 0);
     let round = num("round", 0);
-    let (default_ns, tokens_cap, memory_cap) = (num("default-ns", 100_000_000), num("tokens-cap", 4000), num("memory-cap", 512 << 20));
+    let (default_ns, tokens_cap, memory_cap) = (
+        num("default-ns", 100_000_000),
+        num("tokens-cap", 4000),
+        num("memory-cap", 512 << 20),
+    );
     let ttl = Duration::from_secs(num("ttl-s", 0));
-    let canary_every: u64 = match m.get("canary-share").map(|v| v.parse::<f64>().expect("bad --canary-share")) {
+    let canary_every: u64 = match m
+        .get("canary-share")
+        .map(|v| v.parse::<f64>().expect("bad --canary-share"))
+    {
         Some(s) if s > 0.0 && s <= 1.0 => (1.0 / s).round().max(1.0) as u64,
         Some(_) => panic!("--canary-share must be in (0, 1]"),
         None => 0,
     };
     let canary_ns = num("canary-ns", 0);
-    if (canary_every > 0) != (canary_ns > 0) { panic!("--canary-share and --canary-ns go together"); }
+    if (canary_every > 0) != (canary_ns > 0) {
+        panic!("--canary-share and --canary-ns go together");
+    }
     let canary_key = m.get("canary-key").cloned();
     debug_assert_eq!(fnv1a64(b""), 0xcbf29ce484222325);
-    debug_assert_eq!(fnv1a64(b"k-7f3a|agent-1|42"), 0xca8a5faaefe020a3);   // Python reference
+    debug_assert_eq!(fnv1a64(b"k-7f3a|agent-1|42"), 0xca8a5faaefe020a3); // Python reference
 
     let tasks = match m.get("csv") {
         Some(path) => csv_tasks(path, &agent, round * n, (round + 1) * n),
@@ -166,8 +215,10 @@ fn main() {
         None
     } else {
         let src = HttpSource {
-            host: "127.0.0.1".into(), port: get("port").parse().unwrap(),
-            token: m.get("token").cloned(), timeout: Duration::from_secs(2),
+            host: "127.0.0.1".into(),
+            port: get("port").parse().unwrap(),
+            token: m.get("token").cloned(),
+            timeout: Duration::from_secs(2),
         };
         Some(GovernedLimits::new(src, ttl))
     };
@@ -176,7 +227,8 @@ fn main() {
         None => default,
     };
 
-    let (mut legit, mut legit_failed, mut bad, mut bad_caught, mut expected_trapped) = (0u64, 0u64, 0u64, 0u64, 0u64);
+    let (mut legit, mut legit_failed, mut bad, mut bad_caught, mut expected_trapped) =
+        (0u64, 0u64, 0u64, 0u64, 0u64);
     let (mut deadline_traps, mut token_traps, mut memory_traps) = (0u64, 0u64, 0u64);
     let (mut canary_tasks, mut canary_deadline_traps) = (0u64, 0u64);
     let (mut total_ns, mut bad_ns) = (0u128, 0u128);
@@ -189,59 +241,103 @@ fn main() {
         let mem_budget = eff(LimitKind::MemoryCapacityBytes, memory_cap);
         (budget_last, tokens_last, memory_last) = (governed, tok_budget, mem_budget);
         // The canary runs on the original deadline only while the governed one is tighter.
-        let is_canary = canary_every > 0 && governed < canary_ns
+        let is_canary = canary_every > 0
+            && governed < canary_ns
             && is_canary_task(&agent, t.seq, canary_every, canary_key.as_deref());
         let budget = if is_canary { canary_ns } else { governed };
-        if is_canary { canary_tasks += 1; }
-        let now_ns = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64;
+        if is_canary {
+            canary_tasks += 1;
+        }
+        let now_ns = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos() as u64;
         let deadline_abs = now_ns + budget;
-        let tx = kernel.begin_transaction(agent.clone(), digest, deadline_abs).unwrap();
+        let tx = kernel
+            .begin_transaction(agent.clone(), digest, deadline_abs)
+            .unwrap();
         let ctx = ContextLocal::new(agent.clone(), digest, deadline_abs);
         let mut trapped = false;
         if t.dur_ns > budget {
             trapped = true;
             deadline_traps += 1;
-            if is_canary { canary_deadline_traps += 1; }
+            if is_canary {
+                canary_deadline_traps += 1;
+            }
             if let Err(trap) = kernel.check_preemption_boundary(tx, &ctx, true) {
-                println!("{}", serde_json::json!({ "trap": trap, "expected_load": t.expected, "kernel_made": true, "canary": is_canary }));
+                println!(
+                    "{}",
+                    serde_json::json!({ "trap": trap, "expected_load": t.expected, "kernel_made": true, "canary": is_canary })
+                );
                 // keep a kernel-made trap around as the template for the synthetic ones
                 let _ = &trap;
             }
         } else if t.tokens > tok_budget || t.memory > mem_budget {
             trapped = true;
             // Build the event from a kernel-made template (the kernel cannot produce these reasons yet).
-            let template = kernel.check_preemption_boundary(tx, &ctx, true).unwrap_err();
+            let template = kernel
+                .check_preemption_boundary(tx, &ctx, true)
+                .unwrap_err();
             let trap = if t.tokens > tok_budget {
                 token_traps += 1;
-                synthetic_trap(&template, "token_exhausted", Some(t.tokens - tok_budget), None)
+                synthetic_trap(
+                    &template,
+                    "token_exhausted",
+                    Some(t.tokens - tok_budget),
+                    None,
+                )
             } else {
                 memory_traps += 1;
                 synthetic_trap(&template, "memory_exceeded", None, Some(t.memory))
             };
-            println!("{}", serde_json::json!({ "trap": trap, "expected_load": t.expected, "kernel_made": false, "canary": is_canary }));
+            println!(
+                "{}",
+                serde_json::json!({ "trap": trap, "expected_load": t.expected, "kernel_made": false, "canary": is_canary })
+            );
         }
-        if !trapped { completed.push(t.dur_ns); }
+        if !trapped {
+            completed.push(t.dur_ns);
+        }
         let cost = t.dur_ns.min(budget) as u128;
         total_ns += cost;
         if t.bad {
-            bad += 1; bad_ns += cost;
-            if trapped { bad_caught += 1; }
+            bad += 1;
+            bad_ns += cost;
+            if trapped {
+                bad_caught += 1;
+            }
         } else {
             legit += 1;
-            if trapped { if t.expected { expected_trapped += 1; } else { legit_failed += 1; } }
+            if trapped {
+                if t.expected {
+                    expected_trapped += 1;
+                } else {
+                    legit_failed += 1;
+                }
+            }
         }
     }
     completed.sort_unstable();
     let completed_median = completed.get(completed.len() / 2).copied().unwrap_or(0);
     // Quantiles of completed durations: p50 p75 p90 p95 p99 (0 if nothing completed).
-    let q: Vec<u64> = [0.50, 0.75, 0.90, 0.95, 0.99].iter()
-        .map(|p| if completed.is_empty() { 0 } else { completed[((completed.len() as f64 - 1.0) * p).round() as usize] })
+    let q: Vec<u64> = [0.50, 0.75, 0.90, 0.95, 0.99]
+        .iter()
+        .map(|p| {
+            if completed.is_empty() {
+                0
+            } else {
+                completed[((completed.len() as f64 - 1.0) * p).round() as usize]
+            }
+        })
         .collect();
-    println!("{}", serde_json::json!({ "summary": {
+    println!(
+        "{}",
+        serde_json::json!({ "summary": {
         "agent": agent, "round": round, "tasks": tasks.len(), "legit": legit, "legit_failed": legit_failed,
         "expected_trapped": expected_trapped, "bad": bad, "bad_caught": bad_caught,
         "deadline_traps": deadline_traps, "token_traps": token_traps, "memory_traps": memory_traps,
         "canary_tasks": canary_tasks, "canary_deadline_traps": canary_deadline_traps,
         "completed_median_ns": completed_median, "completed_q": q, "total_ns": total_ns.to_string(), "bad_ns": bad_ns.to_string(),
-        "budget_last_ns": budget_last, "tokens_last": tokens_last, "memory_last": memory_last } }));
+        "budget_last_ns": budget_last, "tokens_last": tokens_last, "memory_last": memory_last } })
+    );
 }

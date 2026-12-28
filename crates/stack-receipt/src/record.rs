@@ -72,7 +72,12 @@ pub fn is_control(c: char) -> bool {
 
 /// Checks a string field: `min` (0 or 1) to `max` bytes, no control
 /// character.
-pub fn check_text(field: FieldName, s: &str, min: usize, max: usize) -> Result<(), ValidationError> {
+pub fn check_text(
+    field: FieldName,
+    s: &str,
+    min: usize,
+    max: usize,
+) -> Result<(), ValidationError> {
     if s.len() < min {
         return Err(ValidationError {
             field,
@@ -647,7 +652,9 @@ impl OutcomeKind {
             Self::Terminated => "TERMINATED",
             Self::TerminationUnconfirmed => "TERMINATION_UNCONFIRMED",
             Self::TimedOut => "TIMED_OUT",
-            Self::Crashed | Self::SeccompViolation | Self::ResourceLimit | Self::ExitedNonZero => "CRASHED",
+            Self::Crashed | Self::SeccompViolation | Self::ResourceLimit | Self::ExitedNonZero => {
+                "CRASHED"
+            }
             Self::ResultMissing | Self::ResultOversized => "RESULT_INVALID",
             Self::Interrupted => "INTERRUPTED",
             Self::Unknown => "UNKNOWN",
@@ -677,7 +684,9 @@ impl Outcome {
     /// Checks the reason strings.
     pub fn validate(&self) -> Result<(), ValidationError> {
         match self {
-            Self::Interrupted { reason } | Self::Unknown { reason } | Self::TerminationUnconfirmed { reason } => {
+            Self::Interrupted { reason }
+            | Self::Unknown { reason }
+            | Self::TerminationUnconfirmed { reason } => {
                 check_text("terminal.reason", reason, 1, MAX_TEXT_BYTES)
             }
             _ => Ok(()),
@@ -847,7 +856,8 @@ impl Observed {
     /// True exactly when these facts are the ones `Completed` requires: the
     /// supervisor saw the worker exit 0 and held one well-formed frame.
     pub const fn supports_completed(&self) -> bool {
-        matches!(self.exit, ExitObserved::Exited { code: 0 }) && matches!(self.frame, FrameStatus::Valid)
+        matches!(self.exit, ExitObserved::Exited { code: 0 })
+            && matches!(self.frame, FrameStatus::Valid)
     }
 }
 

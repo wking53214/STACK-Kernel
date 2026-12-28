@@ -10,14 +10,14 @@
 #![allow(clippy::unwrap_used, clippy::panic)] // test code: failures should abort the test
 
 use metrics_util::debugging::{DebugValue, DebuggingRecorder};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 use stack_anc_harness::cpu::process_cpu_time;
 use stack_anc_pipeline::telemetry::names;
 use stack_anc_pipeline::{
     Accepted, PipelineConfig, PipelineGate, TokenSecret, Trip, Validator, TOKEN_LEN,
 };
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const CAP: usize = 1;
 const FLOOD_THREADS: usize = 10 * CAP;

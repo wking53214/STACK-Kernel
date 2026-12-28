@@ -8,10 +8,11 @@ use std::collections::BTreeMap;
 
 use sha2::{Digest, Sha256};
 use stack_receipt::{
-    decision_root, genesis_hash, subject_digest, Action, ActualAction, Assurance, Attempted, Authorized,
-    CapabilityBinding, CnsValue, DecisionEvidence, Digest32, Event, ExecutionId, GateOutcome, GatePosition, Handoff,
-    NativeDigest, Outcome, Proposed, Provenance, ReceiptKeyAnchor, ReceiptKeyId, ReceiptPublicKey, ReceiptSigner,
-    Record, Rejected, SignedRecord, Subject, Terminal, TrustedReceiptKeys, Verdict,
+    decision_root, genesis_hash, subject_digest, Action, ActualAction, Assurance, Attempted,
+    Authorized, CapabilityBinding, CnsValue, DecisionEvidence, Digest32, Event, ExecutionId,
+    GateOutcome, GatePosition, Handoff, NativeDigest, Outcome, Proposed, Provenance,
+    ReceiptKeyAnchor, ReceiptKeyId, ReceiptPublicKey, ReceiptSigner, Record, Rejected,
+    SignedRecord, Subject, Terminal, TrustedReceiptKeys, Verdict,
 };
 
 /// The content the fixture execution is about.
@@ -45,7 +46,8 @@ pub const DAY: u64 = 24 * 3_600_000;
 /// TEST FIXTURE RECEIPT KEY: the secret is SHA-256 of a public label.
 /// Not a secret, not a key anyone deploys.
 pub fn fixture_signer(label: &str) -> ReceiptSigner {
-    let secret: [u8; 32] = Sha256::digest(format!("stack-receipt TEST FIXTURE key: {label}").as_bytes()).into();
+    let secret: [u8; 32] =
+        Sha256::digest(format!("stack-receipt TEST FIXTURE key: {label}").as_bytes()).into();
     ReceiptSigner::from_secret_bytes(&secret).unwrap()
 }
 

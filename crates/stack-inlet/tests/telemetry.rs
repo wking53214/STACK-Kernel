@@ -183,11 +183,9 @@ fn labels_are_closed_enums_and_names_follow_convention() {
 #[test]
 fn abandoned_streams_and_chunk_limit_are_recorded() {
     let rows = capture(|| {
-        let inlet = Inlet::with_stream_config(
-            InletConfig { max_len: 64 },
-            StreamConfig { max_chunks: 2 },
-        )
-        .unwrap();
+        let inlet =
+            Inlet::with_stream_config(InletConfig { max_len: 64 }, StreamConfig { max_chunks: 2 })
+                .unwrap();
         // Abandoned with a Trojan Source character pending.
         let mut sc = inlet.scanner();
         assert_eq!(sc.feed("a\u{202E}b".as_bytes()), Feed::Continue);

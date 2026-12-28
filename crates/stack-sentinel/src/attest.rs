@@ -179,7 +179,11 @@ fn is_py_space(c: char) -> bool {
 /// Keys from a key file, one per line, blank lines ignored, each line
 /// stripped of surrounding whitespace (`verify_receipts.trusted_keys`).
 /// Lines break on `\n`, `\r` and `\r\n`, as Python's text mode reads them.
-pub fn parse_key_file(bytes: &[u8], max_file_bytes: usize, max_keys: usize) -> Result<Vec<SecretKey>, KeyError> {
+pub fn parse_key_file(
+    bytes: &[u8],
+    max_file_bytes: usize,
+    max_keys: usize,
+) -> Result<Vec<SecretKey>, KeyError> {
     if bytes.len() > max_file_bytes {
         return Err(KeyError::FileTooLarge {
             len: bytes.len(),
@@ -224,7 +228,11 @@ impl fmt::Debug for KeySet {
 
 impl KeySet {
     /// `KeySet(current, previous, retired)`.
-    pub fn new(current: Option<SecretKey>, previous: Vec<SecretKey>, retired: Vec<SecretKey>) -> Self {
+    pub fn new(
+        current: Option<SecretKey>,
+        previous: Vec<SecretKey>,
+        retired: Vec<SecretKey>,
+    ) -> Self {
         let mut trusted: Vec<SecretKey> = Vec::new();
         for k in current.into_iter().chain(previous) {
             if !trusted.contains(&k) {
@@ -237,7 +245,10 @@ impl KeySet {
                 ret.push(k);
             }
         }
-        KeySet { trusted, retired: ret }
+        KeySet {
+            trusted,
+            retired: ret,
+        }
     }
 
     /// `verify_receipts.trusted_keys`: every held key whose fingerprint the
@@ -363,7 +374,11 @@ impl Payload<'_> {
         // Every domain tag is ASCII.
         out.put(std::str::from_utf8(self.domain).unwrap_or_default());
         out.put("\0");
-        write_entries(out, self.body.iter().map(|(k, v)| (*k, *v)), Separators::Compact);
+        write_entries(
+            out,
+            self.body.iter().map(|(k, v)| (*k, *v)),
+            Separators::Compact,
+        );
     }
 
     fn len(&self) -> usize {
@@ -379,7 +394,11 @@ impl Payload<'_> {
     }
 }
 
-fn v2<'a>(authorized_by: &'a Value, previous_hash: &'a Value, record_kind: &'a Value) -> Payload<'a> {
+fn v2<'a>(
+    authorized_by: &'a Value,
+    previous_hash: &'a Value,
+    record_kind: &'a Value,
+) -> Payload<'a> {
     Payload {
         domain: DOMAIN_TAG_V1,
         body: vec![
@@ -390,7 +409,12 @@ fn v2<'a>(authorized_by: &'a Value, previous_hash: &'a Value, record_kind: &'a V
     }
 }
 
-fn v3<'a>(authorized_by: &'a Value, previous_hash: &'a Value, record_kind: &'a Value, prehash: &'a Value) -> Payload<'a> {
+fn v3<'a>(
+    authorized_by: &'a Value,
+    previous_hash: &'a Value,
+    record_kind: &'a Value,
+    prehash: &'a Value,
+) -> Payload<'a> {
     Payload {
         domain: DOMAIN_TAG_V3,
         body: vec![
@@ -405,7 +429,10 @@ fn v3<'a>(authorized_by: &'a Value, previous_hash: &'a Value, record_kind: &'a V
 fn seed<'a>(previous_hash: &'a Value, record_kind: &'a Value) -> Payload<'a> {
     Payload {
         domain: SEED_DOMAIN_TAG,
-        body: vec![("previous_hash", previous_hash), ("record_kind", record_kind)],
+        body: vec![
+            ("previous_hash", previous_hash),
+            ("record_kind", record_kind),
+        ],
     }
 }
 
@@ -415,7 +442,12 @@ pub fn payload_v2(authorized_by: &Value, previous_hash: &Value, record_kind: &Va
 }
 
 /// `_payload_v3`: what an `abv3` signature covers.
-pub fn payload_v3(authorized_by: &Value, previous_hash: &Value, record_kind: &Value, prehash: &str) -> Vec<u8> {
+pub fn payload_v3(
+    authorized_by: &Value,
+    previous_hash: &Value,
+    record_kind: &Value,
+    prehash: &str,
+) -> Vec<u8> {
     let prehash = Value::Str(prehash.to_owned());
     v3(authorized_by, previous_hash, record_kind, &prehash).to_vec()
 }
@@ -541,10 +573,18 @@ pub fn verify_signature(row: &Object, keys: &KeySet, content_prehash: &str) -> S
     if !shaped {
         return result(AttestationStatus::Invalid);
     }
-    if keys.trusted().iter().any(|k| payload_matches(k, &payload, digest)) {
+    if keys
+        .trusted()
+        .iter()
+        .any(|k| payload_matches(k, &payload, digest))
+    {
         return result(AttestationStatus::Ok);
     }
-    if keys.retired().iter().any(|k| payload_matches(k, &payload, digest)) {
+    if keys
+        .retired()
+        .iter()
+        .any(|k| payload_matches(k, &payload, digest))
+    {
         return result(AttestationStatus::RetiredKey);
     }
     result(AttestationStatus::Invalid)
@@ -578,10 +618,18 @@ pub fn verify_seed(row: &Object, keys: &KeySet) -> AttestationStatus {
         return AttestationStatus::Invalid;
     }
     let payload = seed(previous_hash, record_kind);
-    if keys.trusted().iter().any(|k| payload_matches(k, &payload, &seed_text)) {
+    if keys
+        .trusted()
+        .iter()
+        .any(|k| payload_matches(k, &payload, &seed_text))
+    {
         return AttestationStatus::Ok;
     }
-    if keys.retired().iter().any(|k| payload_matches(k, &payload, &seed_text)) {
+    if keys
+        .retired()
+        .iter()
+        .any(|k| payload_matches(k, &payload, &seed_text))
+    {
         return AttestationStatus::RetiredKey;
     }
     AttestationStatus::Invalid
@@ -603,9 +651,12 @@ pub fn keyed_work_bytes(row: &Object, keys: &KeySet) -> usize {
 
     let seed_value = get(row, "shuffle_seed");
     if seed_value.is_truthy() {
-        let shaped = seed_value.python_str_if_hexable().is_some_and(|t| is_hex64(&t));
+        let shaped = seed_value
+            .python_str_if_hexable()
+            .is_some_and(|t| is_hex64(&t));
         if shaped && seed_payload_shaped(previous_hash, record_kind) {
-            total = total.saturating_add(held.saturating_mul(seed(previous_hash, record_kind).len()));
+            total =
+                total.saturating_add(held.saturating_mul(seed(previous_hash, record_kind).len()));
         }
     }
 
@@ -658,19 +709,37 @@ mod tests {
     fn key_file_lines_strip_like_python() {
         let keys = parse_key_file(b"  a \r\n\n\x1cb\x1f\rc", 1024, 8).unwrap();
         let fps: Vec<String> = keys.iter().map(|k| k.fingerprint().to_owned()).collect();
-        assert_eq!(fps, vec![key_fingerprint(b"a"), key_fingerprint(b"b"), key_fingerprint(b"c")]);
-        assert!(matches!(parse_key_file(b"a\nb\nc", 1024, 2), Err(KeyError::TooMany { .. })));
-        assert!(matches!(parse_key_file(b"abc", 2, 8), Err(KeyError::FileTooLarge { .. })));
+        assert_eq!(
+            fps,
+            vec![
+                key_fingerprint(b"a"),
+                key_fingerprint(b"b"),
+                key_fingerprint(b"c")
+            ]
+        );
+        assert!(matches!(
+            parse_key_file(b"a\nb\nc", 1024, 2),
+            Err(KeyError::TooMany { .. })
+        ));
+        assert!(matches!(
+            parse_key_file(b"abc", 2, 8),
+            Err(KeyError::FileTooLarge { .. })
+        ));
     }
 
     #[test]
     fn keyset_dedupes_and_prefers_trusted() {
         let a = SecretKey::new(b"a".to_vec()).unwrap();
         let b = SecretKey::new(b"b".to_vec()).unwrap();
-        let ks = KeySet::new(Some(a.clone()), vec![a.clone(), b.clone()], vec![a, b.clone()]);
+        let ks = KeySet::new(
+            Some(a.clone()),
+            vec![a.clone(), b.clone()],
+            vec![a, b.clone()],
+        );
         assert_eq!(ks.trusted_len(), 2);
         assert_eq!(ks.retired_len(), 0);
-        let only_b = KeySet::from_trusted_fingerprints(vec![b.clone()], &[" nope ", b.fingerprint()]);
+        let only_b =
+            KeySet::from_trusted_fingerprints(vec![b.clone()], &[" nope ", b.fingerprint()]);
         assert_eq!(only_b.trusted_len(), 1);
     }
 }

@@ -11,16 +11,16 @@ mod common;
 
 use common::{median, BackwardsOnce};
 use metrics_util::debugging::{DebugValue, DebuggingRecorder};
+use stack_anc_ceiling::config::{MAX_CEILING, MAX_INPUT_LEN_LIMIT};
+use stack_anc_ceiling::telemetry::names;
+use stack_anc_ceiling::{
+    bucket_offset, release_bucket, CeilingConfig, CeilingPad, Clock, GateOutcome, SpinBudgetConfig,
+    Trip, WaitMode,
+};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use stack_anc_ceiling::config::{MAX_CEILING, MAX_INPUT_LEN_LIMIT};
-use stack_anc_ceiling::telemetry::names;
-use stack_anc_ceiling::{
-    bucket_offset, release_bucket, CeilingConfig, CeilingPad, Clock, GateOutcome,
-    SpinBudgetConfig, Trip, WaitMode,
-};
 
 fn cfg(ceiling: Duration, mode: WaitMode) -> CeilingConfig {
     CeilingConfig {
@@ -85,7 +85,9 @@ fn rt01_blocking_discarded_value_drop_cost_not_visible_to_caller() {
     }
     let (ma, mb) = (median(&a), median(&b));
     let diff = mb.abs_diff(ma);
-    println!("rt01 caller-observed RETRY median: cheap drop {ma:?}, costly drop {mb:?}, diff {diff:?}");
+    println!(
+        "rt01 caller-observed RETRY median: cheap drop {ma:?}, costly drop {mb:?}, diff {diff:?}"
+    );
     assert!(
         diff < Duration::from_millis(1),
         "destructor cost of a discarded value leaks into the caller-observed RETRY time: \
@@ -309,7 +311,9 @@ fn rt06_reset_of_other_pad_does_not_clear_halted_signal() {
 /// make the time driver a precondition; this checks what actually happens.
 #[test]
 fn rt07_async_without_time_driver_returns_verdict_not_panic() {
-    let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
     let pad = CeilingPad::new(cfg(Duration::from_micros(500), WaitMode::Sleep)).unwrap();
     let prev = std::panic::take_hook();
     std::panic::set_hook(Box::new(|_| {}));
@@ -323,7 +327,10 @@ fn rt07_async_without_time_driver_returns_verdict_not_panic() {
          slot freed = {}",
         pad.in_flight() == 0
     );
-    assert!(!panicked, "pad_async panicked instead of returning a typed Trip");
+    assert!(
+        !panicked,
+        "pad_async panicked instead of returning a typed Trip"
+    );
 }
 
 // ---------------------------------------------------------------------
@@ -581,17 +588,29 @@ fn rt11_no_fail_open_and_no_early_release() {
                 let t0 = Instant::now();
                 let r = pad.pad(|| std::thread::sleep(Duration::from_micros(work_us)));
                 let ext = t0.elapsed();
-                assert!(ext >= ceiling, "{mode:?} h={h} work={work_us}: early {ext:?}");
+                assert!(
+                    ext >= ceiling,
+                    "{mode:?} h={h} work={work_us}: early {ext:?}"
+                );
                 match r {
                     Ok(p) => {
                         assert_eq!(p.gate_outcome(), GateOutcome::Pass);
-                        assert!(p.release.buckets <= u64::from(h), "PASS past the hard ceiling");
-                        assert!(p.release.observed >= ceiling * u32::try_from(p.release.buckets).unwrap());
+                        assert!(
+                            p.release.buckets <= u64::from(h),
+                            "PASS past the hard ceiling"
+                        );
+                        assert!(
+                            p.release.observed
+                                >= ceiling * u32::try_from(p.release.buckets).unwrap()
+                        );
                     }
                     Err(t) => {
                         assert_eq!(t, Trip::Overrun);
                         assert_eq!(t.gate_outcome(), GateOutcome::Retry);
-                        assert!(work_us >= 500, "fast work (well inside the ceiling) was refused");
+                        assert!(
+                            work_us >= 500,
+                            "fast work (well inside the ceiling) was refused"
+                        );
                     }
                 }
             }
@@ -604,7 +623,12 @@ fn rt11_no_fail_open_and_no_early_release() {
 #[test]
 fn rt12_extreme_values_do_not_panic() {
     let r = std::panic::catch_unwind(|| {
-        for c in [Duration::ZERO, Duration::from_nanos(1), MAX_CEILING, Duration::MAX] {
+        for c in [
+            Duration::ZERO,
+            Duration::from_nanos(1),
+            MAX_CEILING,
+            Duration::MAX,
+        ] {
             for e in [Duration::ZERO, Duration::from_nanos(1), Duration::MAX] {
                 let k = release_bucket(e, c);
                 assert!(k >= 1);
@@ -721,12 +745,18 @@ fn rt13_raw_input_never_logged_and_digest_full() {
     for l in &lines {
         println!("rt13 log: {l}");
         assert!(!l.contains("RAWSECRETMARKER"), "raw input logged: {l}");
-        assert!(!l.contains("injected"), "attacker text reached the log: {l}");
+        assert!(
+            !l.contains("injected"),
+            "attacker text reached the log: {l}"
+        );
         assert!(!l.contains("ZZZZ"), "oversized raw input logged: {l}");
     }
     let digest = stack_anc_ceiling::telemetry::sha256_hex(marker);
     assert_eq!(digest.len(), 64);
-    assert!(lines.iter().any(|l| l.contains(&digest)), "full digest not logged");
+    assert!(
+        lines.iter().any(|l| l.contains(&digest)),
+        "full digest not logged"
+    );
     assert!(lines
         .iter()
         .any(|l| l.contains("input_len=65") && l.contains("not computed")));
@@ -777,7 +807,12 @@ fn rt14_metric_labels_closed_under_hostile_input() {
     let entries = snap.snapshot().into_vec();
     for (k, _, _, _) in &entries {
         for l in k.key().labels() {
-            assert!(allowed.contains(l.value()), "open label {}={}", l.key(), l.value());
+            assert!(
+                allowed.contains(l.value()),
+                "open label {}={}",
+                l.key(),
+                l.value()
+            );
         }
     }
     println!("rt14 series emitted: {}", entries.len());
@@ -934,14 +969,20 @@ fn rt20_scaling_and_spillway_independent_of_victim_secret() {
         );
         seen.push((probe, open));
     }
-    assert_eq!(seen[0], seen[1], "scaling or spillway revealed the victim's work");
+    assert_eq!(
+        seen[0], seen[1],
+        "scaling or spillway revealed the victim's work"
+    );
 }
 
 /// The async API waits in the spillway on the async timer and gets the same
 /// verdict as the blocking one.
 #[test]
 fn rt21_async_spillway_waits_and_sheds_by_arrival_times() {
-    let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .build()
+        .unwrap();
     rt.block_on(async {
         let pad = scaling_pad();
         let victim = pad.pad_async(|| async { tokio::time::sleep(Duration::from_millis(1)).await });
@@ -954,6 +995,9 @@ fn rt21_async_spillway_waits_and_sheds_by_arrival_times() {
         let (_v, (r, waited)) = tokio::join!(victim, probe);
         println!("rt21 probe {r:?} after {waited:?}");
         assert_eq!(r, Err(Trip::SlotsFull));
-        assert!(waited >= Duration::from_millis(8), "spillway wait {waited:?}");
+        assert!(
+            waited >= Duration::from_millis(8),
+            "spillway wait {waited:?}"
+        );
     });
 }

@@ -5,13 +5,13 @@
 mod common;
 
 use common::{ms, spin_for, us, BackwardsOnce};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Barrier;
-use std::time::{Duration, Instant};
 use stack_anc_adaptive::{
     AdaptivePad, EpochConfig, EpochQuantizedTarget, GateOutcome, NaiveConfig, PadConfig,
     Resolution, SpinBudgetConfig, Trip, WaitMode,
 };
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Barrier;
+use std::time::{Duration, Instant};
 
 fn epoch_pad(pad: PadConfig) -> AdaptivePad<EpochQuantizedTarget> {
     AdaptivePad::epoch(pad, EpochConfig::new(us(200), ms(4))).unwrap()
@@ -176,7 +176,14 @@ fn config_bounds_are_rejected_not_clamped() {
     ];
     for c in bad_naive {
         assert!(c.validate().is_err(), "{c:?}");
-        assert!(AdaptivePad::naive(PadConfig { allow_naive_controller: true, ..PadConfig::default() }, c).is_err());
+        assert!(AdaptivePad::naive(
+            PadConfig {
+                allow_naive_controller: true,
+                ..PadConfig::default()
+            },
+            c
+        )
+        .is_err());
     }
 }
 

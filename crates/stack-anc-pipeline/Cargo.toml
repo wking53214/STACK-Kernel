@@ -7,6 +7,11 @@ license.workspace = true
 publish.workspace = true
 description = "TACK ANC strategy 3: instruction-level pipeline padding. Three 32-byte token validators (early exit, balanced dummy work, constant time) behind one admission gate. New design."
 
+[features]
+# Lets `allow_leaky_validators` take effect. Off by default, so a normal build
+# cannot construct a gate that leaks. For tests and measurement only.
+leaky-validators = []
+
 [dependencies]
 tracing.workspace = true
 metrics.workspace = true
@@ -16,6 +21,8 @@ sha2.workspace = true
 hex.workspace = true
 
 [dev-dependencies]
+# Turns the leaky validators on for this crate's own tests and examples only.
+stack-anc-pipeline = { path = ".", features = ["leaky-validators"] }
 proptest.workspace = true
 metrics-util.workspace = true
 serde_json.workspace = true

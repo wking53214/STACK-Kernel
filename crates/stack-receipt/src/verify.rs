@@ -37,7 +37,9 @@ use crate::cns::{subject_digest, CnsValue};
 use crate::decision::{check_authorized_decision, DecisionFinding, RosterPolicy};
 use crate::encode::genesis_hash;
 use crate::log::{parse_log, Head, LogError};
-use crate::record::{Event, ExecutionId, LastStage, Observed, Outcome, OutcomeKind, Recovered, Stage};
+use crate::record::{
+    Event, ExecutionId, LastStage, Observed, Outcome, OutcomeKind, Recovered, Stage,
+};
 use crate::sign::{ResolveError, SignedRecord, TrustedReceiptKeys};
 
 /// The verdict on a receipt as evidence. See the module documentation.
@@ -218,7 +220,9 @@ impl Limitation {
         match self {
             Self::ActionLegitimacyNotEstablished => "action_legitimacy_not_established",
             Self::CapabilitySignatureNotRechecked => "capability_signature_not_rechecked",
-            Self::DecisionProofNotCheckableHmacIsProcessLocal => "decision_proof_not_checkable_hmac_is_process_local",
+            Self::DecisionProofNotCheckableHmacIsProcessLocal => {
+                "decision_proof_not_checkable_hmac_is_process_local"
+            }
             Self::NativeComponentNotVerified => "native_component_not_verified",
             Self::SubjectContentNotSupplied => "subject_content_not_supplied",
             Self::RosterPolicyNotSupplied => "roster_policy_not_supplied",
@@ -227,7 +231,9 @@ impl Limitation {
             Self::ResultIsSelfReported => "result_is_self_reported",
             Self::HandoffProvenanceNotRechecked => "handoff_provenance_not_rechecked",
             Self::TimestampsAreWriterClaims => "timestamps_are_writer_claims",
-            Self::LogRollbackNotDetectableWithoutAnchor => "log_rollback_not_detectable_without_anchor",
+            Self::LogRollbackNotDetectableWithoutAnchor => {
+                "log_rollback_not_detectable_without_anchor"
+            }
             Self::TornTailIgnored => "torn_tail_ignored",
             Self::SupervisorObservedFactsNotRecorded => "supervisor_observed_facts_not_recorded",
             Self::WorkerIdentityNotRecorded => "worker_identity_not_recorded",
@@ -384,7 +390,9 @@ impl FindingCode {
     /// What the finding means for the state.
     pub const fn severity(&self) -> Severity {
         match self {
-            Self::TerminalMissing | Self::NotAttempted | Self::NotAuthorized => Severity::Incomplete,
+            Self::TerminalMissing | Self::NotAttempted | Self::NotAuthorized => {
+                Severity::Incomplete
+            }
             Self::EmptyLog
             | Self::ExecutionNotFound
             | Self::TornTailDiscarded
@@ -562,13 +570,19 @@ pub struct LogVerification {
 }
 
 fn state_from(findings: &[Finding], scope: &Scope, has_records: bool) -> State {
-    if findings.iter().any(|f| f.code.severity() == Severity::Reject) {
+    if findings
+        .iter()
+        .any(|f| f.code.severity() == Severity::Reject)
+    {
         return State::Rejected;
     }
     if !has_records {
         return State::Unknown;
     }
-    if findings.iter().any(|f| f.code.severity() == Severity::Incomplete) {
+    if findings
+        .iter()
+        .any(|f| f.code.severity() == Severity::Incomplete)
+    {
         return State::Incomplete;
     }
     if scope.not_checked.is_empty() {
@@ -580,7 +594,11 @@ fn state_from(findings: &[Finding], scope: &Scope, has_records: bool) -> State {
 
 /// Chain-level checks over every record: sequence, hashes, kernel id,
 /// signatures under the trust set.
-fn verify_chain(records: &[SignedRecord], trusted: &TrustedReceiptKeys, exp: &Expectations<'_>) -> (Vec<Finding>, Scope) {
+fn verify_chain(
+    records: &[SignedRecord],
+    trusted: &TrustedReceiptKeys,
+    exp: &Expectations<'_>,
+) -> (Vec<Finding>, Scope) {
     let mut findings = Vec::new();
     let mut scope = Scope::default();
     scope.check(Check::SequenceMonotonic);
@@ -600,9 +618,15 @@ fn verify_chain(records: &[SignedRecord], trusted: &TrustedReceiptKeys, exp: &Ex
         }
         return (findings, scope);
     }
-    let kernel_id = exp
-        .kernel_id
-        .map_or_else(|| records.first().map(|r| r.record().kernel_id.clone()).unwrap_or_default(), str::to_owned);
+    let kernel_id = exp.kernel_id.map_or_else(
+        || {
+            records
+                .first()
+                .map(|r| r.record().kernel_id.clone())
+                .unwrap_or_default()
+        },
+        str::to_owned,
+    );
     let mut expected_seq = 1u64;
     let mut prev = genesis_hash();
     for s in records {
@@ -626,19 +650,35 @@ fn verify_chain(records: &[SignedRecord], trusted: &TrustedReceiptKeys, exp: &Ex
         }
         prev = *s.hash();
         if r.kernel_id != kernel_id {
-            findings.push(Finding::new(FindingCode::KernelIdMismatch, seq, "record names another kernel"));
+            findings.push(Finding::new(
+                FindingCode::KernelIdMismatch,
+                seq,
+                "record names another kernel",
+            ));
         }
         match trusted.resolve(&r.kernel_id, &r.key_id, r.recorded_at_ms) {
             Ok(anchor) => {
                 if s.verify(anchor.public_key()).is_err() {
-                    findings.push(Finding::new(FindingCode::BadSignature, seq, "signature does not verify"));
+                    findings.push(Finding::new(
+                        FindingCode::BadSignature,
+                        seq,
+                        "signature does not verify",
+                    ));
                 }
             }
             Err(ResolveError::UntrustedKey) => {
-                findings.push(Finding::new(FindingCode::ReceiptKeyUntrusted, seq, "key not trusted for this kernel"));
+                findings.push(Finding::new(
+                    FindingCode::ReceiptKeyUntrusted,
+                    seq,
+                    "key not trusted for this kernel",
+                ));
             }
             Err(ResolveError::Revoked) => {
-                findings.push(Finding::new(FindingCode::ReceiptKeyRevoked, seq, "key revoked"));
+                findings.push(Finding::new(
+                    FindingCode::ReceiptKeyRevoked,
+                    seq,
+                    "key revoked",
+                ));
             }
             Err(ResolveError::NotYetValid | ResolveError::Expired) => {
                 findings.push(Finding::new(
@@ -720,10 +760,14 @@ fn observed_contradiction(outcome: &Outcome, o: &Observed) -> Option<&'static st
             if o.exit == ExitObserved::Unreaped {
                 None
             } else {
-                Some("TerminationUnconfirmed, but the supervisor did not observe an unreaped worker")
+                Some(
+                    "TerminationUnconfirmed, but the supervisor did not observe an unreaped worker",
+                )
             }
         }
-        _ if o.exit == ExitObserved::Unreaped => Some("an unreaped worker under an outcome other than TerminationUnconfirmed"),
+        _ if o.exit == ExitObserved::Unreaped => {
+            Some("an unreaped worker under an outcome other than TerminationUnconfirmed")
+        }
         _ => None,
     }
 }
@@ -744,7 +788,11 @@ fn verify_execution(
     };
     scope.limit(Limitation::ActionLegitimacyNotEstablished);
     if records.is_empty() {
-        findings.push(Finding::new(FindingCode::ExecutionNotFound, None, "no record carries this execution id"));
+        findings.push(Finding::new(
+            FindingCode::ExecutionNotFound,
+            None,
+            "no record carries this execution id",
+        ));
         return (summary, findings, scope);
     }
     scope.check(Check::StageOrder);
@@ -769,7 +817,11 @@ fn verify_execution(
         let stage = r.stage();
         // `Recovered` closes an execution without being a stage it reached, so
         // the furthest stage stays what the run actually got to.
-        if stage != Stage::Recovered && summary.stage_reached.is_none_or(|prev| stage_rank(stage) > stage_rank(prev)) {
+        if stage != Stage::Recovered
+            && summary
+                .stage_reached
+                .is_none_or(|prev| stage_rank(stage) > stage_rank(prev))
+        {
             summary.stage_reached = Some(stage);
         }
         match (&r.event, at) {
@@ -778,7 +830,11 @@ fn verify_execution(
                 at = At::Proposed;
             }
             (Event::Proposed(_), _) => {
-                findings.push(Finding::new(FindingCode::DuplicateProposed, seq, "a second Proposed"));
+                findings.push(Finding::new(
+                    FindingCode::DuplicateProposed,
+                    seq,
+                    "a second Proposed",
+                ));
             }
             (_, At::Start) => {
                 findings.push(Finding::new(
@@ -804,12 +860,20 @@ fn verify_execution(
                         at = At::Closed;
                     }
                     Event::Attempted(a) => {
-                        findings.push(Finding::new(FindingCode::AttemptedWithoutAuthorized, seq, "no Authorized"));
+                        findings.push(Finding::new(
+                            FindingCode::AttemptedWithoutAuthorized,
+                            seq,
+                            "no Authorized",
+                        ));
                         attempted = Some(a);
                         at = At::Attempted;
                     }
                     Event::Terminal(_) | Event::TerminalObserved(_) => {
-                        findings.push(Finding::new(FindingCode::TerminalWithoutAttempted, seq, "no Attempted"));
+                        findings.push(Finding::new(
+                            FindingCode::TerminalWithoutAttempted,
+                            seq,
+                            "no Attempted",
+                        ));
                         if let Some((t, o)) = r.event.terminal_parts() {
                             terminal = Some(t);
                             observed = o;
@@ -822,7 +886,10 @@ fn verify_execution(
             (_, At::Closed) => {
                 let code = if matches!(
                     r.event,
-                    Event::Terminal(_) | Event::TerminalObserved(_) | Event::Rejected(_) | Event::Recovered(_)
+                    Event::Terminal(_)
+                        | Event::TerminalObserved(_)
+                        | Event::Rejected(_)
+                        | Event::Recovered(_)
                 ) {
                     FindingCode::DuplicateTerminal
                 } else {
@@ -858,7 +925,10 @@ fn verify_execution(
                 findings.push(Finding::new(
                     FindingCode::RecoveredAfterRestart,
                     seq,
-                    format!("a restart found this execution open after {} and closed it", actual.as_str()),
+                    format!(
+                        "a restart found this execution open after {} and closed it",
+                        actual.as_str()
+                    ),
                 ));
                 recovered = Some(rec);
                 at = At::Closed;
@@ -868,7 +938,11 @@ fn verify_execution(
                 at = At::Attempted;
             }
             (Event::Attempted(a), At::Proposed) => {
-                findings.push(Finding::new(FindingCode::AttemptedWithoutAuthorized, seq, "no Authorized"));
+                findings.push(Finding::new(
+                    FindingCode::AttemptedWithoutAuthorized,
+                    seq,
+                    "no Authorized",
+                ));
                 attempted = Some(a);
                 at = At::Attempted;
             }
@@ -880,7 +954,11 @@ fn verify_execution(
                 at = At::Closed;
             }
             (Event::Terminal(_) | Event::TerminalObserved(_), At::Proposed | At::Authorized) => {
-                findings.push(Finding::new(FindingCode::TerminalWithoutAttempted, seq, "no Attempted"));
+                findings.push(Finding::new(
+                    FindingCode::TerminalWithoutAttempted,
+                    seq,
+                    "no Attempted",
+                ));
                 if let Some((t, o)) = r.event.terminal_parts() {
                     terminal = Some(t);
                     observed = o;
@@ -888,10 +966,18 @@ fn verify_execution(
                 at = At::Closed;
             }
             (Event::Authorized(_) | Event::Rejected(_), At::Authorized | At::Attempted) => {
-                findings.push(Finding::new(FindingCode::StageOrderViolation, seq, "out of order"));
+                findings.push(Finding::new(
+                    FindingCode::StageOrderViolation,
+                    seq,
+                    "out of order",
+                ));
             }
             (Event::Attempted(_), At::Attempted) => {
-                findings.push(Finding::new(FindingCode::StageOrderViolation, seq, "a second Attempted"));
+                findings.push(Finding::new(
+                    FindingCode::StageOrderViolation,
+                    seq,
+                    "a second Attempted",
+                ));
             }
         }
     }
@@ -917,10 +1003,18 @@ fn verify_execution(
             ));
         }
         (At::Authorized, _) => {
-            findings.push(Finding::new(FindingCode::NotAttempted, None, "Authorized with nothing after it"));
+            findings.push(Finding::new(
+                FindingCode::NotAttempted,
+                None,
+                "Authorized with nothing after it",
+            ));
         }
         (At::Proposed, _) => {
-            findings.push(Finding::new(FindingCode::NotAuthorized, None, "Proposed with nothing after it"));
+            findings.push(Finding::new(
+                FindingCode::NotAuthorized,
+                None,
+                "Proposed with nothing after it",
+            ));
         }
         (At::Start, _) => {}
     }
@@ -974,9 +1068,13 @@ fn verify_execution(
         scope.limit(Limitation::CapabilitySignatureNotRechecked);
         match &a.use_evidence {
             None => scope.limit(Limitation::UseEvidenceNotRecorded),
-            Some(UseEvidence::NotProvided) => scope.limit(Limitation::UseEvidenceNotProvidedByStore),
+            Some(UseEvidence::NotProvided) => {
+                scope.limit(Limitation::UseEvidenceNotProvidedByStore)
+            }
             Some(UseEvidence::NonDurableMemory) => scope.limit(Limitation::UseEvidenceNonDurable),
-            Some(UseEvidence::Durable { position, .. } | UseEvidence::NoNewRecord { position, .. }) => {
+            Some(
+                UseEvidence::Durable { position, .. } | UseEvidence::NoNewRecord { position, .. },
+            ) => {
                 scope.check(Check::UseEvidenceWellFormed);
                 if *position == 0 && matches!(a.use_evidence, Some(UseEvidence::Durable { .. })) {
                     findings.push(Finding::new(
@@ -994,7 +1092,11 @@ fn verify_execution(
                 None => scope.limit(Limitation::RosterPolicyNotSupplied),
             }
             for f in check_authorized_decision(&p.decision, exp.roster_policy) {
-                findings.push(Finding::new(FindingCode::Decision(f), None, "decision relied on by Authorized"));
+                findings.push(Finding::new(
+                    FindingCode::Decision(f),
+                    None,
+                    "decision relied on by Authorized",
+                ));
             }
             scope.check(Check::CapabilityBindingConsistent);
             if !a.capability.decision_root.ct_eq(&p.decision.root) {
@@ -1093,7 +1195,11 @@ fn verify_execution(
             Some(o) => {
                 scope.check(Check::ObservedFactsConsistentWithOutcome);
                 if let Some(why) = observed_contradiction(&t.outcome, o) {
-                    findings.push(Finding::new(FindingCode::ObservedFactsContradictOutcome, None, why));
+                    findings.push(Finding::new(
+                        FindingCode::ObservedFactsContradictOutcome,
+                        None,
+                        why,
+                    ));
                 }
             }
         }
@@ -1145,7 +1251,11 @@ pub fn verify_receipt_chain(
 }
 
 /// Verifies the whole chain and every execution in it.
-pub fn verify_log(records: &[SignedRecord], trusted: &TrustedReceiptKeys, expectations: &Expectations<'_>) -> LogVerification {
+pub fn verify_log(
+    records: &[SignedRecord],
+    trusted: &TrustedReceiptKeys,
+    expectations: &Expectations<'_>,
+) -> LogVerification {
     let (chain_findings, mut scope) = verify_chain(records, trusted, expectations);
     let mut by_id: BTreeMap<ExecutionId, Vec<&SignedRecord>> = BTreeMap::new();
     let mut order = Vec::new();
@@ -1177,7 +1287,12 @@ pub fn verify_log(records: &[SignedRecord], trusted: &TrustedReceiptKeys, expect
     }
     let unknown_outcomes = executions
         .iter()
-        .filter(|e| matches!(e.execution.outcome, Some(OutcomeKind::Unknown | OutcomeKind::TerminationUnconfirmed)))
+        .filter(|e| {
+            matches!(
+                e.execution.outcome,
+                Some(OutcomeKind::Unknown | OutcomeKind::TerminationUnconfirmed)
+            )
+        })
         .map(|e| e.execution.execution_id)
         .collect();
     LogVerification {
@@ -1191,7 +1306,11 @@ pub fn verify_log(records: &[SignedRecord], trusted: &TrustedReceiptKeys, expect
 
 /// Parses log bytes and verifies them. A log that does not parse is
 /// REJECTED; a torn tail is ignored and reported.
-pub fn verify_log_bytes(bytes: &[u8], trusted: &TrustedReceiptKeys, expectations: &Expectations<'_>) -> LogVerification {
+pub fn verify_log_bytes(
+    bytes: &[u8],
+    trusted: &TrustedReceiptKeys,
+    expectations: &Expectations<'_>,
+) -> LogVerification {
     match parse_log(bytes) {
         Ok(parsed) => {
             let mut v = verify_log(&parsed.records, trusted, expectations);
@@ -1199,7 +1318,10 @@ pub fn verify_log_bytes(bytes: &[u8], trusted: &TrustedReceiptKeys, expectations
                 v.findings.push(Finding::new(
                     FindingCode::TornTailDiscarded,
                     None,
-                    format!("{} unacknowledged bytes ignored", parsed.discarded_tail_bytes),
+                    format!(
+                        "{} unacknowledged bytes ignored",
+                        parsed.discarded_tail_bytes
+                    ),
                 ));
                 v.scope.limit(Limitation::TornTailIgnored);
                 for e in &mut v.executions {

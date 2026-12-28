@@ -1,7 +1,8 @@
 //! The check a lender runs on a receipt before applying an override.
 
 use stack_receipt::{
-    parse_log, verify_log_bytes, Digest32, Event, Expectations, ExecutionId, OutcomeKind, State, TrustedReceiptKeys,
+    parse_log, verify_log_bytes, Digest32, Event, ExecutionId, Expectations, OutcomeKind, State,
+    TrustedReceiptKeys,
 };
 
 use crate::record::{ExceptionError, ExceptionRecord, OPERATION};
@@ -76,7 +77,10 @@ pub fn verify_exception(
     expected: &ExceptionRecord,
 ) -> Result<Approved, NotApproved> {
     let verified = verify_log_bytes(receipt_log, trusted, expectations);
-    if !matches!(verified.state, State::Verified | State::VerifiedWithLimitations) {
+    if !matches!(
+        verified.state,
+        State::Verified | State::VerifiedWithLimitations
+    ) {
         return Err(NotApproved::LogNotVerified(format!("{:?}", verified.state)));
     }
     if !verified.findings.is_empty() {
@@ -89,7 +93,10 @@ pub fn verify_exception(
     let mut attempted: Vec<ExecutionId> = Vec::new();
     for r in &parsed.records {
         if let Event::Attempted(a) = &r.record().event {
-            if a.action.operation == OPERATION && a.action.resource == resource && a.action.argument_digest == digest {
+            if a.action.operation == OPERATION
+                && a.action.resource == resource
+                && a.action.argument_digest == digest
+            {
                 attempted.push(r.record().execution_id);
             }
         }
@@ -99,10 +106,9 @@ pub fn verify_exception(
     }
 
     for id in attempted {
-        let completed = verified
-            .executions
-            .iter()
-            .any(|v| v.execution.execution_id == id && v.execution.outcome == Some(OutcomeKind::Completed));
+        let completed = verified.executions.iter().any(|v| {
+            v.execution.execution_id == id && v.execution.outcome == Some(OutcomeKind::Completed)
+        });
         if !completed || verified.unknown_outcomes.contains(&id) {
             continue;
         }

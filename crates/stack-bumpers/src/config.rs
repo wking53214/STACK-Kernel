@@ -52,16 +52,24 @@ impl BumperConfig {
             return Err(SpecError::InvalidConfig("max_params must be at least 1"));
         }
         if self.max_input_bytes == 0 {
-            return Err(SpecError::InvalidConfig("max_input_bytes must be at least 1"));
+            return Err(SpecError::InvalidConfig(
+                "max_input_bytes must be at least 1",
+            ));
         }
         if self.max_name_bytes == 0 {
-            return Err(SpecError::InvalidConfig("max_name_bytes must be at least 1"));
+            return Err(SpecError::InvalidConfig(
+                "max_name_bytes must be at least 1",
+            ));
         }
         if self.max_name_bytes > self.max_input_bytes {
-            return Err(SpecError::InvalidConfig("max_name_bytes must not exceed max_input_bytes"));
+            return Err(SpecError::InvalidConfig(
+                "max_name_bytes must not exceed max_input_bytes",
+            ));
         }
         if self.max_enum_names == 0 {
-            return Err(SpecError::InvalidConfig("max_enum_names must be at least 1"));
+            return Err(SpecError::InvalidConfig(
+                "max_enum_names must be at least 1",
+            ));
         }
         if self.max_units == 0 {
             return Err(SpecError::InvalidConfig("max_units must be at least 1"));
@@ -90,11 +98,26 @@ mod tests {
     fn zero_caps_are_refused() {
         let base = BumperConfig::default();
         for bad in [
-            BumperConfig { max_params: 0, ..base },
-            BumperConfig { max_input_bytes: 0, ..base },
-            BumperConfig { max_name_bytes: 0, ..base },
-            BumperConfig { max_enum_names: 0, ..base },
-            BumperConfig { max_units: 0, ..base },
+            BumperConfig {
+                max_params: 0,
+                ..base
+            },
+            BumperConfig {
+                max_input_bytes: 0,
+                ..base
+            },
+            BumperConfig {
+                max_name_bytes: 0,
+                ..base
+            },
+            BumperConfig {
+                max_enum_names: 0,
+                ..base
+            },
+            BumperConfig {
+                max_units: 0,
+                ..base
+            },
             BumperConfig {
                 max_name_bytes: 10,
                 max_input_bytes: 5,

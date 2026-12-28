@@ -11,9 +11,12 @@
 mod common;
 
 use common::*;
-use stack_admission::{AdmissionResult, ExecutorError, RefusalReason, RunOutcome, RunReport, Stage};
+use stack_admission::{
+    AdmissionResult, ExecutorError, RefusalReason, RunOutcome, RunReport, Stage,
+};
 use stack_receipt::{
-    Digest32, Expectations, FindingCode, Outcome, OutcomeKind, SignedRecord, Stage as ReceiptStage, State,
+    Digest32, Expectations, FindingCode, Outcome, OutcomeKind, SignedRecord, Stage as ReceiptStage,
+    State,
 };
 
 const RESULT: &[u8] = stack_admission::RETURN_BYTES_RESULT;
@@ -50,7 +53,11 @@ fn a_valid_authorized_request_runs_and_verifies_with_stated_limitations() {
     // still does not say the action was legitimate.
     let v = h.verify_full(&case, Some(RESULT));
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
-    assert_ne!(v.state, State::Verified, "VERIFIED is never produced: legitimacy is not established");
+    assert_ne!(
+        v.state,
+        State::Verified,
+        "VERIFIED is never produced: legitimacy is not established"
+    );
     assert!(v.findings.is_empty(), "{}", v.to_json());
     assert_eq!(v.executions.len(), 1);
     let e = &v.executions[0];
@@ -125,11 +132,20 @@ fn authorization_precedes_the_attempt_and_the_attempt_precedes_execution() {
     let stages: Vec<ReceiptStage> = parsed.records.iter().map(|r| r.record().stage()).collect();
     assert_eq!(
         stages,
-        [ReceiptStage::Proposed, ReceiptStage::Authorized, ReceiptStage::Attempted, ReceiptStage::Terminal]
+        [
+            ReceiptStage::Proposed,
+            ReceiptStage::Authorized,
+            ReceiptStage::Attempted,
+            ReceiptStage::Terminal
+        ]
     );
     let seqs: Vec<u64> = parsed.records.iter().map(|r| r.record().sequence).collect();
     assert_eq!(seqs, [1, 2, 3, 4]);
-    let times: Vec<u64> = parsed.records.iter().map(|r| r.record().recorded_at_ms).collect();
+    let times: Vec<u64> = parsed
+        .records
+        .iter()
+        .map(|r| r.record().recorded_at_ms)
+        .collect();
     assert!(times.windows(2).all(|w| w[0] <= w[1]), "{times:?}");
 
     // From the executor: at the instant the worker was started, the
@@ -139,7 +155,11 @@ fn authorization_precedes_the_attempt_and_the_attempt_precedes_execution() {
     assert_eq!(seen.len(), 1);
     assert_eq!(
         seen[0],
-        [ReceiptStage::Proposed, ReceiptStage::Authorized, ReceiptStage::Attempted],
+        [
+            ReceiptStage::Proposed,
+            ReceiptStage::Authorized,
+            ReceiptStage::Attempted
+        ],
         "the attempt must be durable before the worker starts"
     );
     // The attempted record names exactly what ran.
@@ -188,7 +208,10 @@ fn the_verifier_lists_every_item_it_did_not_check() {
     // The same items are in the machine-readable output a consumer gets.
     let json = bare.to_json();
     for item in not_checked(&bare) {
-        assert!(json.contains(&format!("\"{item}\"")), "{item} missing from {json}");
+        assert!(
+            json.contains(&format!("\"{item}\"")),
+            "{item} missing from {json}"
+        );
     }
     // A completed result is never reported as anything but self-reported,
     // even when the bytes match.
@@ -214,7 +237,10 @@ fn an_auditor_with_other_expectations_rejects_the_same_log() {
     let reject = |v: stack_receipt::LogVerification, code: FindingCode| {
         assert_eq!(v.state, State::Rejected, "{}", v.to_json());
         assert!(
-            v.executions.iter().flat_map(|e| &e.findings).any(|f| f.code == code),
+            v.executions
+                .iter()
+                .flat_map(|e| &e.findings)
+                .any(|f| f.code == code),
             "{code:?} not found in {}",
             v.to_json()
         );
@@ -222,7 +248,10 @@ fn an_auditor_with_other_expectations_rejects_the_same_log() {
 
     // A different subject than the one the log is about.
     let other = common::case("other_subject_all_pass");
-    reject(verify_bytes_full(&bytes, &other, Some(RESULT)), FindingCode::SubjectDigestMismatch);
+    reject(
+        verify_bytes_full(&bytes, &other, Some(RESULT)),
+        FindingCode::SubjectDigestMismatch,
+    );
     // A stricter roster than the kernel's: the log does not contain it.
     let stricter = stack_receipt::RosterPolicy {
         required_seats: vec![
@@ -245,7 +274,12 @@ fn an_auditor_with_other_expectations_rejects_the_same_log() {
             ..Expectations::default()
         },
     );
-    reject(v, FindingCode::Decision(stack_receipt::DecisionFinding::RequiredSeatMissing("HERALD:confidence".into())));
+    reject(
+        v,
+        FindingCode::Decision(stack_receipt::DecisionFinding::RequiredSeatMissing(
+            "HERALD:confidence".into(),
+        )),
+    );
     // Another audience, another kernel, other result bytes.
     let v = stack_receipt::verify_log_bytes(
         &bytes,
@@ -320,13 +354,19 @@ fn a_tampered_result_digest_is_rejected() {
     );
     assert_eq!(v.state, State::Rejected, "{}", v.to_json());
     assert!(
-        v.executions[0].findings.iter().any(|f| f.code == FindingCode::BadSignature),
+        v.executions[0]
+            .findings
+            .iter()
+            .any(|f| f.code == FindingCode::BadSignature),
         "{}",
         v.to_json()
     );
     // Without the key it cannot be re-signed: the untampered chain is the
     // only one that verifies.
-    assert_eq!(h.verify_full(&case, Some(RESULT)).state, State::VerifiedWithLimitations);
+    assert_eq!(
+        h.verify_full(&case, Some(RESULT)).state,
+        State::VerifiedWithLimitations
+    );
 }
 
 #[test]
@@ -350,14 +390,32 @@ fn every_byte_flip_of_the_receipt_file_is_rejected_or_changes_nothing() {
         // The only flips that may verify are in the redundant, older
         // header slot or in bytes the format does not use; they must then
         // yield exactly the same records.
-        let parsed = stack_receipt::parse_log(&bytes).unwrap_or_else(|e| panic!("byte {i} verifies yet does not parse: {e}"));
-        assert_eq!(parsed.records, baseline.records, "byte {i} changed the records yet verified: {}", v.to_json());
-        assert_eq!(v.state, State::VerifiedWithLimitations, "byte {i}: {}", v.to_json());
+        let parsed = stack_receipt::parse_log(&bytes)
+            .unwrap_or_else(|e| panic!("byte {i} verifies yet does not parse: {e}"));
+        assert_eq!(
+            parsed.records,
+            baseline.records,
+            "byte {i} changed the records yet verified: {}",
+            v.to_json()
+        );
+        assert_eq!(
+            v.state,
+            State::VerifiedWithLimitations,
+            "byte {i}: {}",
+            v.to_json()
+        );
         unchanged += 1;
     }
-    println!("byte flips: {} total, {rejected} rejected, {unchanged} identical records", original.len());
+    println!(
+        "byte flips: {} total, {rejected} rejected, {unchanged} identical records",
+        original.len()
+    );
     assert_eq!(rejected + unchanged, original.len());
-    assert!(rejected > original.len() * 9 / 10, "rejected {rejected} of {}", original.len());
+    assert!(
+        rejected > original.len() * 9 / 10,
+        "rejected {rejected} of {}",
+        original.len()
+    );
 }
 
 #[test]
@@ -371,14 +429,25 @@ fn a_receipt_cut_short_is_incomplete_or_rejected_never_verified() {
     // Record level: the log without its last record(s). An attacker (or a
     // crash) removes the terminal event.
     for keep in 1..parsed.records.len() {
-        let v = stack_receipt::verify_log(&parsed.records[..keep], &receipt_trust(), &Expectations::default());
+        let v = stack_receipt::verify_log(
+            &parsed.records[..keep],
+            &receipt_trust(),
+            &Expectations::default(),
+        );
         assert_eq!(v.state, State::Incomplete, "keep {keep}: {}", v.to_json());
         let e = &v.executions[0];
-        assert_ne!(e.execution.outcome, Some(OutcomeKind::Completed), "keep {keep}");
+        assert_ne!(
+            e.execution.outcome,
+            Some(OutcomeKind::Completed),
+            "keep {keep}"
+        );
         if keep == 3 {
             // Attempted, no terminal: the outcome is unknown, not success.
             assert_eq!(e.execution.outcome, Some(OutcomeKind::Unknown));
-            assert!(e.findings.iter().any(|f| f.code == FindingCode::TerminalMissing));
+            assert!(e
+                .findings
+                .iter()
+                .any(|f| f.code == FindingCode::TerminalMissing));
         }
     }
     // File level: every proper prefix of the file is refused outright or
@@ -386,8 +455,15 @@ fn a_receipt_cut_short_is_incomplete_or_rejected_never_verified() {
     let bytes = h.receipt_bytes();
     for cut in 0..bytes.len() {
         let v = verify_bytes_full(&bytes[..cut], &case, Some(RESULT));
-        let completed = v.executions.iter().any(|e| e.execution.outcome == Some(OutcomeKind::Completed));
-        assert!(!completed, "a log cut to {cut} bytes still shows Completed: {}", v.to_json());
+        let completed = v
+            .executions
+            .iter()
+            .any(|e| e.execution.outcome == Some(OutcomeKind::Completed));
+        assert!(
+            !completed,
+            "a log cut to {cut} bytes still shows Completed: {}",
+            v.to_json()
+        );
         assert_ne!(v.state, State::Verified, "cut {cut}");
     }
 }
@@ -415,15 +491,27 @@ fn every_ending_other_than_a_completion_is_recorded_as_itself_and_is_not_success
         assert!(!r.is_success(), "{op}");
         assert_eq!(u.outcome.kind(), expected, "{op}");
         let v = h.verify_full(&case, None);
-        let e = v.executions.iter().find(|e| e.execution.execution_id == u.execution_id).unwrap();
+        let e = v
+            .executions
+            .iter()
+            .find(|e| e.execution.execution_id == u.execution_id)
+            .unwrap();
         // The receipt is honest about what happened: it verifies, and the
         // outcome says the run was not a completion.
-        assert_eq!(e.state, State::VerifiedWithLimitations, "{op}: {}", e.to_json());
+        assert_eq!(
+            e.state,
+            State::VerifiedWithLimitations,
+            "{op}: {}",
+            e.to_json()
+        );
         assert_eq!(e.execution.outcome, Some(expected), "{op}");
         assert_eq!(e.execution.sequences.len(), 4);
     }
     assert_eq!(h.runs(), 4);
-    assert_eq!(h.verify_full(&case, None).state, State::VerifiedWithLimitations);
+    assert_eq!(
+        h.verify_full(&case, None).state,
+        State::VerifiedWithLimitations
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -455,7 +543,10 @@ fn an_attempt_that_cannot_be_recorded_does_not_run() {
     let e = &v.executions[0];
     assert_eq!(e.execution.stage_reached, Some(ReceiptStage::Authorized));
     assert_eq!(e.execution.outcome, None, "nothing was attempted");
-    assert!(e.findings.iter().any(|f| f.code == FindingCode::NotAttempted));
+    assert!(e
+        .findings
+        .iter()
+        .any(|f| f.code == FindingCode::NotAttempted));
     // The one-time capability was consumed by the authorization and stays
     // consumed: the failure is fail-closed, and the same capability in a
     // fresh envelope is a replay, not a second chance.
@@ -464,7 +555,10 @@ fn an_attempt_that_cannot_be_recorded_does_not_run() {
         panic!("expected a refusal, got {again:?}");
     };
     assert_eq!(second.stage, Stage::Authorization);
-    assert_eq!(second.reason, RefusalReason::Authorization(stack_authority::AuthzError::Replay));
+    assert_eq!(
+        second.reason,
+        RefusalReason::Authorization(stack_authority::AuthzError::Replay)
+    );
     assert_eq!(h.runs(), 0);
 }
 
@@ -480,17 +574,31 @@ fn a_terminal_that_cannot_be_recorded_is_a_typed_non_success_and_leaves_the_atte
     let AdmissionResult::TerminalLost(lost) = &r else {
         panic!("expected TerminalLost, got {r:?}");
     };
-    assert!(!r.is_success(), "a completion whose terminal is not recorded is not success");
-    assert_eq!(lost.observed.kind(), OutcomeKind::Completed, "the kernel saw a completion and could not record it");
+    assert!(
+        !r.is_success(),
+        "a completion whose terminal is not recorded is not success"
+    );
+    assert_eq!(
+        lost.observed.kind(),
+        OutcomeKind::Completed,
+        "the kernel saw a completion and could not record it"
+    );
     assert_eq!(h.runs(), 1);
     let v = h.verify_full(&case, Some(RESULT));
     assert_eq!(v.state, State::Incomplete, "{}", v.to_json());
     let e = &v.executions[0];
     assert_eq!(e.execution.execution_id, lost.execution_id);
     assert_eq!(e.execution.stage_reached, Some(ReceiptStage::Attempted));
-    assert_eq!(e.execution.outcome, Some(OutcomeKind::Unknown), "the log cannot say it completed");
+    assert_eq!(
+        e.execution.outcome,
+        Some(OutcomeKind::Unknown),
+        "the log cannot say it completed"
+    );
     assert_ne!(e.execution.outcome, Some(OutcomeKind::Completed));
-    assert!(e.findings.iter().any(|f| f.code == FindingCode::TerminalMissing));
+    assert!(e
+        .findings
+        .iter()
+        .any(|f| f.code == FindingCode::TerminalMissing));
 }
 
 // ---------------------------------------------------------------------------
@@ -508,12 +616,32 @@ fn report(outcome: RunOutcome, deadline_fired: bool) -> Result<RunReport, Execut
 #[test]
 fn an_executor_failure_or_a_contradictory_report_is_unknown_never_completed() {
     let case = all_pass();
-    let completed = |result: Vec<u8>| RunOutcome::Completed { exit_code: 0, result };
+    let completed = |result: Vec<u8>| RunOutcome::Completed {
+        exit_code: 0,
+        result,
+    };
     let scripts: Vec<(&str, Result<RunReport, ExecutorError>)> = vec![
-        ("executor error", Err(ExecutorError::Call("pipe failed".into()))),
-        ("completion after the deadline fired", report(completed(RESULT.to_vec()), true)),
-        ("result longer than the cap", report(completed(vec![7; 5000]), false)),
-        ("unknown", report(RunOutcome::Unknown { reason: "spawn failed (errno 11)".into() }, false)),
+        (
+            "executor error",
+            Err(ExecutorError::Call("pipe failed".into())),
+        ),
+        (
+            "completion after the deadline fired",
+            report(completed(RESULT.to_vec()), true),
+        ),
+        (
+            "result longer than the cap",
+            report(completed(vec![7; 5000]), false),
+        ),
+        (
+            "unknown",
+            report(
+                RunOutcome::Unknown {
+                    reason: "spawn failed (errno 11)".into(),
+                },
+                false,
+            ),
+        ),
     ];
     for (label, script) in scripts {
         let dir = TempDir::new("scripted");
@@ -526,13 +654,25 @@ fn an_executor_failure_or_a_contradictory_report_is_unknown_never_completed() {
         };
         assert_eq!(u.outcome.kind(), OutcomeKind::Unknown, "{label}");
         let v = h.verify_full(&case, None);
-        assert_eq!(v.executions[0].execution.outcome, Some(OutcomeKind::Unknown), "{label}");
-        assert_eq!(v.state, State::VerifiedWithLimitations, "{label}: {}", v.to_json());
+        assert_eq!(
+            v.executions[0].execution.outcome,
+            Some(OutcomeKind::Unknown),
+            "{label}"
+        );
+        assert_eq!(
+            v.state,
+            State::VerifiedWithLimitations,
+            "{label}: {}",
+            v.to_json()
+        );
     }
     // And a believable completion through the same seam is a success.
     let dir = TempDir::new("scripted-ok");
     let h = Builder::new(dir.path())
-        .executor(Box::new(ScriptedExecutor(report(completed(b"ok".to_vec()), false))))
+        .executor(Box::new(ScriptedExecutor(report(
+            completed(b"ok".to_vec()),
+            false,
+        ))))
         .start();
     assert!(h.process(honest_payload(&case, "echo")).is_success());
 }
@@ -562,7 +702,11 @@ fn an_executor_that_lies_about_a_nonzero_exit_is_never_completed() {
         assert!(!r.is_success(), "exit {code}");
         assert_ne!(u.outcome.kind(), OutcomeKind::Completed, "exit {code}");
         let v = h.verify_full(&case, None);
-        assert_ne!(v.executions[0].execution.outcome, Some(OutcomeKind::Completed), "exit {code}");
+        assert_ne!(
+            v.executions[0].execution.outcome,
+            Some(OutcomeKind::Completed),
+            "exit {code}"
+        );
     }
 }
 
@@ -582,6 +726,10 @@ fn an_authorized_record_that_cannot_be_written_carries_its_error() {
         panic!("expected a receipt reason, got {:?}", refused.reason);
     };
     assert!(!refused.recorded);
-    assert_eq!(refused.record_error.as_ref(), Some(e), "the error must not be dropped");
+    assert_eq!(
+        refused.record_error.as_ref(),
+        Some(e),
+        "the error must not be dropped"
+    );
     assert_eq!(h.runs(), 0);
 }

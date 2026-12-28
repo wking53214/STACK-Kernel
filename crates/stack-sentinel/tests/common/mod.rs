@@ -12,7 +12,9 @@ pub const FIXTURE_KEY: &[u8] = b"fixture-attestation-key-not-a-real-secret";
 pub const OTHER_KEY: &[u8] = b"tack-sentinel-other-test-fixture-key-not-a-real-secret";
 
 pub fn fixtures() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures")
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
 }
 
 pub fn read(rel: &str) -> Vec<u8> {
@@ -45,7 +47,10 @@ pub fn columns(rel: &str) -> Value {
 
 pub fn export_value(columns: &Value, rows: &[Object]) -> Value {
     let mut top = Object::new();
-    top.insert("format".into(), Value::Str("sentinel_os.ledger_export.v1".into()));
+    top.insert(
+        "format".into(),
+        Value::Str("sentinel_os.ledger_export.v1".into()),
+    );
     top.insert("columns".into(), columns.clone());
     top.insert(
         "rows".into(),
@@ -79,7 +84,10 @@ pub fn anchor_bytes(rows: &[Object], entries: usize, signing_key: &[u8]) -> Vec<
     let head = if entries == 0 {
         "0".repeat(64)
     } else {
-        rows[entries - 1]["current_hash"].as_str().unwrap().to_owned()
+        rows[entries - 1]["current_hash"]
+            .as_str()
+            .unwrap()
+            .to_owned()
     };
     let mut a = HeadAnchor {
         head,

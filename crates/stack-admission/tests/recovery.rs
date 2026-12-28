@@ -16,7 +16,8 @@ use std::time::{Duration, Instant};
 use common::*;
 use stack_admission::{AdmissionResult, BuildError};
 use stack_receipt::{
-    FileReceiptLog, FindingCode, Limitation, LogError, OutcomeKind, RecordError, Stage as ReceiptStage, State,
+    FileReceiptLog, FindingCode, Limitation, LogError, OutcomeKind, RecordError,
+    Stage as ReceiptStage, State,
 };
 use stack_trident::{StartError, StoreError};
 
@@ -42,7 +43,11 @@ fn restart(dir: &TempDir) -> Harness {
 fn restart_expecting_failure(dir: &TempDir, fail_on: &[usize]) -> BuildError {
     let give_up = Instant::now() + Duration::from_secs(10);
     loop {
-        let inner = match FileReceiptLog::open(receipts_path(dir.path()), KERNEL, &[receipt_public_key(KERNEL)]) {
+        let inner = match FileReceiptLog::open(
+            receipts_path(dir.path()),
+            KERNEL,
+            &[receipt_public_key(KERNEL)],
+        ) {
             Ok(l) => l,
             Err(LogError::Locked { .. }) if Instant::now() < give_up => {
                 std::thread::sleep(Duration::from_millis(20));
@@ -55,10 +60,14 @@ fn restart_expecting_failure(dir: &TempDir, fail_on: &[usize]) -> BuildError {
             fail_on: fail_on.to_vec(),
             calls: 0,
         };
-        match Builder::restarting(dir.path(), started_now()).receipt_log(Box::new(log)).build() {
-            Err(BuildError::Trident(StartError::Store(StoreError::Locked { .. })) | BuildError::UseStoreNotDurable)
-                if Instant::now() < give_up =>
-            {
+        match Builder::restarting(dir.path(), started_now())
+            .receipt_log(Box::new(log))
+            .build()
+        {
+            Err(
+                BuildError::Trident(StartError::Store(StoreError::Locked { .. }))
+                | BuildError::UseStoreNotDurable,
+            ) if Instant::now() < give_up => {
                 std::thread::sleep(Duration::from_millis(20));
             }
             Err(e) => return e,
@@ -73,7 +82,11 @@ fn a_restarted_kernel_closes_the_open_execution_before_it_takes_any_work() {
     let open = leave_one_attempt_open(&dir);
 
     // Control: without a restart the log is incomplete, as it always was.
-    let before = verify_bytes_full(&std::fs::read(receipts_path(dir.path())).unwrap(), &all_pass(), None);
+    let before = verify_bytes_full(
+        &std::fs::read(receipts_path(dir.path())).unwrap(),
+        &all_pass(),
+        None,
+    );
     assert_eq!(before.state, State::Incomplete, "{}", before.to_json());
 
     let h = restart(&dir);
@@ -87,11 +100,30 @@ fn a_restarted_kernel_closes_the_open_execution_before_it_takes_any_work() {
     let e = &v.executions[0];
     assert_eq!(e.execution.execution_id, open);
     assert_eq!(e.execution.stage_reached, Some(ReceiptStage::Attempted));
-    assert_eq!(e.execution.outcome, Some(OutcomeKind::Unknown), "recovery does not claim the run did not happen");
+    assert_eq!(
+        e.execution.outcome,
+        Some(OutcomeKind::Unknown),
+        "recovery does not claim the run did not happen"
+    );
     assert_eq!(e.execution.sequences, vec![1, 2, 3, 4]);
-    assert!(e.findings.iter().any(|f| f.code == FindingCode::RecoveredAfterRestart), "{}", e.to_json());
-    assert!(!e.findings.iter().any(|f| f.code == FindingCode::TerminalMissing), "{}", e.to_json());
-    assert!(v.scope.not_checked.contains(&Limitation::ExecutionRecoveredOutcomeUnknown));
+    assert!(
+        e.findings
+            .iter()
+            .any(|f| f.code == FindingCode::RecoveredAfterRestart),
+        "{}",
+        e.to_json()
+    );
+    assert!(
+        !e.findings
+            .iter()
+            .any(|f| f.code == FindingCode::TerminalMissing),
+        "{}",
+        e.to_json()
+    );
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::ExecutionRecoveredOutcomeUnknown));
     // The headline for a consumer that reads only the state: the recovered execution is listed.
     assert_eq!(v.unknown_outcomes, vec![open]);
 
@@ -102,9 +134,18 @@ fn a_restarted_kernel_closes_the_open_execution_before_it_takes_any_work() {
     let v = h.verify_full(&case, None);
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
     assert_eq!(v.executions.len(), 2);
-    assert_eq!(v.executions[0].execution.outcome, Some(OutcomeKind::Unknown));
-    assert_eq!(v.executions[1].execution.outcome, Some(OutcomeKind::Completed));
-    assert_eq!(v.executions[1].execution.sequences[0], 5, "the new execution starts after the Recovered record");
+    assert_eq!(
+        v.executions[0].execution.outcome,
+        Some(OutcomeKind::Unknown)
+    );
+    assert_eq!(
+        v.executions[1].execution.outcome,
+        Some(OutcomeKind::Completed)
+    );
+    assert_eq!(
+        v.executions[1].execution.sequences[0], 5,
+        "the new execution starts after the Recovered record"
+    );
 }
 
 #[test]
@@ -118,7 +159,11 @@ fn recovery_does_not_repeat_on_the_next_restart() {
 
     let second = restart(&dir);
     assert!(second.admission.recovered_executions().is_empty());
-    assert_eq!(second.admission.receipt_head().unwrap(), head, "a second restart wrote nothing");
+    assert_eq!(
+        second.admission.receipt_head().unwrap(),
+        head,
+        "a second restart wrote nothing"
+    );
 }
 
 #[test]
@@ -155,9 +200,18 @@ fn an_authorized_but_never_attempted_execution_is_closed_without_an_unknown_outc
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
     let e = &v.executions[0];
     assert_eq!(e.execution.stage_reached, Some(ReceiptStage::Authorized));
-    assert_eq!(e.execution.outcome, None, "nothing was attempted, so there is no outcome to be unknown");
-    assert!(e.findings.iter().any(|f| f.code == FindingCode::RecoveredAfterRestart));
-    assert!(!v.scope.not_checked.contains(&Limitation::ExecutionRecoveredOutcomeUnknown));
+    assert_eq!(
+        e.execution.outcome, None,
+        "nothing was attempted, so there is no outcome to be unknown"
+    );
+    assert!(e
+        .findings
+        .iter()
+        .any(|f| f.code == FindingCode::RecoveredAfterRestart));
+    assert!(!v
+        .scope
+        .not_checked
+        .contains(&Limitation::ExecutionRecoveredOutcomeUnknown));
 }
 
 #[test]
@@ -168,7 +222,13 @@ fn a_kernel_that_cannot_write_its_recovery_records_does_not_start() {
 
     // The first append after the restart is the Recovered record. It fails.
     let err = restart_expecting_failure(&dir, &[1]);
-    assert!(matches!(err, BuildError::Recorder(RecordError::Log(LogError::Poisoned))), "{err:?}");
+    assert!(
+        matches!(
+            err,
+            BuildError::Recorder(RecordError::Log(LogError::Poisoned))
+        ),
+        "{err:?}"
+    );
     assert_eq!(
         std::fs::read(receipts_path(dir.path())).unwrap(),
         bytes_before,

@@ -26,7 +26,13 @@ struct LosesUseStore {
 }
 
 impl UseStore for LosesUseStore {
-    fn record_use(&self, key: &UseKey<'_>, one_time: bool, expires_at_ms: u64, now_ms: u64) -> Result<(), UseError> {
+    fn record_use(
+        &self,
+        key: &UseKey<'_>,
+        one_time: bool,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), UseError> {
         if self.lost.load(Ordering::SeqCst) {
             return Err(UseError::Unavailable);
         }
@@ -60,7 +66,11 @@ impl ReplayStore for LosesReplayStore {
     fn is_durable(&self) -> bool {
         true
     }
-    fn record_quarantine(&mut self, sender: &Fingerprint, since_unix_ms: u64) -> Result<(), StoreError> {
+    fn record_quarantine(
+        &mut self,
+        sender: &Fingerprint,
+        since_unix_ms: u64,
+    ) -> Result<(), StoreError> {
         self.inner.record_quarantine(sender, since_unix_ms)
     }
     fn record_release(&mut self, sender: &Fingerprint) -> Result<(), StoreError> {
@@ -93,12 +103,19 @@ fn the_use_store_lost_mid_run_denies_executes_nothing_and_consumes_nothing() {
     match h.process(second.clone()) {
         AdmissionResult::Refused(r) => {
             assert_eq!(r.stage, Stage::Authorization);
-            assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::StoreUnavailable));
+            assert_eq!(
+                r.reason,
+                RefusalReason::Authorization(AuthzError::StoreUnavailable)
+            );
             h.assert_rejected_recorded(&r);
         }
         other => panic!("expected a refusal, got {other:?}"),
     }
-    assert_eq!(h.runs(), 1, "nothing may execute while the use store is unavailable");
+    assert_eq!(
+        h.runs(),
+        1,
+        "nothing may execute while the use store is unavailable"
+    );
 
     // The first capability, replayed while storage is gone, is denied too.
     assert!(matches!(h.process(payload), AdmissionResult::Refused(_)));
@@ -129,7 +146,9 @@ fn the_replay_store_lost_mid_run_denies_at_the_handoff_and_executes_nothing() {
         AdmissionResult::Refused(r) => {
             assert_eq!(r.stage, Stage::Handoff);
             match &r.reason {
-                RefusalReason::Handoff(refusal) => assert!(refusal.has(ReasonCode::StateUnavailable), "{refusal:?}"),
+                RefusalReason::Handoff(refusal) => {
+                    assert!(refusal.has(ReasonCode::StateUnavailable), "{refusal:?}")
+                }
                 other => panic!("expected a handoff refusal, got {other:?}"),
             }
             h.assert_unrecorded(&r);

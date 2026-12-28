@@ -71,7 +71,9 @@ impl Snap {
             .collect();
         // Later snapshots are appended after earlier ones, so the last
         // entry is the latest value.
-        *found.last().unwrap_or_else(|| panic!("gauge {name} missing"))
+        *found
+            .last()
+            .unwrap_or_else(|| panic!("gauge {name} missing"))
     }
 
     /// Snapshots drain the recorder (counters and gauges are swapped to
@@ -111,8 +113,14 @@ fn engage_and_shift_emit_counters_histograms_and_gauges() {
     let s = Snap::take(&snapshotter);
     assert_eq!(s.counter(tm::ENGAGE_TOTAL, &[("outcome", "pass")]), 2);
     assert_eq!(s.counter(tm::SHIFT_TOTAL, &[("outcome", "pass")]), 1);
-    assert_eq!(s.histogram_len(tm::ENGAGE_WAIT_SECONDS, &[("outcome", "pass")]), 2);
-    assert_eq!(s.histogram_len(tm::SHIFT_DRAIN_SECONDS, &[("outcome", "pass")]), 1);
+    assert_eq!(
+        s.histogram_len(tm::ENGAGE_WAIT_SECONDS, &[("outcome", "pass")]),
+        2
+    );
+    assert_eq!(
+        s.histogram_len(tm::SHIFT_DRAIN_SECONDS, &[("outcome", "pass")]),
+        1
+    );
     assert_eq!(s.gauge(tm::GEAR_EPOCH), 1.0);
     // The second guard was dropped at the end of the closure, after which
     // the gauge went back to zero.
@@ -135,13 +143,17 @@ fn every_trip_is_counted_with_its_closed_labels() {
         // Over budget, both kinds.
         let e = t.engage(Duration::from_secs(3600)).unwrap_err();
         assert_eq!(e.reason, Reason::EngageTimeoutOverBudget);
-        let e = t.shift(Mode::for_epoch(1), Duration::from_secs(3600)).unwrap_err();
+        let e = t
+            .shift(Mode::for_epoch(1), Duration::from_secs(3600))
+            .unwrap_err();
         assert_eq!(e.trip().reason, Reason::ShiftTimeoutOverBudget);
 
         // Capacity, then a drain timeout (rollback) while that guard is held.
         let held = t.engage(LONG).unwrap();
         assert_eq!(t.engage(LONG).unwrap_err().reason, Reason::InFlightCapacity);
-        let e = t.shift(Mode::for_epoch(1), Duration::from_millis(20)).unwrap_err();
+        let e = t
+            .shift(Mode::for_epoch(1), Duration::from_millis(20))
+            .unwrap_err();
         assert_eq!(e.trip().reason, Reason::DrainTimeout);
         drop(held);
     });
@@ -166,7 +178,10 @@ fn every_trip_is_counted_with_its_closed_labels() {
         assert!(t.operator_halt());
         assert!(!t.operator_halt());
         assert_eq!(t.engage(LONG).unwrap_err().reason, Reason::Halted);
-        assert_eq!(t.shift(Mode::for_epoch(3), LONG).unwrap_err().trip().reason, Reason::Halted);
+        assert_eq!(
+            t.shift(Mode::for_epoch(3), LONG).unwrap_err().trip().reason,
+            Reason::Halted
+        );
     });
     let halted = Snap::take(&snapshotter);
     assert_eq!(halted.gauge(tm::HALTED), 1.0);
@@ -187,8 +202,14 @@ fn every_trip_is_counted_with_its_closed_labels() {
             ],
         )
     };
-    assert_eq!(trip("engage", "engage_timeout_over_budget", "retry", "reject"), 1);
-    assert_eq!(trip("shift", "shift_timeout_over_budget", "retry", "reject"), 1);
+    assert_eq!(
+        trip("engage", "engage_timeout_over_budget", "retry", "reject"),
+        1
+    );
+    assert_eq!(
+        trip("shift", "shift_timeout_over_budget", "retry", "reject"),
+        1
+    );
     assert_eq!(trip("engage", "in_flight_capacity", "retry", "reject"), 1);
     assert_eq!(trip("shift", "drain_timeout", "retry", "rollback"), 1);
     assert_eq!(trip("engage", "clutch_wait_timeout", "retry", "reject"), 1);
@@ -197,9 +218,15 @@ fn every_trip_is_counted_with_its_closed_labels() {
     assert_eq!(trip("shift", "halted", "terminal_breach", "halt"), 1);
     assert_eq!(s.counter(tm::TRIPS_TOTAL, &[]), 8);
     assert_eq!(s.counter(tm::ENGAGE_TOTAL, &[("outcome", "retry")]), 3);
-    assert_eq!(s.counter(tm::ENGAGE_TOTAL, &[("outcome", "terminal_breach")]), 1);
+    assert_eq!(
+        s.counter(tm::ENGAGE_TOTAL, &[("outcome", "terminal_breach")]),
+        1
+    );
     assert_eq!(s.counter(tm::SHIFT_TOTAL, &[("outcome", "retry")]), 3);
-    assert_eq!(s.histogram_len(tm::SHIFT_DRAIN_SECONDS, &[("outcome", "retry")]), 1);
+    assert_eq!(
+        s.histogram_len(tm::SHIFT_DRAIN_SECONDS, &[("outcome", "retry")]),
+        1
+    );
     assert_eq!(s.counter(tm::HALTS_TOTAL, &[("cause", "operator")]), 1);
     assert_eq!(s.counter(tm::OPERATOR_RESETS_TOTAL, &[]), 1);
     assert_eq!(s.gauge(tm::HALTED), 0.0);
@@ -213,9 +240,14 @@ fn every_trip_is_counted_with_its_closed_labels() {
         ("cause", vec!["operator", "poisoned", "invariant"]),
     ]);
     for (name, labels, _) in &s.0 {
-        assert!(tm::ALL_METRICS.contains(&name.as_str()), "undeclared metric {name}");
+        assert!(
+            tm::ALL_METRICS.contains(&name.as_str()),
+            "undeclared metric {name}"
+        );
         for (k, v) in labels {
-            let ok = allowed.get(k.as_str()).is_some_and(|vs| vs.contains(&v.as_str()));
+            let ok = allowed
+                .get(k.as_str())
+                .is_some_and(|vs| vs.contains(&v.as_str()));
             assert!(ok, "{name} has open label {k}={v}");
         }
     }
@@ -263,5 +295,8 @@ fn parked_engager_moves_the_waiting_gauge() {
     assert!(s.names().contains(&tm::WAITING_ENGAGERS));
     assert_eq!(s.gauge(tm::WAITING_ENGAGERS), 0.0);
     assert_eq!(s.counter(tm::ENGAGE_TOTAL, &[("outcome", "pass")]), 1);
-    assert_eq!(s.histogram_len(tm::ENGAGE_WAIT_SECONDS, &[("outcome", "pass")]), 1);
+    assert_eq!(
+        s.histogram_len(tm::ENGAGE_WAIT_SECONDS, &[("outcome", "pass")]),
+        1
+    );
 }

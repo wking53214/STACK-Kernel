@@ -51,7 +51,10 @@ use std::fmt;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
 
-use crate::capability::{ExecutionBinding, Field, ParseError, SignedCapability, MAX_ID_BYTES, MAX_WIRE_BYTES, MIN_WIRE_BYTES};
+use crate::capability::{
+    ExecutionBinding, Field, ParseError, SignedCapability, MAX_ID_BYTES, MAX_WIRE_BYTES,
+    MIN_WIRE_BYTES,
+};
 use crate::clock::Clock;
 use crate::digest::Digest32;
 use crate::key_status::{KeyStatus, KeyStatusSource, MAX_KEY_STATUS_AGE_MS};
@@ -126,15 +129,20 @@ impl AuthorityConfig {
     /// Checks the configuration.
     pub fn validate(&self) -> Result<(), ConfigError> {
         if self.audience.is_empty() || self.audience.len() > MAX_ID_BYTES {
-            return Err(ConfigError::BadAudience(ParseError::LengthOutOfBounds(Field::Audience)));
+            return Err(ConfigError::BadAudience(ParseError::LengthOutOfBounds(
+                Field::Audience,
+            )));
         }
         if self.audience.chars().any(is_control) {
-            return Err(ConfigError::BadAudience(ParseError::ControlCharacter(Field::Audience)));
+            return Err(ConfigError::BadAudience(ParseError::ControlCharacter(
+                Field::Audience,
+            )));
         }
         if self.max_lifetime_ms == 0 {
             return Err(ConfigError::ZeroLifetime);
         }
-        if self.max_capability_bytes < MIN_WIRE_BYTES || self.max_capability_bytes > MAX_WIRE_BYTES {
+        if self.max_capability_bytes < MIN_WIRE_BYTES || self.max_capability_bytes > MAX_WIRE_BYTES
+        {
             return Err(ConfigError::CapabilityCapOutOfRange);
         }
         Ok(())
@@ -407,7 +415,11 @@ struct ChangeHookCell(std::sync::OnceLock<ChangeHook>);
 
 impl fmt::Debug for ChangeHookCell {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(if self.0.get().is_some() { "ChangeHook(set)" } else { "ChangeHook(unset)" })
+        f.write_str(if self.0.get().is_some() {
+            "ChangeHook(set)"
+        } else {
+            "ChangeHook(unset)"
+        })
     }
 }
 
@@ -433,7 +445,11 @@ pub struct Authority {
 
 impl Authority {
     /// A verifier with this configuration, trust set and revocation list.
-    pub fn new(config: AuthorityConfig, trust: TrustSet, revocations: RevocationList) -> Result<Self, ConfigError> {
+    pub fn new(
+        config: AuthorityConfig,
+        trust: TrustSet,
+        revocations: RevocationList,
+    ) -> Result<Self, ConfigError> {
         config.validate()?;
         Ok(Self {
             config,
@@ -450,7 +466,11 @@ impl Authority {
     /// refuses an answer older than `max_age_ms` (1 to
     /// [`MAX_KEY_STATUS_AGE_MS`]). It is set here, at construction, and the
     /// verifier offers no way to replace or remove it afterwards.
-    pub fn with_key_status(mut self, source: Box<dyn KeyStatusSource>, max_age_ms: u64) -> Result<Self, ConfigError> {
+    pub fn with_key_status(
+        mut self,
+        source: Box<dyn KeyStatusSource>,
+        max_age_ms: u64,
+    ) -> Result<Self, ConfigError> {
         if max_age_ms == 0 || max_age_ms > MAX_KEY_STATUS_AGE_MS {
             return Err(ConfigError::KeyStatusAgeOutOfRange);
         }
@@ -475,7 +495,12 @@ impl Authority {
 
     /// The source's answer for this key, under the age limit. `now` is the
     /// verifier's clock.
-    fn check_key_status(&self, issuer_id: &str, key_id: &KeyId, now: u64) -> Result<(), AuthzError> {
+    fn check_key_status(
+        &self,
+        issuer_id: &str,
+        key_id: &KeyId,
+        now: u64,
+    ) -> Result<(), AuthzError> {
         let Some(gate) = &self.key_status else {
             return Ok(());
         };
@@ -529,13 +554,23 @@ impl Authority {
     /// state is an error, never a pass.
     pub fn recheck(&self, action: &AuthorizedAction) -> Result<(), AuthzError> {
         {
-            let revocations = self.revocations.read().map_err(|_| AuthzError::TrustUnavailable)?;
+            let revocations = self
+                .revocations
+                .read()
+                .map_err(|_| AuthzError::TrustUnavailable)?;
             if revocations.is_revoked(action.cap_id(), action.cap_digest()) {
                 return Err(AuthzError::Revoked);
             }
         }
-        let trust = self.trust.read().map_err(|_| AuthzError::TrustUnavailable)?;
-        match trust.resolve(action.issuer_id(), action.key_id(), action.authorized_at_ms()) {
+        let trust = self
+            .trust
+            .read()
+            .map_err(|_| AuthzError::TrustUnavailable)?;
+        match trust.resolve(
+            action.issuer_id(),
+            action.key_id(),
+            action.authorized_at_ms(),
+        ) {
             Ok(_) | Err(ResolveError::IssuerKeyNotYetValid | ResolveError::IssuerKeyExpired) => {}
             Err(e) => return Err(e.into()),
         }
@@ -563,7 +598,10 @@ impl Authority {
     /// Runs `f` on the trust set under its write lock, so an operator can
     /// add, revoke or remove anchors while the verifier runs.
     pub fn with_trust<R>(&self, f: impl FnOnce(&mut TrustSet) -> R) -> Result<R, AuthzError> {
-        let mut guard = self.trust.write().map_err(|_| AuthzError::TrustUnavailable)?;
+        let mut guard = self
+            .trust
+            .write()
+            .map_err(|_| AuthzError::TrustUnavailable)?;
         let r = f(&mut guard);
         self.epoch.fetch_add(1, Ordering::SeqCst);
         drop(guard);
@@ -572,8 +610,14 @@ impl Authority {
     }
 
     /// Runs `f` on the revocation list under its write lock.
-    pub fn with_revocations<R>(&self, f: impl FnOnce(&mut RevocationList) -> R) -> Result<R, AuthzError> {
-        let mut guard = self.revocations.write().map_err(|_| AuthzError::TrustUnavailable)?;
+    pub fn with_revocations<R>(
+        &self,
+        f: impl FnOnce(&mut RevocationList) -> R,
+    ) -> Result<R, AuthzError> {
+        let mut guard = self
+            .revocations
+            .write()
+            .map_err(|_| AuthzError::TrustUnavailable)?;
         let r = f(&mut guard);
         self.epoch.fetch_add(1, Ordering::SeqCst);
         drop(guard);
@@ -601,9 +645,14 @@ impl Authority {
         // 3 and 4. Who signed, and did they.
         let key_id = KeyId::from_bytes(*signed.key_id());
         {
-            let trust = self.trust.read().map_err(|_| AuthzError::TrustUnavailable)?;
+            let trust = self
+                .trust
+                .read()
+                .map_err(|_| AuthzError::TrustUnavailable)?;
             let anchor = trust.resolve(&cap.issuer_id, &key_id, now)?;
-            anchor.verify(&signed).map_err(|_| AuthzError::BadSignature)?;
+            anchor
+                .verify(&signed)
+                .map_err(|_| AuthzError::BadSignature)?;
         }
         // 4a. The key status source, if any, still allows the key. Asked only
         // for bytes a trusted issuer signed, and with the trust lock released.
@@ -611,7 +660,10 @@ impl Authority {
         // From here on, a trusted issuer signed exactly these bytes.
         // 5. Revocation.
         {
-            let revocations = self.revocations.read().map_err(|_| AuthzError::TrustUnavailable)?;
+            let revocations = self
+                .revocations
+                .read()
+                .map_err(|_| AuthzError::TrustUnavailable)?;
             if revocations.is_revoked(&cap.cap_id, signed.digest()) {
                 return Err(AuthzError::Revoked);
             }
@@ -649,7 +701,11 @@ impl Authority {
         {
             return Err(AuthzError::OperationDenied);
         }
-        if !cap.resources.iter().any(|scope| scope.covers(&request.resource)) {
+        if !cap
+            .resources
+            .iter()
+            .any(|scope| scope.covers(&request.resource))
+        {
             return Err(AuthzError::ResourceDenied);
         }
         // 12a. What it will run, if the capability says. Before the use is
@@ -667,7 +723,9 @@ impl Authority {
                 }
             }
             (Some(_), None) => return Err(AuthzError::ExecutionNotDescribed),
-            (None, _) if self.config.require_execution_binding => return Err(AuthzError::ExecutionBindingRequired),
+            (None, _) if self.config.require_execution_binding => {
+                return Err(AuthzError::ExecutionBindingRequired)
+            }
             (None, _) => {}
         }
         // 12b. A verifier that requires one-time capabilities refuses a reusable one here, before

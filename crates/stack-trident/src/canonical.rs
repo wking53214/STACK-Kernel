@@ -710,7 +710,10 @@ mod tests {
     #[test]
     fn string_escapes_are_minimal_and_lowercase() {
         let v = Value::String("q\"b\\/\u{8}\u{c}\n\r\t\u{1}\u{1f}\u{7f}é".into());
-        assert_eq!(canon(&v), "\"q\\\"b\\\\/\\b\\f\\n\\r\\t\\u0001\\u001f\u{7f}é\"");
+        assert_eq!(
+            canon(&v),
+            "\"q\\\"b\\\\/\\b\\f\\n\\r\\t\\u0001\\u001f\u{7f}é\""
+        );
     }
 
     #[test]
@@ -726,12 +729,21 @@ mod tests {
         // Found by the envelope property test: flipping the case of a hex digit
         // in a \u escape produced a second spelling of the same envelope that
         // the MAC (over the canonical form) could not tell apart.
-        assert_eq!(parse(r#""\u001a""#).unwrap(), Value::String("\u{1a}".into()));
-        assert_eq!(parse(r#""\u00e9""#).unwrap(), Value::String("\u{e9}".into()));
+        assert_eq!(
+            parse(r#""\u001a""#).unwrap(),
+            Value::String("\u{1a}".into())
+        );
+        assert_eq!(
+            parse(r#""\u00e9""#).unwrap(),
+            Value::String("\u{e9}".into())
+        );
         assert_eq!(parse(r#""\u001A""#), Err(CanonicalError::Malformed));
         assert_eq!(parse(r#""\u00E9""#), Err(CanonicalError::Malformed));
         // Surrogate pairs: both halves are held to the same rule.
-        assert_eq!(parse(r#""\ud83d\ude00""#).unwrap(), Value::String("\u{1f600}".into()));
+        assert_eq!(
+            parse(r#""\ud83d\ude00""#).unwrap(),
+            Value::String("\u{1f600}".into())
+        );
         assert_eq!(parse(r#""\uD83D\ude00""#), Err(CanonicalError::Malformed));
         assert_eq!(parse(r#""\ud83d\uDE00""#), Err(CanonicalError::Malformed));
         // Digits and the raw forms are unaffected.
@@ -751,12 +763,27 @@ mod tests {
         assert_eq!(parse("01"), Err(CanonicalError::Malformed));
         assert_eq!(parse("+1"), Err(CanonicalError::Malformed));
         assert_eq!(canon(&parse("-0").unwrap()), "0");
-        assert_eq!(canon(&parse("9007199254740991").unwrap()), "9007199254740991");
-        assert_eq!(canon(&parse("-9007199254740991").unwrap()), "-9007199254740991");
-        assert_eq!(parse("9007199254740992"), Err(CanonicalError::IntegerOutOfRange));
-        assert_eq!(parse("123456789012345678901234567890"), Err(CanonicalError::IntegerOutOfRange));
+        assert_eq!(
+            canon(&parse("9007199254740991").unwrap()),
+            "9007199254740991"
+        );
+        assert_eq!(
+            canon(&parse("-9007199254740991").unwrap()),
+            "-9007199254740991"
+        );
+        assert_eq!(
+            parse("9007199254740992"),
+            Err(CanonicalError::IntegerOutOfRange)
+        );
+        assert_eq!(
+            parse("123456789012345678901234567890"),
+            Err(CanonicalError::IntegerOutOfRange)
+        );
         let float = Value::Number(Number::from_f64(0.5).unwrap());
-        assert_eq!(to_canonical_bytes(&float, &LIM), Err(CanonicalError::NonInteger));
+        assert_eq!(
+            to_canonical_bytes(&float, &LIM),
+            Err(CanonicalError::NonInteger)
+        );
         assert_eq!(
             to_canonical_bytes(&json!(u64::MAX), &LIM),
             Err(CanonicalError::IntegerOutOfRange)
@@ -766,7 +793,10 @@ mod tests {
     #[test]
     fn duplicate_keys_refused() {
         assert_eq!(parse(r#"{"a":1,"a":1}"#), Err(CanonicalError::DuplicateKey));
-        assert_eq!(parse(r#"{"a":1,"\u0061":2}"#), Err(CanonicalError::DuplicateKey));
+        assert_eq!(
+            parse(r#"{"a":1,"\u0061":2}"#),
+            Err(CanonicalError::DuplicateKey)
+        );
     }
 
     #[test]
@@ -792,7 +822,10 @@ mod tests {
         ] {
             assert_eq!(parse(bad), Err(CanonicalError::Malformed), "{bad:?}");
         }
-        assert_eq!(parse_strict(&[0x22, 0xff, 0x22], &LIM), Err(CanonicalError::Malformed));
+        assert_eq!(
+            parse_strict(&[0x22, 0xff, 0x22], &LIM),
+            Err(CanonicalError::Malformed)
+        );
         assert_eq!(
             parse("\"\\ud83d\\ude00\"").unwrap(),
             Value::String("\u{1F600}".into())
@@ -816,12 +849,20 @@ mod tests {
         }
         assert_eq!(to_canonical_bytes(&v, &LIM), Err(CanonicalError::TooDeep));
         let long = Value::String("y".repeat(5000));
-        assert_eq!(to_canonical_bytes(&long, &LIM), Err(CanonicalError::TooLarge));
+        assert_eq!(
+            to_canonical_bytes(&long, &LIM),
+            Err(CanonicalError::TooLarge)
+        );
     }
 
     #[test]
     fn escaped_len_matches_write_str() {
-        for s in ["", "abc", "q\"b\\/\u{8}\u{c}\n\r\t\u{1}\u{1f}\u{7f}é\u{1F600}", &"\u{1}".repeat(50)] {
+        for s in [
+            "",
+            "abc",
+            "q\"b\\/\u{8}\u{c}\n\r\t\u{1}\u{1f}\u{7f}é\u{1F600}",
+            &"\u{1}".repeat(50),
+        ] {
             let mut out = Vec::new();
             write_str(s, &mut out);
             assert_eq!(escaped_len(s), out.len(), "{s:?}");
@@ -835,13 +876,22 @@ mod tests {
             m.insert(format!("{i}"), Value::Null);
         }
         let v = Value::Object(m);
-        assert_eq!(to_canonical_bytes(&v, &LIM), Err(CanonicalError::TooManyNodes));
-        let tight = Limits { max_bytes: 100, ..LIM };
+        assert_eq!(
+            to_canonical_bytes(&v, &LIM),
+            Err(CanonicalError::TooManyNodes)
+        );
+        let tight = Limits {
+            max_bytes: 100,
+            ..LIM
+        };
         let mut m = Map::new();
         for i in 0..30 {
             m.insert(format!("{i}"), Value::Null);
         }
-        assert_eq!(to_canonical_bytes(&Value::Object(m), &tight), Err(CanonicalError::TooLarge));
+        assert_eq!(
+            to_canonical_bytes(&Value::Object(m), &tight),
+            Err(CanonicalError::TooLarge)
+        );
     }
 
     #[test]

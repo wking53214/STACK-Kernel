@@ -1,9 +1,9 @@
 //! End-to-end timing: a deliberately leaky closure must be detected.
 #![allow(clippy::unwrap_used, clippy::panic)] // test code: failures should abort the test
 
-use std::time::{Duration, Instant};
 use stack_anc_harness::victim::{ct_validate, leaky_validate, TOKEN_LEN};
 use stack_anc_harness::{measure_pair, Class, MeasureConfig, Timer, T_THRESHOLD};
+use std::time::{Duration, Instant};
 
 fn spin(d: Duration) {
     let start = Instant::now();

@@ -177,7 +177,11 @@ pub enum SealError {
 /// nine scalar fields ([`ENVELOPE_OWN_NODES`]) against `max_nodes` and the
 /// whole wire form against `max_bytes`, so a payload right at the cap can
 /// seal and still be refused.
-pub fn seal(draft: EnvelopeDraft, key: &SecretKey, limits: &Limits) -> Result<HandoffEnvelope, SealError> {
+pub fn seal(
+    draft: EnvelopeDraft,
+    key: &SecretKey,
+    limits: &Limits,
+) -> Result<HandoffEnvelope, SealError> {
     seal_for(draft, key, "", limits)
 }
 

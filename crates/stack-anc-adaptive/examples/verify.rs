@@ -86,10 +86,6 @@
 //! vCPU Xeon VM); the `meta.wall_seconds` field records it.
 
 use serde_json::{json, Value};
-use std::hint::black_box;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 use stack_anc_adaptive::{
     epoch_bound_bits, ladder_bound_bits, AdaptivePad, ControllerStatus, Disposition, EpochConfig,
     EpochQuantizedTarget, LeakBudgetConfig, NaiveConfig, NaiveRollingTarget, PadConfig, PadResult,
@@ -101,6 +97,10 @@ use stack_anc_harness::victim::{ct_validate, leaky_validate, TOKEN_LEN};
 use stack_anc_harness::{
     analyze, env, Class, Report, SplitMix64, TimeUnit, DEFAULT_CROP_PERCENTILES, T_THRESHOLD,
 };
+use std::hint::black_box;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const WARMUP: usize = 2_000;
 const CROP_LINE: f64 = 10.0;
@@ -540,7 +540,10 @@ fn poisoning(
     // Naive p99 over a short window: the attacker refills it with fast
     // requests before every probe.
     let naive = AdaptivePad::naive(
-        PadConfig { allow_naive_controller: true, ..PadConfig::default() },
+        PadConfig {
+            allow_naive_controller: true,
+            ..PadConfig::default()
+        },
         NaiveConfig {
             window: POISON_WINDOW,
             ..naive_cfg(p, WindowStatistic::Percentile { permille: 990 })
@@ -603,7 +606,10 @@ fn poisoning(
     // Slow flood against the naive pad: the target rises to the cap and
     // no further.
     let slow_pad = AdaptivePad::naive(
-        PadConfig { allow_naive_controller: true, ..PadConfig::default() },
+        PadConfig {
+            allow_naive_controller: true,
+            ..PadConfig::default()
+        },
         naive_cfg(p, WindowStatistic::Percentile { permille: 990 }),
     )?;
     for _ in 0..64 {
@@ -683,8 +689,13 @@ fn trajectory(
                 });
                 (run, epoch_leak(&pad))
             } else {
-                let pad =
-                    AdaptivePad::naive(PadConfig { allow_naive_controller: true, ..PadConfig::default() }, naive_cfg(p, WindowStatistic::Mean))?;
+                let pad = AdaptivePad::naive(
+                    PadConfig {
+                        allow_naive_controller: true,
+                        ..PadConfig::default()
+                    },
+                    naive_cfg(p, WindowStatistic::Mean),
+                )?;
                 let run = collect(classes, toks, wl, p.load_threads, |c| {
                     obs(&pad.pad(|| wl.run(c)))
                 });
@@ -1057,7 +1068,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         ("naive_p99", WindowStatistic::Percentile { permille: 990 }),
     ] {
         let cfg = naive_cfg(&p, stat);
-        let pad: AdaptivePad<NaiveRollingTarget> = AdaptivePad::naive(PadConfig { allow_naive_controller: true, ..PadConfig::default() }, cfg)?;
+        let pad: AdaptivePad<NaiveRollingTarget> = AdaptivePad::naive(
+            PadConfig {
+                allow_naive_controller: true,
+                ..PadConfig::default()
+            },
+            cfg,
+        )?;
         let run = collect(
             schedule(p.n_total, seed, None),
             toks,

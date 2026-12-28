@@ -6,8 +6,8 @@ mod common;
 
 use common::*;
 use stack_receipt::{
-    verify_log, verify_log_bytes, verify_receipt_chain, Check, Event, ExecutionId, Expectations, FindingCode,
-    Limitation, Outcome, OutcomeKind, RosterPolicy, Stage, State, TrustedReceiptKeys,
+    verify_log, verify_log_bytes, verify_receipt_chain, Check, Event, ExecutionId, Expectations,
+    FindingCode, Limitation, Outcome, OutcomeKind, RosterPolicy, Stage, State, TrustedReceiptKeys,
 };
 
 fn policy() -> RosterPolicy {
@@ -34,7 +34,12 @@ fn an_honest_completed_execution_with_every_expectation_is_verified_with_limitat
     let chain = sign_chain(honest_events());
     let content = subject_content();
     let policy = policy();
-    let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &full(&content, &policy));
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &baseline_trust(),
+        &full(&content, &policy),
+    );
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
     assert!(v.findings.is_empty(), "{:?}", v.findings);
     assert_eq!(v.execution.stage_reached, Some(Stage::Terminal));
@@ -97,13 +102,37 @@ fn a_matching_result_digest_is_still_self_reported_and_termination_unconfirmed_i
         },
     );
     assert!(v.scope.checked.contains(&Check::ResultDigestRecomputed));
-    assert!(v.scope.not_checked.contains(&Limitation::ResultIsSelfReported));
-    assert!(!v.scope.not_checked.contains(&Limitation::ResultBytesNotSupplied));
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::ResultIsSelfReported));
+    assert!(!v
+        .scope
+        .not_checked
+        .contains(&Limitation::ResultBytesNotSupplied));
     for outcome in every_outcome().into_iter().skip(1) {
-        let chain = sign_chain(vec![proposed(), authorized(), attempted(), terminal(outcome.clone())]);
-        let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
-        assert!(!v.scope.not_checked.contains(&Limitation::ResultIsSelfReported), "{outcome:?}");
-        let flagged = v.findings.iter().any(|f| f.code == FindingCode::WorkerMayStillBeRunning);
+        let chain = sign_chain(vec![
+            proposed(),
+            authorized(),
+            attempted(),
+            terminal(outcome.clone()),
+        ]);
+        let v = verify_receipt_chain(
+            &chain,
+            exec_id(),
+            &baseline_trust(),
+            &Expectations::default(),
+        );
+        assert!(
+            !v.scope
+                .not_checked
+                .contains(&Limitation::ResultIsSelfReported),
+            "{outcome:?}"
+        );
+        let flagged = v
+            .findings
+            .iter()
+            .any(|f| f.code == FindingCode::WorkerMayStillBeRunning);
         assert_eq!(
             flagged,
             outcome.kind() == OutcomeKind::TerminationUnconfirmed,
@@ -111,8 +140,18 @@ fn a_matching_result_digest_is_still_self_reported_and_termination_unconfirmed_i
         );
         assert_eq!(v.state, State::VerifiedWithLimitations, "{outcome:?}");
     }
-    let chain = sign_chain(vec![proposed(), authorized(), attempted(), terminal(Outcome::Terminated { signal: 9 })]);
-    let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+    let chain = sign_chain(vec![
+        proposed(),
+        authorized(),
+        attempted(),
+        terminal(Outcome::Terminated { signal: 9 }),
+    ]);
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &baseline_trust(),
+        &Expectations::default(),
+    );
     assert_eq!(v.execution.outcome, Some(OutcomeKind::Terminated));
     assert_ne!(v.execution.outcome, Some(OutcomeKind::Completed));
 }
@@ -128,7 +167,10 @@ fn verified_is_strictly_every_check_passed_and_nothing_unchecked() {
         let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &exp);
         assert_ne!(v.state, State::Verified);
         assert!(!v.scope.not_checked.is_empty());
-        assert!(v.scope.not_checked.contains(&Limitation::ActionLegitimacyNotEstablished));
+        assert!(v
+            .scope
+            .not_checked
+            .contains(&Limitation::ActionLegitimacyNotEstablished));
         if v.state == State::Verified {
             assert!(v.scope.not_checked.is_empty());
         }
@@ -138,7 +180,12 @@ fn verified_is_strictly_every_check_passed_and_nothing_unchecked() {
 #[test]
 fn without_expectations_each_absence_is_a_named_limitation_not_a_pass() {
     let chain = sign_chain(honest_events());
-    let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &baseline_trust(),
+        &Expectations::default(),
+    );
     assert_eq!(v.state, State::VerifiedWithLimitations);
     for l in [
         Limitation::SubjectContentNotSupplied,
@@ -156,19 +203,34 @@ fn without_expectations_each_absence_is_a_named_limitation_not_a_pass() {
     ] {
         assert!(!v.scope.checked.contains(&c), "{c:?} was not performed");
     }
-    assert!(v.scope.checked.contains(&Check::RosterComplete), "non-empty, complete, all PASS needs no policy");
+    assert!(
+        v.scope.checked.contains(&Check::RosterComplete),
+        "non-empty, complete, all PASS needs no policy"
+    );
 }
 
 #[test]
 fn honest_non_success_outcomes_verify_and_the_outcome_says_what_happened() {
     for outcome in every_outcome().into_iter().skip(1) {
         let kind = outcome.kind();
-        let chain = sign_chain(vec![proposed(), authorized(), attempted(), terminal(outcome)]);
-        let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+        let chain = sign_chain(vec![
+            proposed(),
+            authorized(),
+            attempted(),
+            terminal(outcome),
+        ]);
+        let v = verify_receipt_chain(
+            &chain,
+            exec_id(),
+            &baseline_trust(),
+            &Expectations::default(),
+        );
         assert_eq!(v.state, State::VerifiedWithLimitations, "{kind:?}");
         assert_eq!(v.execution.outcome, Some(kind));
         assert!(
-            !v.scope.not_checked.contains(&Limitation::ResultBytesNotSupplied),
+            !v.scope
+                .not_checked
+                .contains(&Limitation::ResultBytesNotSupplied),
             "{kind:?}: no result to check"
         );
     }
@@ -176,9 +238,17 @@ fn honest_non_success_outcomes_verify_and_the_outcome_says_what_happened() {
 
 #[test]
 fn an_honest_rejection_verifies_with_stage_rejected_and_no_outcome() {
-    for events in [vec![proposed(), rejected()], vec![proposed(), authorized(), rejected()]] {
+    for events in [
+        vec![proposed(), rejected()],
+        vec![proposed(), authorized(), rejected()],
+    ] {
         let chain = sign_chain(events);
-        let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+        let v = verify_receipt_chain(
+            &chain,
+            exec_id(),
+            &baseline_trust(),
+            &Expectations::default(),
+        );
         assert_eq!(v.state, State::VerifiedWithLimitations, "{:?}", v.findings);
         assert_eq!(v.execution.stage_reached, Some(Stage::Rejected));
         assert_eq!(v.execution.outcome, None);
@@ -188,7 +258,12 @@ fn an_honest_rejection_verifies_with_stage_rejected_and_no_outcome() {
 #[test]
 fn an_open_attempt_is_incomplete_with_outcome_unknown_never_success() {
     let chain = sign_chain(vec![proposed(), authorized(), attempted()]);
-    let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &baseline_trust(),
+        &Expectations::default(),
+    );
     assert_eq!(v.state, State::Incomplete);
     assert_eq!(v.execution.outcome, Some(OutcomeKind::Unknown));
     assert_eq!(v.execution.stage_reached, Some(Stage::Attempted));
@@ -199,12 +274,22 @@ fn an_open_attempt_is_incomplete_with_outcome_unknown_never_success() {
 #[test]
 fn an_execution_that_never_reached_an_attempt_is_incomplete_with_no_outcome() {
     let chain = sign_chain(vec![proposed(), authorized()]);
-    let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &baseline_trust(),
+        &Expectations::default(),
+    );
     assert_eq!(v.state, State::Incomplete);
     assert_eq!(v.execution.outcome, None);
     assert_eq!(v.findings[0].code, FindingCode::NotAttempted);
     let chain = sign_chain(vec![proposed()]);
-    let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &baseline_trust(),
+        &Expectations::default(),
+    );
     assert_eq!(v.state, State::Incomplete);
     assert_eq!(v.findings[0].code, FindingCode::NotAuthorized);
 }
@@ -254,7 +339,10 @@ fn verify_log_judges_every_execution_and_takes_the_worst_state() {
     assert_eq!(v.executions[0].state, State::VerifiedWithLimitations);
     assert_eq!(v.executions[0].execution.sequences, [1, 3, 5, 7]);
     assert_eq!(v.executions[1].state, State::Incomplete);
-    assert_eq!(v.executions[1].execution.outcome, Some(OutcomeKind::Unknown));
+    assert_eq!(
+        v.executions[1].execution.outcome,
+        Some(OutcomeKind::Unknown)
+    );
     assert!(v.findings.is_empty(), "no chain-level finding");
     let json = v.to_json();
     assert!(json.starts_with("{\"state\":\"INCOMPLETE\""));
@@ -270,7 +358,9 @@ fn verify_log_bytes_reads_a_real_file_and_reports_a_torn_tail_as_a_limitation() 
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("receipts.log");
     let _ = std::fs::remove_file(&path);
-    let mut log = stack_receipt::FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
+    let mut log =
+        stack_receipt::FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")])
+            .unwrap();
     let chain = sign_chain(honest_events());
     for s in &chain[..3] {
         stack_receipt::ReceiptLog::append(&mut log, s).unwrap();
@@ -283,16 +373,29 @@ fn verify_log_bytes_reads_a_real_file_and_reports_a_torn_tail_as_a_limitation() 
     let frame = chain[3].to_frame();
     bytes.extend_from_slice(&frame[..frame.len() / 2]);
     let v = verify_log_bytes(&bytes, &baseline_trust(), &Expectations::default());
-    assert_eq!(v.state, State::Incomplete, "the torn terminal is not a terminal");
-    assert!(v.findings.iter().any(|f| f.code == FindingCode::TornTailDiscarded));
+    assert_eq!(
+        v.state,
+        State::Incomplete,
+        "the torn terminal is not a terminal"
+    );
+    assert!(v
+        .findings
+        .iter()
+        .any(|f| f.code == FindingCode::TornTailDiscarded));
     assert!(v.scope.not_checked.contains(&Limitation::TornTailIgnored));
-    assert!(v.executions[0].scope.not_checked.contains(&Limitation::TornTailIgnored));
+    assert!(v.executions[0]
+        .scope
+        .not_checked
+        .contains(&Limitation::TornTailIgnored));
     // The whole frame, unacknowledged: adopted, and the execution completes.
     let mut bytes = std::fs::read(&path).unwrap();
     bytes.extend_from_slice(&frame);
     let v = verify_log_bytes(&bytes, &baseline_trust(), &Expectations::default());
     assert_eq!(v.state, State::VerifiedWithLimitations);
-    assert!(v.findings.iter().any(|f| f.code == FindingCode::TrailingFrameAdopted));
+    assert!(v
+        .findings
+        .iter()
+        .any(|f| f.code == FindingCode::TrailingFrameAdopted));
     // Garbage is rejected.
     let v = verify_log_bytes(b"not a log", &baseline_trust(), &Expectations::default());
     assert_eq!(v.state, State::Rejected);
@@ -302,16 +405,32 @@ fn verify_log_bytes_reads_a_real_file_and_reports_a_torn_tail_as_a_limitation() 
 #[test]
 fn an_empty_trust_set_rejects_every_record() {
     let chain = sign_chain(honest_events());
-    let v = verify_receipt_chain(&chain, exec_id(), &TrustedReceiptKeys::new(4), &Expectations::default());
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &TrustedReceiptKeys::new(4),
+        &Expectations::default(),
+    );
     assert_eq!(v.state, State::Rejected);
-    assert_eq!(v.findings.iter().filter(|f| f.code == FindingCode::ReceiptKeyUntrusted).count(), 4);
+    assert_eq!(
+        v.findings
+            .iter()
+            .filter(|f| f.code == FindingCode::ReceiptKeyUntrusted)
+            .count(),
+        4
+    );
 }
 
 #[test]
 fn a_receipt_never_reports_success_because_a_request_was_accepted() {
     // Proposed and Authorized alone: the request was accepted, nothing ran.
     let chain = sign_chain(vec![proposed(), authorized()]);
-    let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &baseline_trust(),
+        &Expectations::default(),
+    );
     assert_ne!(v.state, State::VerifiedWithLimitations);
     assert_ne!(v.execution.outcome, Some(OutcomeKind::Completed));
     // A Completed outcome with a non-zero exit code is still Completed as
@@ -329,6 +448,11 @@ fn a_receipt_never_reports_success_because_a_request_was_accepted() {
             elapsed_ns: 1,
         }),
     ]);
-    let v = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &Expectations::default());
+    let v = verify_receipt_chain(
+        &chain,
+        exec_id(),
+        &baseline_trust(),
+        &Expectations::default(),
+    );
     assert_eq!(v.execution.outcome, Some(OutcomeKind::Completed));
 }

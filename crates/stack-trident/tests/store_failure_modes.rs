@@ -20,8 +20,8 @@ use std::time::{Duration, Instant};
 use common::*;
 use stack_trident::store::{ACCEPT_RECORD_LEN, HEADER_LEN};
 use stack_trident::{
-    seal, Clock, EnvelopeDraft, FileStore, GateOutcome, GatePosition, HandoffEnvelope, KeyRing, ManualClock, ReasonCode,
-    ReplayStore, StartError, StoreError, Trident, TridentConfig, Verdict,
+    seal, Clock, EnvelopeDraft, FileStore, GateOutcome, GatePosition, HandoffEnvelope, KeyRing,
+    ManualClock, ReasonCode, ReplayStore, StartError, StoreError, Trident, TridentConfig, Verdict,
 };
 
 /// One test at a time: a child spawned by one test holds a copy of every
@@ -50,9 +50,18 @@ fn cfg() -> TridentConfig {
     TridentConfig::unbound_audience()
 }
 
-fn open_with(path: &Path, clock: &Arc<ManualClock>, cfg: TridentConfig) -> Result<Trident, StartError> {
+fn open_with(
+    path: &Path,
+    clock: &Arc<ManualClock>,
+    cfg: TridentConfig,
+) -> Result<Trident, StartError> {
     let store = FileStore::open(path)?;
-    Trident::new_with_store(cfg, ring(), Arc::clone(clock) as Arc<dyn Clock>, Box::new(store))
+    Trident::new_with_store(
+        cfg,
+        ring(),
+        Arc::clone(clock) as Arc<dyn Clock>,
+        Box::new(store),
+    )
 }
 
 fn open(path: &Path, clock: &Arc<ManualClock>) -> Result<Trident, StartError> {
@@ -101,7 +110,11 @@ const ID: &str = "STACK_TRIDENT_R8_ID";
 
 fn child_env() -> Option<(String, PathBuf, String)> {
     let role = std::env::var(ROLE).ok()?;
-    Some((role, PathBuf::from(std::env::var(DIR).ok()?), std::env::var(ID).unwrap_or_default()))
+    Some((
+        role,
+        PathBuf::from(std::env::var(DIR).ok()?),
+        std::env::var(ID).unwrap_or_default(),
+    ))
 }
 
 fn spawn_child(test: &str, role: &str, dir: &Path, id: &str) -> std::process::Child {
@@ -120,7 +133,10 @@ fn rendezvous(dir: &Path, id: &str) {
     std::fs::write(dir.join(format!("ready-{id}")), b"1").unwrap();
     let begun = Instant::now();
     while !(dir.join("ready-a").exists() && dir.join("ready-b").exists()) {
-        assert!(begun.elapsed() < Duration::from_secs(30), "the other child never arrived");
+        assert!(
+            begun.elapsed() < Duration::from_secs(30),
+            "the other child never arrived"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
 }
@@ -143,7 +159,10 @@ fn lost_ack_in_process_the_commit_stands_and_the_replay_is_refused_after_reopen(
     clock.advance(1_000);
     let restarted = open(&path, &clock).unwrap();
     let v = restarted.verify(&env);
-    assert!(replayed(&v), "the acceptance was committed; the retry must be a replay: {v:?}");
+    assert!(
+        replayed(&v),
+        "the acceptance was committed; the retry must be a replay: {v:?}"
+    );
     assert!(!v.is_accepted());
 }
 
@@ -154,13 +173,17 @@ fn lost_ack_real_process_aborts_after_the_commit_and_the_replay_is_refused() {
     if let Some((role, dir, _)) = child_env() {
         assert_eq!(role, "accept_then_abort");
         let (clock, trident) = boot(&dir.join("replay.log"));
-        let accepted = trident.verify(&sealed_at(1, clock.now_unix_ms())).is_accepted();
+        let accepted = trident
+            .verify(&sealed_at(1, clock.now_unix_ms()))
+            .is_accepted();
         assert!(accepted);
         // The caller dies before it can use the verdict.
         std::process::abort();
     }
     let dir = scratch("lostack-proc");
-    let status = spawn_child(TEST, "accept_then_abort", &dir, "x").wait().unwrap();
+    let status = spawn_child(TEST, "accept_then_abort", &dir, "x")
+        .wait()
+        .unwrap();
     assert!(!status.success(), "the child must have died: {status}");
 
     let clock = Arc::new(ManualClock::new(accepting_now() + 1_000));
@@ -178,7 +201,9 @@ fn populated(name: &str) -> (PathBuf, Arc<ManualClock>, Vec<u8>) {
     let path = dir.join("replay.log");
     let (clock, trident) = boot(&path);
     for seq in 1..=3 {
-        assert!(trident.verify(&sealed_at(seq, clock.now_unix_ms())).is_accepted());
+        assert!(trident
+            .verify(&sealed_at(seq, clock.now_unix_ms()))
+            .is_accepted());
         clock.advance(100);
     }
     drop(trident);
@@ -218,11 +243,17 @@ fn a_record_appended_twice_past_the_committed_length_is_never_counted() {
     // acknowledged records, no more.
     let mut store = FileStore::open(&path).unwrap();
     let restored = store.load().unwrap();
-    assert_eq!(restored.nonces.len(), 3, "the duplicate must not count as a fourth acceptance");
+    assert_eq!(
+        restored.nonces.len(),
+        3,
+        "the duplicate must not count as a fourth acceptance"
+    );
     assert_eq!(store.committed_len(), bytes.len() as u64);
     drop(store);
     let restarted = open(&path, &clock).unwrap();
-    assert!(replayed(&restarted.verify(&sealed_at(3, accepting_now() + 200))));
+    assert!(replayed(
+        &restarted.verify(&sealed_at(3, accepting_now() + 200))
+    ));
 }
 
 // ---------------------------------------------------------------------------
@@ -236,13 +267,17 @@ fn rollback_is_not_detected_from_the_file_and_the_external_mark_boundary_is_exac
     let path = dir.join("replay.log");
     let (clock, trident) = boot(&path);
     for seq in 1..=2 {
-        assert!(trident.verify(&sealed_at(seq, clock.now_unix_ms())).is_accepted());
+        assert!(trident
+            .verify(&sealed_at(seq, clock.now_unix_ms()))
+            .is_accepted());
         clock.advance(100);
     }
     let older = std::fs::read(&path).unwrap(); // the backup
     let older_high_water = trident.high_water_ms().unwrap();
     for seq in 3..=4 {
-        assert!(trident.verify(&sealed_at(seq, clock.now_unix_ms())).is_accepted());
+        assert!(trident
+            .verify(&sealed_at(seq, clock.now_unix_ms()))
+            .is_accepted());
         clock.advance(100);
     }
     let true_high_water = trident.high_water_ms().unwrap();
@@ -260,7 +295,10 @@ fn rollback_is_not_detected_from_the_file_and_the_external_mark_boundary_is_exac
         ..cfg()
     };
     match open_with(&path, &clock, marked) {
-        Err(StartError::StoreBehindExternalMark { store_ms, external_ms }) => {
+        Err(StartError::StoreBehindExternalMark {
+            store_ms,
+            external_ms,
+        }) => {
             assert_eq!(store_ms, older_high_water);
             assert_eq!(external_ms, true_high_water);
         }
@@ -293,7 +331,13 @@ fn two_processes_race_one_envelope_exactly_one_accepts() {
             Ok(trident) => {
                 clock.advance(cfg().max_future_skew_ms + 1);
                 let v = trident.verify(&sealed_at(1, accepting_now()));
-                let word = if v.is_accepted() { "accepted" } else if replayed(&v) { "replay" } else { "other" };
+                let word = if v.is_accepted() {
+                    "accepted"
+                } else if replayed(&v) {
+                    "replay"
+                } else {
+                    "other"
+                };
                 std::thread::sleep(Duration::from_millis(700));
                 word.to_owned()
             }

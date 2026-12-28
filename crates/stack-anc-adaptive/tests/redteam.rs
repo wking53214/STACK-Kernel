@@ -16,11 +16,6 @@ mod common;
 use common::{ms, us};
 use metrics_util::debugging::DebuggingRecorder;
 use proptest::prelude::*;
-use std::fmt::Write as _;
-use std::panic::{catch_unwind, AssertUnwindSafe};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
 use stack_anc_adaptive::config::MAX_WINDOW;
 use stack_anc_adaptive::telemetry::{names, sha256_hex};
 use stack_anc_adaptive::{
@@ -28,6 +23,11 @@ use stack_anc_adaptive::{
     LeakBudgetConfig, MissRule, NaiveConfig, NaiveRollingTarget, PadConfig, Plan, Snapshot,
     SpinBudgetConfig, TargetController, Trip, WaitMode, WindowStatistic,
 };
+use std::fmt::Write as _;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 fn record_metrics(f: impl FnOnce()) -> common::Snap {
     let recorder = DebuggingRecorder::new();
@@ -552,7 +552,11 @@ fn slow_trickle(tolerated: u16, slow_per_epoch: u64) -> EpochQuantizedTarget {
     let mut c = EpochQuantizedTarget::new(cfg, o).unwrap();
     for sec in 0..30u64 {
         for k in 0..1_000u64 {
-            let work = if k < slow_per_epoch { us(1_500) } else { us(50) };
+            let work = if k < slow_per_epoch {
+                us(1_500)
+            } else {
+                us(50)
+            };
             step(&mut c, o + ms(sec * 1_000) + us(k * 900), work);
         }
     }
@@ -569,7 +573,11 @@ fn slow_trickle(tolerated: u16, slow_per_epoch: u64) -> EpochQuantizedTarget {
 #[test]
 fn attack_one_slow_request_per_epoch_pins_cap_when_strict() {
     let c = slow_trickle(0, 1);
-    assert_eq!(c.target(), c.config().cap, "the strict default no longer pins");
+    assert_eq!(
+        c.target(),
+        c.config().cap,
+        "the strict default no longer pins"
+    );
 }
 
 /// SAFE with the tolerance on: with 1 slow request per 1000 fast ones and
@@ -602,7 +610,11 @@ fn attack_one_slow_request_per_epoch_cannot_pin_cap_with_tolerance() {
 #[test]
 fn attack_slow_share_above_the_tolerance_still_pins_cap() {
     let c = slow_trickle(10, 30);
-    assert_eq!(c.target(), c.config().cap, "3 percent slow traffic should pin");
+    assert_eq!(
+        c.target(),
+        c.config().cap,
+        "3 percent slow traffic should pin"
+    );
 }
 
 /// One slow request first thing in the epoch is judged against the last
@@ -660,11 +672,17 @@ fn honest_shift_still_raises_the_level() {
 #[test]
 fn held_tolerated_slow_permille_bounds() {
     for ok in [0u16, 10, 500] {
-        let cfg = EpochConfig { tolerated_slow_permille: ok, ..EpochConfig::new(us(100), us(1_600)) };
+        let cfg = EpochConfig {
+            tolerated_slow_permille: ok,
+            ..EpochConfig::new(us(100), us(1_600))
+        };
         assert!(cfg.validate().is_ok(), "{ok}");
     }
     for bad in [501u16, u16::MAX] {
-        let cfg = EpochConfig { tolerated_slow_permille: bad, ..EpochConfig::new(us(100), us(1_600)) };
+        let cfg = EpochConfig {
+            tolerated_slow_permille: bad,
+            ..EpochConfig::new(us(100), us(1_600))
+        };
         assert_eq!(cfg.validate().unwrap_err().field, "tolerated_slow_permille");
     }
 }
@@ -842,7 +860,14 @@ fn held_metric_labels_are_closed_set() {
                 }
             });
         }
-        let naive = AdaptivePad::naive(PadConfig { allow_naive_controller: true, ..PadConfig::default() }, NaiveConfig::new(us(300))).unwrap();
+        let naive = AdaptivePad::naive(
+            PadConfig {
+                allow_naive_controller: true,
+                ..PadConfig::default()
+            },
+            NaiveConfig::new(us(300)),
+        )
+        .unwrap();
         for _ in 0..5 {
             let _ = naive.pad_input(b"x\ny=z", |_| ());
         }
@@ -1076,10 +1101,16 @@ fn attack_scaling_and_spillway_independent_of_victim_secret() {
             (probe, waited, pad.slots_open())
         });
         println!("victim {victim_work:?}: probe {probe:?} after {waited:?}, {open} slots open");
-        assert!(waited >= ms(10) && waited < ms(18), "spillway wait {waited:?}");
+        assert!(
+            waited >= ms(10) && waited < ms(18),
+            "spillway wait {waited:?}"
+        );
         seen.push((probe, open));
     }
-    assert_eq!(seen[0], seen[1], "scaling or spillway revealed the victim's work");
+    assert_eq!(
+        seen[0], seen[1],
+        "scaling or spillway revealed the victim's work"
+    );
 }
 
 /// A flood opens slots up to the maximum and quiet closes them again.
@@ -1129,19 +1160,50 @@ fn scaling_opens_under_flood_and_closes_when_quiet() {
 #[test]
 fn held_scaling_config_bounds() {
     use stack_anc_adaptive::SlotScaling;
-    let with = |sc: SlotScaling| PadConfig { max_concurrent: 4, scaling: sc, ..PadConfig::default() };
-    let ok = SlotScaling { max_slots: 8, ..SlotScaling::default() };
+    let with = |sc: SlotScaling| PadConfig {
+        max_concurrent: 4,
+        scaling: sc,
+        ..PadConfig::default()
+    };
+    let ok = SlotScaling {
+        max_slots: 8,
+        ..SlotScaling::default()
+    };
     assert!(with(ok).validate().is_ok());
     for bad in [
         SlotScaling { max_slots: 3, ..ok },
-        SlotScaling { max_slots: usize::MAX, ..ok },
+        SlotScaling {
+            max_slots: usize::MAX,
+            ..ok
+        },
         SlotScaling { step: 0, ..ok },
-        SlotScaling { reaction_delay: Duration::ZERO, ..ok },
-        SlotScaling { reaction_delay: Duration::MAX, ..ok },
-        SlotScaling { cooldown_windows: 0, ..ok },
-        SlotScaling { spillway_size: 2, spillway_wait: Duration::ZERO, ..ok },
-        SlotScaling { spillway_size: 2, spillway_wait: Duration::from_secs(60), ..ok },
-        SlotScaling { spillway_size: usize::MAX, spillway_wait: ms(1), ..ok },
+        SlotScaling {
+            reaction_delay: Duration::ZERO,
+            ..ok
+        },
+        SlotScaling {
+            reaction_delay: Duration::MAX,
+            ..ok
+        },
+        SlotScaling {
+            cooldown_windows: 0,
+            ..ok
+        },
+        SlotScaling {
+            spillway_size: 2,
+            spillway_wait: Duration::ZERO,
+            ..ok
+        },
+        SlotScaling {
+            spillway_size: 2,
+            spillway_wait: Duration::from_secs(60),
+            ..ok
+        },
+        SlotScaling {
+            spillway_size: usize::MAX,
+            spillway_wait: ms(1),
+            ..ok
+        },
     ] {
         assert!(with(bad).validate().is_err(), "{bad:?}");
     }

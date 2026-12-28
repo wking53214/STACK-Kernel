@@ -15,9 +15,10 @@ use std::sync::Arc;
 
 use common::*;
 use stack_trident::{
-    seal, seal_for, Assurance, Clock, DeploymentProfile, DevelopmentAssurance, EnvelopeDraft, FileStore, GateOutcome,
-    GatePosition, HandoffEnvelope, KeyMeta, KeyPurpose, KeyRing, KeyStatus, ManualClock, MemoryStore, ReasonCode,
-    ReplaceKeyringError, SecretKey, StartError, Trident, TridentConfig,
+    seal, seal_for, Assurance, Clock, DeploymentProfile, DevelopmentAssurance, EnvelopeDraft,
+    FileStore, GateOutcome, GatePosition, HandoffEnvelope, KeyMeta, KeyPurpose, KeyRing, KeyStatus,
+    ManualClock, MemoryStore, ReasonCode, ReplaceKeyringError, SecretKey, StartError, Trident,
+    TridentConfig,
 };
 
 // ---------------------------------------------------------------------------
@@ -25,7 +26,10 @@ use stack_trident::{
 // ---------------------------------------------------------------------------
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("stack-trident-profile-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "stack-trident-profile-{}-{name}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -39,7 +43,8 @@ fn active_meta() -> KeyMeta {
 fn meta_ring(labels: &[&str]) -> KeyRing {
     let mut ring = KeyRing::new(16);
     for l in labels {
-        ring.insert_with_meta(fixture_key(l), active_meta()).unwrap();
+        ring.insert_with_meta(fixture_key(l), active_meta())
+            .unwrap();
     }
     ring
 }
@@ -56,9 +61,19 @@ fn production_cfg(audience: &str) -> TridentConfig {
     TridentConfig::production(audience)
 }
 
-fn start(path: &Path, cfg: TridentConfig, ring: KeyRing, clock: &Arc<ManualClock>) -> Result<Trident, StartError> {
+fn start(
+    path: &Path,
+    cfg: TridentConfig,
+    ring: KeyRing,
+    clock: &Arc<ManualClock>,
+) -> Result<Trident, StartError> {
     let store = FileStore::open(path)?;
-    Trident::new_with_store(cfg, ring, Arc::clone(clock) as Arc<dyn Clock>, Box::new(store))
+    Trident::new_with_store(
+        cfg,
+        ring,
+        Arc::clone(clock) as Arc<dyn Clock>,
+        Box::new(store),
+    )
 }
 
 /// A Production Trident bound to `audience` on a fresh store, with the
@@ -82,8 +97,19 @@ fn draft(seq: u64, at: u64) -> EnvelopeDraft {
     }
 }
 
-fn sealed_for_audience(key: &SecretKey, seq: u64, clock: &ManualClock, audience: &str) -> HandoffEnvelope {
-    seal_for(draft(seq, clock.now_unix_ms()), key, audience, &TridentConfig::default().limits()).unwrap()
+fn sealed_for_audience(
+    key: &SecretKey,
+    seq: u64,
+    clock: &ManualClock,
+    audience: &str,
+) -> HandoffEnvelope {
+    seal_for(
+        draft(seq, clock.now_unix_ms()),
+        key,
+        audience,
+        &TridentConfig::default().limits(),
+    )
+    .unwrap()
 }
 
 fn config_field(result: Result<Trident, StartError>) -> &'static str {
@@ -101,7 +127,9 @@ fn config_field(result: Result<Trident, StartError>) -> &'static str {
 fn production_refuses_no_audience_the_unbound_opt_out_epoch_off_and_wide_skew_at_startup() {
     let dir = scratch("refusals");
     let clock = Arc::new(ManualClock::new(T0));
-    let go = |name: &str, cfg: TridentConfig| config_field(start(&dir.join(name), cfg, meta_ring(&["a"]), &clock));
+    let go = |name: &str, cfg: TridentConfig| {
+        config_field(start(&dir.join(name), cfg, meta_ring(&["a"]), &clock))
+    };
 
     let no_audience = TridentConfig {
         profile: DeploymentProfile::Production,
@@ -120,7 +148,10 @@ fn production_refuses_no_audience_the_unbound_opt_out_epoch_off_and_wide_skew_at
         allow_unbound_audience: true,
         ..production_cfg("rx-1")
     };
-    assert_eq!(go("opt-out-audience", opt_out_with_audience), "allow_unbound_audience");
+    assert_eq!(
+        go("opt-out-audience", opt_out_with_audience),
+        "allow_unbound_audience"
+    );
 
     let epoch_off = TridentConfig {
         enforce_startup_epoch: false,
@@ -151,7 +182,13 @@ fn production_refuses_no_audience_the_unbound_opt_out_epoch_off_and_wide_skew_at
         assert!(start(&dir.join("dev"), cfg, meta_ring(&["a"]), &clock).is_ok());
     }
     // And a Production config with none of them starts.
-    assert!(start(&dir.join("ok"), production_cfg("rx-1"), meta_ring(&["a"]), &clock).is_ok());
+    assert!(start(
+        &dir.join("ok"),
+        production_cfg("rx-1"),
+        meta_ring(&["a"]),
+        &clock
+    )
+    .is_ok());
 }
 
 #[test]
@@ -175,25 +212,39 @@ fn production_refuses_legacy_keys_at_start_and_on_ring_replacement() {
     let dir = scratch("legacy");
     let clock = Arc::new(ManualClock::new(T0));
     assert_eq!(
-        config_field(start(&dir.join("legacy.log"), production_cfg("rx-1"), legacy_ring(&["a", "b"]), &clock)),
+        config_field(start(
+            &dir.join("legacy.log"),
+            production_cfg("rx-1"),
+            legacy_ring(&["a", "b"]),
+            &clock
+        )),
         "keyring.legacy_keys"
     );
     let mut mixed = meta_ring(&["a"]);
     mixed.insert(fixture_key("b")).unwrap();
     assert_eq!(
-        config_field(start(&dir.join("mixed.log"), production_cfg("rx-1"), mixed, &clock)),
+        config_field(start(
+            &dir.join("mixed.log"),
+            production_cfg("rx-1"),
+            mixed,
+            &clock
+        )),
         "keyring.legacy_keys"
     );
 
     let (clock, trident) = production(&dir.join("ok.log"), "rx-1", meta_ring(&["a"]));
     let key_a = fixture_key("a");
-    assert!(trident.verify(&sealed_for_audience(&key_a, 1, &clock, "rx-1")).is_accepted());
+    assert!(trident
+        .verify(&sealed_for_audience(&key_a, 1, &clock, "rx-1"))
+        .is_accepted());
     // A legacy ring is refused and the ring in force is unchanged.
     assert_eq!(
         trident.replace_keyring(legacy_ring(&["a", "b"])),
         Err(ReplaceKeyringError::LegacyKeysInProduction { legacy: 2 })
     );
-    assert!(trident.verify(&sealed_for_audience(&key_a, 2, &clock, "rx-1")).is_accepted());
+    assert!(trident
+        .verify(&sealed_for_audience(&key_a, 2, &clock, "rx-1"))
+        .is_accepted());
     // A metadata ring without A revokes A.
     trident.replace_keyring(meta_ring(&["b"])).unwrap();
     let v = trident.verify(&sealed_for_audience(&key_a, 3, &clock, "rx-1"));
@@ -221,7 +272,10 @@ fn production_marks_handoffs_production_and_development_marks_them_development()
     let h = v.accepted().expect("accepted");
     assert_eq!(h.assurance, Assurance::Development);
     assert!(!h.is_production());
-    assert_eq!(h.require_production().map(|_| ()), Err(DevelopmentAssurance));
+    assert_eq!(
+        h.require_production().map(|_| ()),
+        Err(DevelopmentAssurance)
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -242,9 +296,17 @@ fn cross_receiver_redirection_with_the_same_key_between_two_production_receivers
     // Redirected before the intended receiver has seen it: it is the
     // audience, not replay state, that refuses it.
     let v = rx2.verify_wire(&wire(&for_rx1));
-    assert_eq!(v.reasons(), &[ReasonCode::MacMismatch], "rx-2 took rx-1's envelope: {v:?}");
+    assert_eq!(
+        v.reasons(),
+        &[ReasonCode::MacMismatch],
+        "rx-2 took rx-1's envelope: {v:?}"
+    );
     let v = rx1.verify_wire(&wire(&for_rx2));
-    assert_eq!(v.reasons(), &[ReasonCode::MacMismatch], "rx-1 took rx-2's envelope: {v:?}");
+    assert_eq!(
+        v.reasons(),
+        &[ReasonCode::MacMismatch],
+        "rx-1 took rx-2's envelope: {v:?}"
+    );
     // Each receiver accepts its own, once.
     assert!(rx1.verify_wire(&wire(&for_rx1)).is_accepted());
     assert!(rx2.verify_wire(&wire(&for_rx2)).is_accepted());
@@ -267,7 +329,12 @@ fn an_envelope_sealed_with_an_audience_sent_to_an_unbound_receiver_is_refused() 
 fn an_unbound_envelope_sent_to_an_audienced_receiver_is_refused() {
     let dir = scratch("unbound-to-bound");
     let (clock, rx) = production(&dir.join("rx.log"), "rx-1", meta_ring(&["a"]));
-    let unbound = seal(draft(1, clock.now_unix_ms()), &fixture_key("a"), &TridentConfig::default().limits()).unwrap();
+    let unbound = seal(
+        draft(1, clock.now_unix_ms()),
+        &fixture_key("a"),
+        &TridentConfig::default().limits(),
+    )
+    .unwrap();
     let v = rx.verify(&unbound);
     assert_eq!(v.reasons(), &[ReasonCode::MacMismatch], "{v:?}");
     // Same on the Development side with an audience set.
@@ -291,16 +358,36 @@ fn keys_not_yet_valid_expired_retired_and_revoked_are_refused_with_distinct_reas
     // a: valid from T0 + window. b: valid until T0 + window. c: retired. d: revoked.
     ring.insert_with_meta(
         fixture_key("a"),
-        KeyMeta::new("issuer:test-fixture", KeyPurpose::Handoff, T0 + window, None).unwrap(),
+        KeyMeta::new(
+            "issuer:test-fixture",
+            KeyPurpose::Handoff,
+            T0 + window,
+            None,
+        )
+        .unwrap(),
     )
     .unwrap();
     ring.insert_with_meta(
         fixture_key("b"),
-        KeyMeta::new("issuer:test-fixture", KeyPurpose::Handoff, 0, Some(T0 + window)).unwrap(),
+        KeyMeta::new(
+            "issuer:test-fixture",
+            KeyPurpose::Handoff,
+            0,
+            Some(T0 + window),
+        )
+        .unwrap(),
     )
     .unwrap();
-    ring.insert_with_meta(fixture_key("c"), active_meta().with_status(KeyStatus::Retired)).unwrap();
-    ring.insert_with_meta(fixture_key("d"), active_meta().with_status(KeyStatus::Revoked)).unwrap();
+    ring.insert_with_meta(
+        fixture_key("c"),
+        active_meta().with_status(KeyStatus::Retired),
+    )
+    .unwrap();
+    ring.insert_with_meta(
+        fixture_key("d"),
+        active_meta().with_status(KeyStatus::Revoked),
+    )
+    .unwrap();
     let (clock, rx) = production(&dir.join("rx.log"), "rx-1", ring);
     let env = |label: &str, seq: u64| sealed_for_audience(&fixture_key(label), seq, &clock, "rx-1");
 
@@ -319,7 +406,11 @@ fn keys_not_yet_valid_expired_retired_and_revoked_are_refused_with_distinct_reas
     let mut forged = env("d", 2);
     forged.mac = "11".repeat(32);
     let v = rx.verify(&forged);
-    assert_eq!(v.reasons(), &[ReasonCode::MacMismatch, ReasonCode::KeyRevoked], "{v:?}");
+    assert_eq!(
+        v.reasons(),
+        &[ReasonCode::MacMismatch, ReasonCode::KeyRevoked],
+        "{v:?}"
+    );
     // No refused key counts toward the breaker or reveals freshness state.
     assert!(rx.quarantined().unwrap().is_empty());
 
@@ -335,9 +426,14 @@ fn keys_not_yet_valid_expired_retired_and_revoked_are_refused_with_distinct_reas
     retired
         .insert_with_meta(
             fixture_key("a"),
-            KeyMeta::new("issuer:test-fixture", KeyPurpose::Handoff, T0 + window, None)
-                .unwrap()
-                .with_status(KeyStatus::Retired),
+            KeyMeta::new(
+                "issuer:test-fixture",
+                KeyPurpose::Handoff,
+                T0 + window,
+                None,
+            )
+            .unwrap()
+            .with_status(KeyStatus::Retired),
         )
         .unwrap();
     rx.replace_keyring(retired).unwrap();
@@ -352,25 +448,43 @@ fn a_rotation_overlap_is_expressed_with_validity_windows() {
     let mut ring = KeyRing::new(16);
     ring.insert_with_meta(
         fixture_key("old"),
-        KeyMeta::new("issuer:test-fixture", KeyPurpose::Handoff, 0, Some(old_ends)).unwrap(),
+        KeyMeta::new(
+            "issuer:test-fixture",
+            KeyPurpose::Handoff,
+            0,
+            Some(old_ends),
+        )
+        .unwrap(),
     )
     .unwrap();
     ring.insert_with_meta(
         fixture_key("new"),
-        KeyMeta::new("issuer:test-fixture", KeyPurpose::Handoff, old_ends - overlap, None).unwrap(),
+        KeyMeta::new(
+            "issuer:test-fixture",
+            KeyPurpose::Handoff,
+            old_ends - overlap,
+            None,
+        )
+        .unwrap(),
     )
     .unwrap();
     let (clock, rx) = production(&dir.join("rx.log"), "rx-1", ring);
     let env = |label: &str, seq: u64| sealed_for_audience(&fixture_key(label), seq, &clock, "rx-1");
     // Before the overlap: only the old key.
     assert!(rx.verify(&env("old", 1)).is_accepted());
-    assert_eq!(rx.verify(&env("new", 1)).reasons(), &[ReasonCode::KeyNotYetValid]);
+    assert_eq!(
+        rx.verify(&env("new", 1)).reasons(),
+        &[ReasonCode::KeyNotYetValid]
+    );
     // During the overlap: both.
     clock.set(old_ends - overlap / 2);
     assert!(rx.verify(&env("old", 2)).is_accepted());
     assert!(rx.verify(&env("new", 2)).is_accepted());
     // After: only the new key.
     clock.set(old_ends);
-    assert_eq!(rx.verify(&env("old", 3)).reasons(), &[ReasonCode::KeyExpired]);
+    assert_eq!(
+        rx.verify(&env("old", 3)).reasons(),
+        &[ReasonCode::KeyExpired]
+    );
     assert!(rx.verify(&env("new", 3)).is_accepted());
 }

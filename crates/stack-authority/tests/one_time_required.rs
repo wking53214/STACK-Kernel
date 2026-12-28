@@ -40,7 +40,8 @@ fn a_reusable_capability_is_refused_when_one_time_is_required() {
     let store = memory_store();
     let wire = issue(&reusable("cap-r1"), "issuer-1");
     assert_eq!(
-        a.authorize(&wire, &baseline_request(), &clock(), &store).unwrap_err(),
+        a.authorize(&wire, &baseline_request(), &clock(), &store)
+            .unwrap_err(),
         AuthzError::ReusableNotAllowed
     );
 }
@@ -50,7 +51,9 @@ fn a_one_time_capability_is_accepted_when_one_time_is_required() {
     let a = authority_with(one_time_required());
     let store = memory_store();
     let wire = issue(&one_time("cap-o1"), "issuer-1");
-    assert!(a.authorize(&wire, &baseline_request(), &clock(), &store).is_ok());
+    assert!(a
+        .authorize(&wire, &baseline_request(), &clock(), &store)
+        .is_ok());
 }
 
 #[test]
@@ -58,7 +61,9 @@ fn control_a_reusable_capability_is_accepted_when_one_time_is_not_required() {
     let a = memory_authority();
     let store = memory_store();
     let wire = issue(&reusable("cap-r2"), "issuer-1");
-    assert!(a.authorize(&wire, &baseline_request(), &clock(), &store).is_ok());
+    assert!(a
+        .authorize(&wire, &baseline_request(), &clock(), &store)
+        .is_ok());
 }
 
 #[test]
@@ -70,10 +75,13 @@ fn refused_reusable_capabilities_use_no_store_slot() {
     for i in 0..5 {
         let wire = issue(&reusable(&format!("cap-flood-{i}")), "issuer-1");
         assert_eq!(
-            a.authorize(&wire, &baseline_request(), &clock(), &store).unwrap_err(),
+            a.authorize(&wire, &baseline_request(), &clock(), &store)
+                .unwrap_err(),
             AuthzError::ReusableNotAllowed
         );
     }
     let wire = issue(&one_time("cap-honest"), "issuer-1");
-    assert!(a.authorize(&wire, &baseline_request(), &clock(), &store).is_ok());
+    assert!(a
+        .authorize(&wire, &baseline_request(), &clock(), &store)
+        .is_ok());
 }

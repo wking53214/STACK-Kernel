@@ -6,13 +6,13 @@
 mod common;
 
 use common::{median, wait_for, BackwardsOnce};
+use stack_anc_ceiling::{
+    CeilingConfig, CeilingPad, GateOutcome, Resolution, SpinBudgetConfig, Trip, WaitMode,
+};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use stack_anc_ceiling::{
-    CeilingConfig, CeilingPad, GateOutcome, Resolution, SpinBudgetConfig, Trip, WaitMode,
-};
 
 fn cfg(ceiling: Duration, mode: WaitMode) -> CeilingConfig {
     CeilingConfig {
@@ -234,7 +234,11 @@ fn panicking_operation_is_released_on_schedule_and_frees_its_slot() {
     let t0 = Instant::now();
     let r = pad.pad(|| -> u8 { panic!("operation failed") });
     assert_eq!(r, Err(Trip::OperationPanicked));
-    assert!(t0.elapsed() >= ceiling, "released early: {:?}", t0.elapsed());
+    assert!(
+        t0.elapsed() >= ceiling,
+        "released early: {:?}",
+        t0.elapsed()
+    );
     assert_eq!(pad.in_flight(), 0);
     assert!(pad.pad(|| ()).is_ok());
 }
@@ -249,12 +253,19 @@ fn a_panic_after_the_ceiling_waits_for_the_next_whole_ceiling() {
         panic!("operation failed")
     });
     assert_eq!(r, Err(Trip::OperationPanicked));
-    assert!(t0.elapsed() >= ceiling * 2, "released at the raw panic time: {:?}", t0.elapsed());
+    assert!(
+        t0.elapsed() >= ceiling * 2,
+        "released at the raw panic time: {:?}",
+        t0.elapsed()
+    );
 }
 
 #[test]
 fn operation_panicked_is_terminal_breach_and_reject() {
-    assert_eq!(Trip::OperationPanicked.gate_outcome(), GateOutcome::TerminalBreach);
+    assert_eq!(
+        Trip::OperationPanicked.gate_outcome(),
+        GateOutcome::TerminalBreach
+    );
     assert_eq!(Trip::OperationPanicked.resolution(), Resolution::Reject);
     assert_eq!(Trip::OperationPanicked.label(), "operation_panicked");
 }
@@ -467,7 +478,11 @@ async fn panicking_async_operation_is_released_on_schedule_and_frees_its_slot() 
         })
         .await;
     assert_eq!(r, Err(Trip::OperationPanicked));
-    assert!(t0.elapsed() >= ceiling, "released early: {:?}", t0.elapsed());
+    assert!(
+        t0.elapsed() >= ceiling,
+        "released early: {:?}",
+        t0.elapsed()
+    );
     assert_eq!(pad.in_flight(), 0);
     assert!(pad.pad_async(|| async {}).await.is_ok());
 }
@@ -481,6 +496,10 @@ async fn a_panic_while_building_the_future_is_caught_too() {
         .pad_async(|| -> std::future::Ready<u8> { panic!("building failed") })
         .await;
     assert_eq!(r, Err(Trip::OperationPanicked));
-    assert!(t0.elapsed() >= ceiling, "released early: {:?}", t0.elapsed());
+    assert!(
+        t0.elapsed() >= ceiling,
+        "released early: {:?}",
+        t0.elapsed()
+    );
     assert_eq!(pad.in_flight(), 0);
 }

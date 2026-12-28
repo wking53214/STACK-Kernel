@@ -44,7 +44,10 @@ fn record<F: FnOnce()>(f: F) -> Vec<Seen> {
 }
 
 fn counter(seen: &[Seen], name: &str, labels: &[(&str, &str)]) -> u64 {
-    let mut want: Vec<(String, String)> = labels.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    let mut want: Vec<(String, String)> = labels
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
     want.sort();
     seen.iter()
         .filter(|s| s.kind == MetricKind::Counter && s.name == name && s.labels == want)
@@ -89,19 +92,35 @@ fn verification_metrics_fire_with_closed_labels() {
         fx.trident.verify_wire(b"{");
     });
     assert_eq!(
-        counter(&seen, t::VERIFICATIONS_TOTAL, &[("outcome", "pass"), ("resolution", "accept")]),
+        counter(
+            &seen,
+            t::VERIFICATIONS_TOTAL,
+            &[("outcome", "pass"), ("resolution", "accept")]
+        ),
         1
     );
     assert_eq!(
-        counter(&seen, t::VERIFICATIONS_TOTAL, &[("outcome", "terminal_breach"), ("resolution", "reject")]),
+        counter(
+            &seen,
+            t::VERIFICATIONS_TOTAL,
+            &[("outcome", "terminal_breach"), ("resolution", "reject")]
+        ),
         1
     );
     assert_eq!(
-        counter(&seen, t::VERIFICATIONS_TOTAL, &[("outcome", "retry"), ("resolution", "reject")]),
+        counter(
+            &seen,
+            t::VERIFICATIONS_TOTAL,
+            &[("outcome", "retry"), ("resolution", "reject")]
+        ),
         1
     );
     assert_eq!(
-        counter(&seen, t::CHECK_FAILURES_TOTAL, &[("check", "authenticity"), ("reason", "mac_mismatch")]),
+        counter(
+            &seen,
+            t::CHECK_FAILURES_TOTAL,
+            &[("check", "authenticity"), ("reason", "mac_mismatch")]
+        ),
         1
     );
     assert_eq!(
@@ -113,12 +132,25 @@ fn verification_metrics_fire_with_closed_labels() {
         1
     );
     assert_eq!(
-        counter(&seen, t::CHECK_FAILURES_TOTAL, &[("check", "admission"), ("reason", "malformed_json")]),
+        counter(
+            &seen,
+            t::CHECK_FAILURES_TOTAL,
+            &[("check", "admission"), ("reason", "malformed_json")]
+        ),
         1
     );
-    assert_eq!(histogram_count(&seen, t::VERIFY_DURATION_SECONDS, "pass"), 1);
-    assert_eq!(histogram_count(&seen, t::VERIFY_DURATION_SECONDS, "terminal_breach"), 1);
-    assert_eq!(histogram_count(&seen, t::VERIFY_DURATION_SECONDS, "retry"), 1);
+    assert_eq!(
+        histogram_count(&seen, t::VERIFY_DURATION_SECONDS, "pass"),
+        1
+    );
+    assert_eq!(
+        histogram_count(&seen, t::VERIFY_DURATION_SECONDS, "terminal_breach"),
+        1
+    );
+    assert_eq!(
+        histogram_count(&seen, t::VERIFY_DURATION_SECONDS, "retry"),
+        1
+    );
     assert!(counter(&seen, t::HASHED_BYTES_TOTAL, &[]) > 0);
     assert_eq!(gauge(&seen, t::REPLAY_CACHE_ENTRIES), Some(1.0));
 
@@ -137,8 +169,15 @@ fn verification_metrics_fire_with_closed_labels() {
             let closed = match k.as_str() {
                 "outcome" => ["pass", "retry", "terminal_breach"].contains(&v.as_str()),
                 "resolution" => ["accept", "reject", "quarantine", "halt"].contains(&v.as_str()),
-                "check" => ["admission", "custody", "authenticity", "binding", "freshness", "capacity"]
-                    .contains(&v.as_str()),
+                "check" => [
+                    "admission",
+                    "custody",
+                    "authenticity",
+                    "binding",
+                    "freshness",
+                    "capacity",
+                ]
+                .contains(&v.as_str()),
                 "reason" => reason_spellings.contains(&v.as_str()),
                 "cause" => ["poisoned", "operator"].contains(&v.as_str()),
                 _ => false,
@@ -152,8 +191,17 @@ fn verification_metrics_fire_with_closed_labels() {
 fn payload_bombs_are_refused_before_any_prong_hashing() {
     let fx = setup();
     let seen = record(|| {
-        let depth = format!("{{\"payload\":{}{}}}", "[".repeat(30_000), "]".repeat(30_000));
-        assert!(fx.trident.verify_wire(depth.as_bytes()).refusal().unwrap().has(ReasonCode::TooDeep));
+        let depth = format!(
+            "{{\"payload\":{}{}}}",
+            "[".repeat(30_000),
+            "]".repeat(30_000)
+        );
+        assert!(fx
+            .trident
+            .verify_wire(depth.as_bytes())
+            .refusal()
+            .unwrap()
+            .has(ReasonCode::TooDeep));
         let size = vec![b'['; 5 * fx.cfg.max_envelope_bytes];
         assert!(fx
             .trident
@@ -167,11 +215,20 @@ fn payload_bombs_are_refused_before_any_prong_hashing() {
             deep = json!([deep]);
         }
         env.payload = deep;
-        assert!(fx.trident.verify(&env).refusal().unwrap().has(ReasonCode::TooDeep));
+        assert!(fx
+            .trident
+            .verify(&env)
+            .refusal()
+            .unwrap()
+            .has(ReasonCode::TooDeep));
     });
     assert_eq!(counter(&seen, t::HASHED_BYTES_TOTAL, &[]), 0);
     assert_eq!(
-        counter(&seen, t::CHECK_FAILURES_TOTAL, &[("check", "admission"), ("reason", "too_deep")]),
+        counter(
+            &seen,
+            t::CHECK_FAILURES_TOTAL,
+            &[("check", "admission"), ("reason", "too_deep")]
+        ),
         2
     );
     assert_eq!(
@@ -197,7 +254,10 @@ fn unknown_and_known_senders_cost_the_same_hashing() {
     let b = record(|| {
         fx.trident.verify(&forged);
     });
-    let (ha, hb) = (counter(&a, t::HASHED_BYTES_TOTAL, &[]), counter(&b, t::HASHED_BYTES_TOTAL, &[]));
+    let (ha, hb) = (
+        counter(&a, t::HASHED_BYTES_TOTAL, &[]),
+        counter(&b, t::HASHED_BYTES_TOTAL, &[]),
+    );
     assert!(ha > 0);
     assert_eq!(ha, hb);
 }
@@ -218,11 +278,19 @@ fn breaker_release_halt_and_reset_metrics_fire() {
     assert_eq!(counter(&seen, t::QUARANTINE_TRIPS_TOTAL, &[]), 1);
     assert_eq!(gauge(&seen, t::QUARANTINED_SENDERS), Some(1.0));
     assert_eq!(
-        counter(&seen, t::VERIFICATIONS_TOTAL, &[("outcome", "terminal_breach"), ("resolution", "quarantine")]),
+        counter(
+            &seen,
+            t::VERIFICATIONS_TOTAL,
+            &[("outcome", "terminal_breach"), ("resolution", "quarantine")]
+        ),
         2
     );
     assert_eq!(
-        counter(&seen, t::CHECK_FAILURES_TOTAL, &[("check", "custody"), ("reason", "quarantined")]),
+        counter(
+            &seen,
+            t::CHECK_FAILURES_TOTAL,
+            &[("check", "custody"), ("reason", "quarantined")]
+        ),
         1
     );
 
@@ -236,7 +304,11 @@ fn breaker_release_halt_and_reset_metrics_fire() {
     assert_eq!(counter(&seen, t::QUARANTINE_RELEASES_TOTAL, &[]), 1);
     assert_eq!(counter(&seen, t::HALTS_TOTAL, &[("cause", "operator")]), 1);
     assert_eq!(
-        counter(&seen, t::VERIFICATIONS_TOTAL, &[("outcome", "retry"), ("resolution", "halt")]),
+        counter(
+            &seen,
+            t::VERIFICATIONS_TOTAL,
+            &[("outcome", "retry"), ("resolution", "halt")]
+        ),
         1
     );
     assert_eq!(counter(&seen, t::OPERATOR_RESETS_TOTAL, &[]), 1);

@@ -16,7 +16,13 @@
 use std::path::{Path, PathBuf};
 
 /// Names that would mean a crate uses the puzzle module or an inspector.
-const FORBIDDEN: &[&str] = &["puzzle", "ruleinspector", "denylistinspector", "inspectinput", "puzzlegate"];
+const FORBIDDEN: &[&str] = &[
+    "puzzle",
+    "ruleinspector",
+    "denylistinspector",
+    "inspectinput",
+    "puzzlegate",
+];
 
 /// The crates that decide authorization. They must not use the puzzle module
 /// in any file, comments included, so a later "just check Released" does not
@@ -24,11 +30,16 @@ const FORBIDDEN: &[&str] = &["puzzle", "ruleinspector", "denylistinspector", "in
 const AUTHORIZATION_CRATES: &[&str] = &["stack-authority", "stack-admission", "stack-receipt"];
 
 fn workspace_crates() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .to_path_buf()
 }
 
 fn files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
     for entry in entries {
         let path = entry.unwrap().path();
         if path.is_dir() {
@@ -61,9 +72,15 @@ fn hits_in(crate_dir: &Path) -> Vec<String> {
 fn the_authorization_crates_do_not_mention_the_puzzle_module_or_the_inspector() {
     for name in AUTHORIZATION_CRATES {
         let dir = workspace_crates().join(name);
-        assert!(dir.join("Cargo.toml").is_file(), "{name} is expected in the workspace");
+        assert!(
+            dir.join("Cargo.toml").is_file(),
+            "{name} is expected in the workspace"
+        );
         let hits = hits_in(&dir);
-        assert!(hits.is_empty(), "the puzzle inspector is supplemental, not authorization: {hits:?}");
+        assert!(
+            hits.is_empty(),
+            "the puzzle inspector is supplemental, not authorization: {hits:?}"
+        );
     }
 }
 
@@ -78,9 +95,15 @@ fn no_other_crate_in_the_workspace_uses_the_puzzle_module() {
         }
         checked += 1;
         let hits = hits_in(&dir);
-        assert!(hits.is_empty(), "{name}: the puzzle module is not wired into any other crate: {hits:?}");
+        assert!(
+            hits.is_empty(),
+            "{name}: the puzzle module is not wired into any other crate: {hits:?}"
+        );
     }
-    assert!(checked >= 3, "expected to scan the other workspace crates, scanned {checked}");
+    assert!(
+        checked >= 3,
+        "expected to scan the other workspace crates, scanned {checked}"
+    );
 }
 
 #[test]
@@ -90,8 +113,12 @@ fn the_authorization_crates_manifests_do_not_make_the_puzzle_module_a_dependency
     // enforces. stack-authority and stack-receipt must not depend on
     // stack-trident at all.
     for name in ["stack-authority", "stack-receipt"] {
-        let manifest = std::fs::read_to_string(workspace_crates().join(name).join("Cargo.toml")).unwrap();
-        assert!(!manifest.contains("stack-trident"), "{name} must not depend on stack-trident");
+        let manifest =
+            std::fs::read_to_string(workspace_crates().join(name).join("Cargo.toml")).unwrap();
+        assert!(
+            !manifest.contains("stack-trident"),
+            "{name} must not depend on stack-trident"
+        );
     }
 }
 
@@ -100,7 +127,11 @@ fn the_scan_notices_a_mention() {
     // Mutation check: a crate that names the puzzle gate is reported.
     let dir = std::env::temp_dir().join(format!("trident-guard-{}", std::process::id()));
     std::fs::create_dir_all(dir.join("src")).unwrap();
-    std::fs::write(dir.join("src").join("lib.rs"), "use stack_trident::puzzle::PuzzleGate;\n").unwrap();
+    std::fs::write(
+        dir.join("src").join("lib.rs"),
+        "use stack_trident::puzzle::PuzzleGate;\n",
+    )
+    .unwrap();
     let hits = hits_in(&dir);
     std::fs::remove_dir_all(&dir).unwrap();
     assert!(hits.iter().any(|h| h.contains("puzzle")), "{hits:?}");

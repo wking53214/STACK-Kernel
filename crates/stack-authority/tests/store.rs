@@ -10,12 +10,12 @@ mod common;
 use std::sync::Arc;
 
 use common::{
-    authority_with, baseline_capability, baseline_request, fixture_nonce, issue, memory_store, production_config,
-    TempDir, T0,
+    authority_with, baseline_capability, baseline_request, fixture_nonce, issue, memory_store,
+    production_config, TempDir, T0,
 };
 use stack_authority::{
-    AuthzError, Capability, CapabilityDigest, FileUseStore, ManualClock, UseError, UseKey, UseStore, LOG_HEADER,
-    RECORD_BYTES,
+    AuthzError, Capability, CapabilityDigest, FileUseStore, ManualClock, UseError, UseKey,
+    UseStore, LOG_HEADER, RECORD_BYTES,
 };
 
 fn one_time_wire(id: &str, nonce: &str) -> Vec<u8> {
@@ -43,13 +43,22 @@ fn open_creates_the_header_and_records_survive_reopen() {
         assert_eq!(store.records(), Some(0));
         assert_eq!(store.is_empty(), Some(true));
         assert_eq!(std::fs::read(&path).unwrap(), LOG_HEADER);
-        assert!(auth.authorize(&wire, &baseline_request(), &clock(), &store).is_ok());
-        assert_eq!(auth.authorize(&wire, &baseline_request(), &clock(), &store), Err(AuthzError::Replay));
+        assert!(auth
+            .authorize(&wire, &baseline_request(), &clock(), &store)
+            .is_ok());
+        assert_eq!(
+            auth.authorize(&wire, &baseline_request(), &clock(), &store),
+            Err(AuthzError::Replay)
+        );
         // A reusable capability is written once, then accepted without a
         // write.
-        assert!(auth.authorize(&reusable, &baseline_request(), &clock(), &store).is_ok());
+        assert!(auth
+            .authorize(&reusable, &baseline_request(), &clock(), &store)
+            .is_ok());
         let len = std::fs::metadata(&path).unwrap().len();
-        assert!(auth.authorize(&reusable, &baseline_request(), &clock(), &store).is_ok());
+        assert!(auth
+            .authorize(&reusable, &baseline_request(), &clock(), &store)
+            .is_ok());
         assert_eq!(std::fs::metadata(&path).unwrap().len(), len);
         assert_eq!(store.records(), Some(2));
         assert_eq!(store.len(), Some(2));
@@ -59,8 +68,13 @@ fn open_creates_the_header_and_records_survive_reopen() {
     // works, and the chain head is the same.
     let store = FileUseStore::open(&path, 16).unwrap();
     assert_eq!(store.records(), Some(2));
-    assert_eq!(auth.authorize(&wire, &baseline_request(), &clock(), &store), Err(AuthzError::Replay));
-    assert!(auth.authorize(&reusable, &baseline_request(), &clock(), &store).is_ok());
+    assert_eq!(
+        auth.authorize(&wire, &baseline_request(), &clock(), &store),
+        Err(AuthzError::Replay)
+    );
+    assert!(auth
+        .authorize(&reusable, &baseline_request(), &clock(), &store)
+        .is_ok());
     let head = store.head().unwrap();
     drop(store);
     let again = FileUseStore::open(&path, 16).unwrap();
@@ -76,7 +90,9 @@ fn id_reuse_with_different_content_is_refused_across_restart() {
     let second = one_time_wire("cap-x", "n2");
     {
         let store = FileUseStore::open(&path, 16).unwrap();
-        assert!(auth.authorize(&first, &baseline_request(), &clock(), &store).is_ok());
+        assert!(auth
+            .authorize(&first, &baseline_request(), &clock(), &store)
+            .is_ok());
     }
     let store = FileUseStore::open(&path, 16).unwrap();
     assert_eq!(
@@ -90,7 +106,10 @@ fn the_lock_is_exclusive_while_held() {
     let dir = TempDir::new("lock");
     let path = dir.file("uses.log");
     let first = FileUseStore::open(&path, 16).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
     drop(first);
     assert!(FileUseStore::open(&path, 16).is_ok());
 }
@@ -104,9 +123,29 @@ fn a_torn_tail_is_tolerated_and_cut_off_at_the_next_write() {
     let after_one;
     {
         let store = FileUseStore::open(&path, 16).unwrap();
-        store.record_use(&UseKey { cap_id: "one", digest: &d1 }, true, T0 + 10, T0).unwrap();
+        store
+            .record_use(
+                &UseKey {
+                    cap_id: "one",
+                    digest: &d1,
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
+            .unwrap();
         after_one = std::fs::metadata(&path).unwrap().len();
-        store.record_use(&UseKey { cap_id: "two", digest: &d2 }, true, T0 + 10, T0).unwrap();
+        store
+            .record_use(
+                &UseKey {
+                    cap_id: "two",
+                    digest: &d2,
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
+            .unwrap();
     }
     let full = std::fs::read(&path).unwrap();
     // Every proper prefix of the second record is a torn tail: the first
@@ -116,11 +155,29 @@ fn a_torn_tail_is_tolerated_and_cut_off_at_the_next_write() {
         let store = FileUseStore::open(&path, 16).unwrap();
         assert_eq!(store.records(), Some(1), "cut at {cut}");
         assert_eq!(
-            store.record_use(&UseKey { cap_id: "one", digest: &d1 }, true, T0 + 10, T0),
+            store.record_use(
+                &UseKey {
+                    cap_id: "one",
+                    digest: &d1
+                },
+                true,
+                T0 + 10,
+                T0
+            ),
             Err(UseError::AlreadyUsed)
         );
         // The torn bytes are cut off and a new record appended on top.
-        store.record_use(&UseKey { cap_id: "two", digest: &d2 }, true, T0 + 10, T0).unwrap();
+        store
+            .record_use(
+                &UseKey {
+                    cap_id: "two",
+                    digest: &d2,
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
+            .unwrap();
         assert_eq!(std::fs::metadata(&path).unwrap().len(), full.len() as u64);
         drop(store);
         let reopened = FileUseStore::open(&path, 16).unwrap();
@@ -140,9 +197,27 @@ fn corruption_fails_closed_on_open() {
     let d1 = CapabilityDigest::of_wire(b"one");
     {
         let store = FileUseStore::open(&path, 16).unwrap();
-        store.record_use(&UseKey { cap_id: "one", digest: &d1 }, true, T0 + 10, T0).unwrap();
         store
-            .record_use(&UseKey { cap_id: "two", digest: &CapabilityDigest::of_wire(b"two") }, false, T0 + 10, T0)
+            .record_use(
+                &UseKey {
+                    cap_id: "one",
+                    digest: &d1,
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
+            .unwrap();
+        store
+            .record_use(
+                &UseKey {
+                    cap_id: "two",
+                    digest: &CapabilityDigest::of_wire(b"two"),
+                },
+                false,
+                T0 + 10,
+                T0,
+            )
             .unwrap();
     }
     let good = std::fs::read(&path).unwrap();
@@ -164,7 +239,10 @@ fn corruption_fails_closed_on_open() {
     let mut junk = good.clone();
     junk.extend_from_slice(&[0xff; 40]);
     std::fs::write(&path, &junk).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
     // A torn record with the right prev hash but an id length out of
     // bounds: not a prefix any writer produces, so corruption.
     let mut bad_len = good.clone();
@@ -176,7 +254,10 @@ fn corruption_fails_closed_on_open() {
     bad_len.extend_from_slice(&head);
     bad_len.push(0);
     std::fs::write(&path, &bad_len).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
     // Editing the length byte of the last complete record cannot turn it
     // into a torn tail: records have one length, so it is corruption and
     // the recorded use is not forgotten.
@@ -184,12 +265,18 @@ fn corruption_fails_closed_on_open() {
     let len_byte = LOG_HEADER.len() + RECORD_BYTES + 32;
     len_edit[len_byte] += 1;
     std::fs::write(&path, &len_edit).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
     // A wrong header.
     let mut wrong_header = good.clone();
     wrong_header[0] = b'S';
     std::fs::write(&path, &wrong_header).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
     // Records swapped: the chain breaks.
     std::fs::write(&path, &good).unwrap();
     let store = FileUseStore::open(&path, 16).unwrap();
@@ -201,7 +288,10 @@ fn corruption_fails_closed_on_open() {
     swapped.extend_from_slice(&good[rec1_end..]);
     swapped.extend_from_slice(&good[header_len..rec1_end]);
     std::fs::write(&path, &swapped).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
     // The intact file still opens.
     std::fs::write(&path, &good).unwrap();
     assert!(FileUseStore::open(&path, 16).is_ok());
@@ -218,11 +308,29 @@ fn rollback_to_a_record_boundary_is_not_detected_by_the_file_alone() {
     let (head_after_one, len_after_one, head_after_two);
     {
         let store = FileUseStore::open(&path, 16).unwrap();
-        store.record_use(&UseKey { cap_id: "one", digest: &d1 }, true, T0 + 10, T0).unwrap();
+        store
+            .record_use(
+                &UseKey {
+                    cap_id: "one",
+                    digest: &d1,
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
+            .unwrap();
         head_after_one = store.head().unwrap();
         len_after_one = std::fs::metadata(&path).unwrap().len();
         store
-            .record_use(&UseKey { cap_id: "two", digest: &CapabilityDigest::of_wire(b"two") }, true, T0 + 10, T0)
+            .record_use(
+                &UseKey {
+                    cap_id: "two",
+                    digest: &CapabilityDigest::of_wire(b"two"),
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
             .unwrap();
         head_after_two = store.head().unwrap();
     }
@@ -231,7 +339,10 @@ fn rollback_to_a_record_boundary_is_not_detected_by_the_file_alone() {
     let store = FileUseStore::open(&path, 16).unwrap();
     assert_eq!(store.records(), Some(1));
     assert_eq!(store.head(), Some(head_after_one));
-    assert_ne!(head_after_one, head_after_two, "the anchored head tells the rollback apart");
+    assert_ne!(
+        head_after_one, head_after_two,
+        "the anchored head tells the rollback apart"
+    );
 }
 
 #[test]
@@ -240,14 +351,52 @@ fn expired_entries_are_pruned_from_the_index_and_capacity_is_enforced() {
     let path = dir.file("uses.log");
     let store = FileUseStore::open(&path, 2).unwrap();
     let d = |s: &str| CapabilityDigest::of_wire(s.as_bytes());
-    store.record_use(&UseKey { cap_id: "a", digest: &d("a") }, true, 100, 0).unwrap();
-    store.record_use(&UseKey { cap_id: "b", digest: &d("b") }, true, 200, 0).unwrap();
+    store
+        .record_use(
+            &UseKey {
+                cap_id: "a",
+                digest: &d("a"),
+            },
+            true,
+            100,
+            0,
+        )
+        .unwrap();
+    store
+        .record_use(
+            &UseKey {
+                cap_id: "b",
+                digest: &d("b"),
+            },
+            true,
+            200,
+            0,
+        )
+        .unwrap();
     assert_eq!(
-        store.record_use(&UseKey { cap_id: "c", digest: &d("c") }, true, 300, 0),
+        store.record_use(
+            &UseKey {
+                cap_id: "c",
+                digest: &d("c")
+            },
+            true,
+            300,
+            0
+        ),
         Err(UseError::Unavailable)
     );
     // Once "a" has expired there is room; the log keeps every record.
-    store.record_use(&UseKey { cap_id: "c", digest: &d("c") }, true, 300, 100).unwrap();
+    store
+        .record_use(
+            &UseKey {
+                cap_id: "c",
+                digest: &d("c"),
+            },
+            true,
+            300,
+            100,
+        )
+        .unwrap();
     assert_eq!(store.len(), Some(2));
     assert_eq!(store.records(), Some(3));
 }
@@ -263,7 +412,8 @@ fn concurrent_consumption_is_accepted_exactly_once() {
     let barrier = Arc::new(std::sync::Barrier::new(threads));
     let handles: Vec<_> = (0..threads)
         .map(|_| {
-            let (store, auth, wire, barrier) = (store.clone(), auth.clone(), wire.clone(), barrier.clone());
+            let (store, auth, wire, barrier) =
+                (store.clone(), auth.clone(), wire.clone(), barrier.clone());
             std::thread::spawn(move || {
                 barrier.wait();
                 auth.authorize(&wire, &baseline_request(), &clock(), store.as_ref())
@@ -273,7 +423,13 @@ fn concurrent_consumption_is_accepted_exactly_once() {
         .collect();
     let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
     assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
-    assert_eq!(results.iter().filter(|r| **r == Err(AuthzError::Replay)).count(), threads - 1);
+    assert_eq!(
+        results
+            .iter()
+            .filter(|r| **r == Err(AuthzError::Replay))
+            .count(),
+        threads - 1
+    );
     assert_eq!(store.records(), Some(1));
 
     // The same holds for the in-memory store.
@@ -282,7 +438,8 @@ fn concurrent_consumption_is_accepted_exactly_once() {
     let barrier = Arc::new(std::sync::Barrier::new(threads));
     let handles: Vec<_> = (0..threads)
         .map(|_| {
-            let (mem, auth, wire, barrier) = (mem.clone(), auth.clone(), wire.clone(), barrier.clone());
+            let (mem, auth, wire, barrier) =
+                (mem.clone(), auth.clone(), wire.clone(), barrier.clone());
             std::thread::spawn(move || {
                 barrier.wait();
                 auth.authorize(&wire, &baseline_request(), &clock(), mem.as_ref())
@@ -312,11 +469,21 @@ impl UseStore for BrokenStore {
 fn an_unavailable_store_denies_even_a_valid_capability() {
     let auth = authority_with(production_config());
     assert_eq!(
-        auth.authorize(&common::baseline_wire(), &baseline_request(), &clock(), &BrokenStore),
+        auth.authorize(
+            &common::baseline_wire(),
+            &baseline_request(),
+            &clock(),
+            &BrokenStore
+        ),
         Err(AuthzError::StoreUnavailable)
     );
     assert_eq!(
-        auth.authorize(&one_time_wire("cap-once", "n1"), &baseline_request(), &clock(), &BrokenStore),
+        auth.authorize(
+            &one_time_wire("cap-once", "n1"),
+            &baseline_request(),
+            &clock(),
+            &BrokenStore
+        ),
         Err(AuthzError::StoreUnavailable)
     );
 }
@@ -328,7 +495,15 @@ fn a_corrupted_log_cannot_be_opened_so_the_verifier_denies() {
     {
         let store = FileUseStore::open(&path, 16).unwrap();
         store
-            .record_use(&UseKey { cap_id: "one", digest: &CapabilityDigest::of_wire(b"one") }, true, T0 + 10, T0)
+            .record_use(
+                &UseKey {
+                    cap_id: "one",
+                    digest: &CapabilityDigest::of_wire(b"one"),
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
             .unwrap();
     }
     let mut bytes = std::fs::read(&path).unwrap();
@@ -337,5 +512,8 @@ fn a_corrupted_log_cannot_be_opened_so_the_verifier_denies() {
     std::fs::write(&path, &bytes).unwrap();
     // There is no store to hand the verifier; the only honest answer is
     // to deny, which a caller does by not running without one.
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
 }

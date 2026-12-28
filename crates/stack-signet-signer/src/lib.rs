@@ -25,7 +25,8 @@ mod reconcile;
 use stack_receipt::{ExternalSignFailure, ExternalSigner, ReceiptPublicKey};
 
 pub use reconcile::{
-    reconcile, reconcile_files, signet_entries, Finding, ReconcileError, Reconciliation, SignetEntry,
+    reconcile, reconcile_files, signet_entries, Finding, ReconcileError, Reconciliation,
+    SignetEntry,
 };
 
 pub use signet_client::Client;
@@ -66,6 +67,8 @@ mod tests {
         // Printable ASCII, 2 to 128 characters, ending in exactly one newline.
         assert!((2..=128).contains(&RECEIPT_LABEL.len()));
         assert!(RECEIPT_LABEL.ends_with('\n'));
-        assert!(RECEIPT_LABEL[..RECEIPT_LABEL.len() - 1].chars().all(|c| (' '..='~').contains(&c)));
+        assert!(RECEIPT_LABEL[..RECEIPT_LABEL.len() - 1]
+            .chars()
+            .all(|c| (' '..='~').contains(&c)));
     }
 }

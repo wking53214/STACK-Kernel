@@ -87,13 +87,20 @@ pub fn issued_from_record(record: &str) -> Vec<IssuedSlip> {
         if parts.next() != Some("issued") || parts.next() != Some("slip") {
             continue;
         }
-        let (Some(cap_id), Some("digest"), Some(digest), Some("operation"), Some(ops)) =
-            (parts.next(), parts.next(), parts.next(), parts.next(), parts.next())
-        else {
+        let (Some(cap_id), Some("digest"), Some(digest), Some("operation"), Some(ops)) = (
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+            parts.next(),
+        ) else {
             continue;
         };
         if ops.split(',').any(|o| o == OPERATION) {
-            out.push(IssuedSlip { cap_id: cap_id.to_owned(), digest_hex: digest.to_owned() });
+            out.push(IssuedSlip {
+                cap_id: cap_id.to_owned(),
+                digest_hex: digest.to_owned(),
+            });
         }
     }
     out
@@ -110,7 +117,10 @@ pub fn used_from_receipts(
     expectations: &Expectations<'_>,
 ) -> Result<Vec<UsedCapability>, NotApproved> {
     let verified = verify_log_bytes(receipt_log, trusted, expectations);
-    if !matches!(verified.state, State::Verified | State::VerifiedWithLimitations) {
+    if !matches!(
+        verified.state,
+        State::Verified | State::VerifiedWithLimitations
+    ) {
         return Err(NotApproved::LogNotVerified(format!("{:?}", verified.state)));
     }
     if !verified.findings.is_empty() {
@@ -129,7 +139,10 @@ pub fn used_from_receipts(
     for r in &parsed.records {
         if let Event::Authorized(a) = &r.record().event {
             if lending.contains(&r.record().execution_id) {
-                out.push(UsedCapability { cap_id: a.capability.cap_id.clone(), digest_hex: a.capability.cap_digest.to_hex() });
+                out.push(UsedCapability {
+                    cap_id: a.capability.cap_id.clone(),
+                    digest_hex: a.capability.cap_digest.to_hex(),
+                });
             }
         }
     }
@@ -140,27 +153,40 @@ pub fn used_from_receipts(
 #[must_use]
 pub fn reconcile_issuance(issued: &[IssuedSlip], used: &[UsedCapability]) -> Vec<IssuanceFinding> {
     let mut findings = Vec::new();
-    let by_id: BTreeMap<&str, &IssuedSlip> = issued.iter().map(|i| (i.cap_id.as_str(), i)).collect();
+    let by_id: BTreeMap<&str, &IssuedSlip> =
+        issued.iter().map(|i| (i.cap_id.as_str(), i)).collect();
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
     for u in used {
         *counts.entry(u.cap_id.as_str()).or_insert(0) += 1;
     }
     for (id, times) in &counts {
         match by_id.get(id) {
-            None => findings.push(IssuanceFinding::UsedNotIssued { cap_id: (*id).to_owned() }),
+            None => findings.push(IssuanceFinding::UsedNotIssued {
+                cap_id: (*id).to_owned(),
+            }),
             Some(i) => {
-                if used.iter().any(|u| u.cap_id == *id && u.digest_hex != i.digest_hex) {
-                    findings.push(IssuanceFinding::DigestDiffers { cap_id: (*id).to_owned() });
+                if used
+                    .iter()
+                    .any(|u| u.cap_id == *id && u.digest_hex != i.digest_hex)
+                {
+                    findings.push(IssuanceFinding::DigestDiffers {
+                        cap_id: (*id).to_owned(),
+                    });
                 }
             }
         }
         if *times > 1 {
-            findings.push(IssuanceFinding::UsedMoreThanOnce { cap_id: (*id).to_owned(), times: *times });
+            findings.push(IssuanceFinding::UsedMoreThanOnce {
+                cap_id: (*id).to_owned(),
+                times: *times,
+            });
         }
     }
     for i in issued {
         if !counts.contains_key(i.cap_id.as_str()) {
-            findings.push(IssuanceFinding::IssuedNotUsed { cap_id: i.cap_id.clone() });
+            findings.push(IssuanceFinding::IssuedNotUsed {
+                cap_id: i.cap_id.clone(),
+            });
         }
     }
     findings

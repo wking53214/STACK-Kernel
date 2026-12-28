@@ -13,13 +13,15 @@ mod common;
 use std::sync::Arc;
 
 use common::{
-    authority_with, baseline_capability, baseline_request, baseline_trust_set, baseline_wire, fixture_anchor,
-    fixture_anchor_window, fixture_digest, fixture_key_id, fixture_nonce, fixture_signing_key, issue,
-    issue_with_key_id, production_config, sign_region, RawFields, TempDir, DAY, EXACT, HOUR, PREFIX, T0,
+    authority_with, baseline_capability, baseline_request, baseline_trust_set, baseline_wire,
+    fixture_anchor, fixture_anchor_window, fixture_digest, fixture_key_id, fixture_nonce,
+    fixture_signing_key, issue, issue_with_key_id, production_config, sign_region, RawFields,
+    TempDir, DAY, EXACT, HOUR, PREFIX, T0,
 };
 use stack_authority::{
-    ActionRequest, Authority, AuthorityConfig, AuthzError, Capability, CapabilityDigest, Field, FileUseStore,
-    ManualClock, ParseError, ResourceScope, RevocationList, TrustSet, UseError, UseKey, UseStore,
+    ActionRequest, Authority, AuthorityConfig, AuthzError, Capability, CapabilityDigest, Field,
+    FileUseStore, ManualClock, ParseError, ResourceScope, RevocationList, TrustSet, UseError,
+    UseKey, UseStore,
 };
 
 struct Fx {
@@ -42,7 +44,9 @@ fn fresh(label: &str) -> Fx {
 
 impl Fx {
     fn authorize(&self, wire: &[u8], req: &ActionRequest) -> Result<(), AuthzError> {
-        self.auth.authorize(wire, req, &self.clock, &self.store).map(|_| ())
+        self.auth
+            .authorize(wire, req, &self.clock, &self.store)
+            .map(|_| ())
     }
 
     fn records(&self) -> usize {
@@ -94,7 +98,10 @@ fn unauthorized_issuer() {
     let mut cap = baseline_capability();
     cap.issuer_id = "issuer-rogue".into();
     let wire = issue(&cap, "issuer-rogue");
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::UnknownIssuer));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::UnknownIssuer)
+    );
     assert_eq!(fx.records(), 0);
 }
 
@@ -104,13 +111,22 @@ fn untrusted_key_with_a_valid_signature() {
     // Names the trusted issuer, signed correctly, but under a key the
     // trust set does not hold for that issuer.
     let wire = issue(&baseline_capability(), "issuer-1-unlisted");
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::UntrustedKey));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::UntrustedKey)
+    );
     // The same key trusted for a different issuer is still untrusted
     // for this one.
     fx.auth
-        .with_trust(|t| t.insert(fixture_anchor("issuer-2", "issuer-1-unlisted")).unwrap())
+        .with_trust(|t| {
+            t.insert(fixture_anchor("issuer-2", "issuer-1-unlisted"))
+                .unwrap()
+        })
         .unwrap();
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::UntrustedKey));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::UntrustedKey)
+    );
     assert_eq!(fx.records(), 0);
 }
 
@@ -123,19 +139,29 @@ fn invalid_signature_every_single_byte_flip_in_signed_region_and_signature() {
         let mut m = wire.clone();
         m[i] ^= 1 << (i % 8);
         let err = fx.authorize(&m, &baseline_request()).unwrap_err();
-        assert!(is_pre_signature(err), "byte {i}: {err:?} is a post-signature refusal");
+        assert!(
+            is_pre_signature(err),
+            "byte {i}: {err:?} is a post-signature refusal"
+        );
         if err == AuthzError::BadSignature {
             reached_signature += 1;
         }
     }
-    assert!(reached_signature > wire.len() / 2, "{reached_signature} flips reached the signature check");
+    assert!(
+        reached_signature > wire.len() / 2,
+        "{reached_signature} flips reached the signature check"
+    );
     assert_eq!(fx.records(), 0, "no altered capability touched the store");
     // The signature bytes alone, every one of them.
     let n = wire.len();
     for i in n - 64..n {
         let mut m = wire.clone();
         m[i] ^= 0x01;
-        assert_eq!(fx.authorize(&m, &baseline_request()), Err(AuthzError::BadSignature), "sig byte {i}");
+        assert_eq!(
+            fx.authorize(&m, &baseline_request()),
+            Err(AuthzError::BadSignature),
+            "sig byte {i}"
+        );
     }
 }
 
@@ -152,7 +178,10 @@ fn signature_from_another_capability_transplanted() {
     ab.extend_from_slice(&b[b.len() - 64..]);
     let mut ba = b[..b.len() - 64].to_vec();
     ba.extend_from_slice(&a[a.len() - 64..]);
-    assert_eq!(fx.authorize(&ab, &baseline_request()), Err(AuthzError::BadSignature));
+    assert_eq!(
+        fx.authorize(&ab, &baseline_request()),
+        Err(AuthzError::BadSignature)
+    );
     let admin = request(|r| r.operation = "admin".into());
     assert_eq!(fx.authorize(&ba, &admin), Err(AuthzError::BadSignature));
     assert_eq!(fx.records(), 0);
@@ -161,9 +190,19 @@ fn signature_from_another_capability_transplanted() {
 #[test]
 fn wrong_audience() {
     let fx = fresh("audience");
-    for other in ["kernel-b", "Kernel-a", "kernel-a ", "kernel-a\u{200b}", "kernel"] {
+    for other in [
+        "kernel-b",
+        "Kernel-a",
+        "kernel-a ",
+        "kernel-a\u{200b}",
+        "kernel",
+    ] {
         let wire = modified(|c| c.audience = other.into());
-        assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::AudienceMismatch), "{other:?}");
+        assert_eq!(
+            fx.authorize(&wire, &baseline_request()),
+            Err(AuthzError::AudienceMismatch),
+            "{other:?}"
+        );
     }
     assert_eq!(fx.records(), 0);
 }
@@ -180,7 +219,9 @@ fn transplanted_subject_digest() {
     let edited = {
         let mut cap = baseline_capability();
         cap.subject_digest = fixture_digest("subject-b");
-        let region = cap.encode_signed_region(fixture_key_id("issuer-1").as_bytes()).unwrap();
+        let region = cap
+            .encode_signed_region(fixture_key_id("issuer-1").as_bytes())
+            .unwrap();
         let mut w = region;
         w.extend_from_slice(&wire[wire.len() - 64..]);
         w
@@ -207,15 +248,23 @@ fn revoked_capability() {
     let fx = fresh("revoked-cap");
     let wire = baseline_wire();
     assert!(fx.authorize(&wire, &baseline_request()).is_ok());
-    fx.auth.with_revocations(|r| r.revoke_id("cap-0001").unwrap()).unwrap();
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::Revoked));
+    fx.auth
+        .with_revocations(|r| r.revoke_id("cap-0001").unwrap())
+        .unwrap();
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::Revoked)
+    );
     // By digest, for a capability whose id was never revoked.
     let other = modified(|c| c.cap_id = "cap-0002".into());
     assert!(fx.authorize(&other, &baseline_request()).is_ok());
     fx.auth
         .with_revocations(|r| r.revoke_digest(CapabilityDigest::of_wire(&other)).unwrap())
         .unwrap();
-    assert_eq!(fx.authorize(&other, &baseline_request()), Err(AuthzError::Revoked));
+    assert_eq!(
+        fx.authorize(&other, &baseline_request()),
+        Err(AuthzError::Revoked)
+    );
 }
 
 #[test]
@@ -226,14 +275,20 @@ fn revoked_issuer() {
     fx.auth
         .with_trust(|t| assert!(t.revoke(&fixture_key_id("issuer-1"))))
         .unwrap();
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::IssuerRevoked));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::IssuerRevoked)
+    );
     // Re-adding the same key does not restore trust.
     let reinsert = fx
         .auth
         .with_trust(|t| t.insert(fixture_anchor("issuer-1", "issuer-1")))
         .unwrap();
     assert!(reinsert.is_err());
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::IssuerRevoked));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::IssuerRevoked)
+    );
 }
 
 #[test]
@@ -243,16 +298,28 @@ fn issuer_key_expired_or_not_yet_valid() {
     let dir = TempDir::new("issuer-window");
     let store = FileUseStore::open(dir.file("uses.log"), 16).unwrap();
     let mut ts = TrustSet::new(4);
-    ts.insert(fixture_anchor_window("issuer-1", "issuer-1", T0, T0 + 2 * HOUR)).unwrap();
+    ts.insert(fixture_anchor_window(
+        "issuer-1",
+        "issuer-1",
+        T0,
+        T0 + 2 * HOUR,
+    ))
+    .unwrap();
     let auth = Authority::new(production_config(), ts, RevocationList::new(4)).unwrap();
     let c = ManualClock::new(T0 - 1);
-    assert_eq!(auth.authorize(&wire, &req, &c, &store).unwrap_err(), AuthzError::IssuerKeyNotYetValid);
+    assert_eq!(
+        auth.authorize(&wire, &req, &c, &store).unwrap_err(),
+        AuthzError::IssuerKeyNotYetValid
+    );
     c.set(T0 + 10);
     assert!(auth.authorize(&wire, &req, &c, &store).is_ok());
     // The key window ends before the capability's; the key wins.
     let long = modified(|c| c.expires_at_ms = T0 + 3 * HOUR);
     c.set(T0 + 2 * HOUR);
-    assert_eq!(auth.authorize(&long, &req, &c, &store).unwrap_err(), AuthzError::IssuerKeyExpired);
+    assert_eq!(
+        auth.authorize(&long, &req, &c, &store).unwrap_err(),
+        AuthzError::IssuerKeyExpired
+    );
 }
 
 #[test]
@@ -260,9 +327,15 @@ fn expired_capability() {
     let fx = fresh("expired");
     let wire = baseline_wire();
     fx.clock.set(T0 + HOUR);
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::Expired));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::Expired)
+    );
     fx.clock.set(u64::MAX);
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::IssuerKeyExpired));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::IssuerKeyExpired)
+    );
     assert_eq!(fx.records(), 0);
 }
 
@@ -273,7 +346,10 @@ fn not_yet_valid_capability() {
         c.not_before_ms = T0 + HOUR;
         c.expires_at_ms = T0 + 2 * HOUR;
     });
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::NotYetValid));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::NotYetValid)
+    );
     fx.clock.set(T0 + HOUR);
     assert!(fx.authorize(&wire, &baseline_request()).is_ok());
 }
@@ -320,7 +396,17 @@ fn lifetime_above_cap() {
 fn wrong_operation() {
     let fx = fresh("operation");
     let wire = baseline_wire();
-    for op in ["delete", "Read", "READ", "read\0", "read ", "", "re", "readwrite", "write\u{301}"] {
+    for op in [
+        "delete",
+        "Read",
+        "READ",
+        "read\0",
+        "read ",
+        "",
+        "re",
+        "readwrite",
+        "write\u{301}",
+    ] {
         assert_eq!(
             fx.authorize(&wire, &request(|r| r.operation = op.into())),
             Err(AuthzError::OperationDenied),
@@ -348,7 +434,10 @@ fn wrong_resource_prefix_confusion_traversal_empty_segment_case() {
         ("/data/Tree", "case"),
         ("/DATA/tree", "case, parent"),
         ("/data/tree\u{0}", "embedded NUL"),
-        ("/data/tree%2Fx", "percent-encoded separator is not a separator"),
+        (
+            "/data/tree%2Fx",
+            "percent-encoded separator is not a separator",
+        ),
         ("/data/tree\\x", "backslash is not a separator"),
         ("data/tree", "relative"),
         ("", "empty"),
@@ -362,7 +451,11 @@ fn wrong_resource_prefix_confusion_traversal_empty_segment_case() {
     }
     // What the scopes do cover.
     for ok in ["/data/a", "/data/tree", "/data/tree/x", "/data/tree/x/y"] {
-        assert!(fx.authorize(&wire, &request(|r| r.resource = ok.into())).is_ok(), "{ok}");
+        assert!(
+            fx.authorize(&wire, &request(|r| r.resource = ok.into()))
+                .is_ok(),
+            "{ok}"
+        );
     }
 }
 
@@ -374,29 +467,42 @@ fn empty_operations_or_resources() {
     let mut r = RawFields::from_capability(&baseline_capability(), &kid);
     r.operations = vec![];
     let wire = sign_region(&r.encode(), &key);
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::EmptyScope(Field::Operations)));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::EmptyScope(Field::Operations))
+    );
     let mut r = RawFields::from_capability(&baseline_capability(), &kid);
     r.resources = vec![];
     let wire = sign_region(&r.encode(), &key);
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::EmptyScope(Field::Resources)));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::EmptyScope(Field::Resources))
+    );
     // The encoder refuses to produce them at all.
     let mut cap = baseline_capability();
     cap.operations.clear();
-    assert_eq!(cap.encode_signed_region(&kid).unwrap_err(), ParseError::EmptyScope(Field::Operations));
+    assert_eq!(
+        cap.encode_signed_region(&kid).unwrap_err(),
+        ParseError::EmptyScope(Field::Operations)
+    );
     // An empty-string operation or path cannot be put on the wire either.
     let mut r = RawFields::from_capability(&baseline_capability(), &kid);
     r.operations = vec![vec![]];
     let wire = sign_region(&r.encode(), &key);
     assert_eq!(
         fx.authorize(&wire, &baseline_request()),
-        Err(AuthzError::Malformed(ParseError::LengthOutOfBounds(Field::Operation)))
+        Err(AuthzError::Malformed(ParseError::LengthOutOfBounds(
+            Field::Operation
+        )))
     );
     let mut r = RawFields::from_capability(&baseline_capability(), &kid);
     r.resources = vec![(PREFIX, vec![])];
     let wire = sign_region(&r.encode(), &key);
     assert_eq!(
         fx.authorize(&wire, &baseline_request()),
-        Err(AuthzError::Malformed(ParseError::LengthOutOfBounds(Field::ResourcePath)))
+        Err(AuthzError::Malformed(ParseError::LengthOutOfBounds(
+            Field::ResourcePath
+        )))
     );
     let _ = EXACT;
     assert_eq!(fx.records(), 0);
@@ -414,7 +520,10 @@ fn replay_of_a_one_time_capability() {
     assert_eq!(fx.records(), 0);
     assert!(fx.authorize(&wire, &baseline_request()).is_ok());
     assert_eq!(fx.records(), 1);
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::Replay));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::Replay)
+    );
     // Also with a different, still-covered request: the capability, not
     // the request, is what was consumed.
     assert_eq!(
@@ -433,11 +542,16 @@ fn replay_after_restart() {
     let wire = modified(|c| c.one_time = true);
     {
         let store = FileUseStore::open(&path, 16).unwrap();
-        assert!(auth.authorize(&wire, &baseline_request(), &clock, &store).is_ok());
+        assert!(auth
+            .authorize(&wire, &baseline_request(), &clock, &store)
+            .is_ok());
     }
     for _ in 0..3 {
         let store = FileUseStore::open(&path, 16).unwrap();
-        assert_eq!(auth.authorize(&wire, &baseline_request(), &clock, &store), Err(AuthzError::Replay));
+        assert_eq!(
+            auth.authorize(&wire, &baseline_request(), &clock, &store),
+            Err(AuthzError::Replay)
+        );
         assert_eq!(store.records(), Some(1));
     }
     // A fresh verifier process with the same log remembers too.
@@ -459,7 +573,8 @@ fn concurrent_consumption_by_many_threads_accepted_exactly_once() {
     let barrier = Arc::new(std::sync::Barrier::new(threads));
     let handles: Vec<_> = (0..threads)
         .map(|_| {
-            let (store, auth, wire, barrier) = (store.clone(), auth.clone(), wire.clone(), barrier.clone());
+            let (store, auth, wire, barrier) =
+                (store.clone(), auth.clone(), wire.clone(), barrier.clone());
             std::thread::spawn(move || {
                 barrier.wait();
                 let clock = ManualClock::new(T0 + 1_000);
@@ -470,7 +585,9 @@ fn concurrent_consumption_by_many_threads_accepted_exactly_once() {
         .collect();
     let results: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
     assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1);
-    assert!(results.iter().all(|r| r.is_ok() || *r == Err(AuthzError::Replay)));
+    assert!(results
+        .iter()
+        .all(|r| r.is_ok() || *r == Err(AuthzError::Replay)));
     assert_eq!(store.records(), Some(1));
 }
 
@@ -499,7 +616,12 @@ fn store_unavailable_denies() {
     // A non-durable store under production configuration is also
     // unavailable, before any other check.
     assert_eq!(
-        auth.authorize(b"not even a capability", &baseline_request(), &clock, &common::memory_store()),
+        auth.authorize(
+            b"not even a capability",
+            &baseline_request(),
+            &clock,
+            &common::memory_store()
+        ),
         Err(AuthzError::StoreUnavailable)
     );
 }
@@ -513,7 +635,9 @@ fn corrupted_store_fails_closed() {
     let wire = modified(|c| c.one_time = true);
     {
         let store = FileUseStore::open(&path, 16).unwrap();
-        assert!(auth.authorize(&wire, &baseline_request(), &clock, &store).is_ok());
+        assert!(auth
+            .authorize(&wire, &baseline_request(), &clock, &store)
+            .is_ok());
     }
     // An attacker who can edit the log cannot make the verifier forget:
     // every edit is corruption and the store refuses to open, so there is
@@ -523,12 +647,19 @@ fn corrupted_store_fails_closed() {
         let mut bad = good.clone();
         bad[i] = bad[i].wrapping_add(1);
         std::fs::write(&path, &bad).unwrap();
-        assert_eq!(FileUseStore::open(&path, 16).map(|_| ()), Err(UseError::Unavailable), "byte {i}");
+        assert_eq!(
+            FileUseStore::open(&path, 16).map(|_| ()),
+            Err(UseError::Unavailable),
+            "byte {i}"
+        );
     }
     // Zeroing the whole log is also refused (a wrong header), as is
     // replacing it with another verifier's log that chains differently.
     std::fs::write(&path, vec![0u8; good.len()]).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()), Err(UseError::Unavailable));
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()),
+        Err(UseError::Unavailable)
+    );
 }
 
 #[test]
@@ -541,14 +672,23 @@ fn reused_cap_id_with_different_content() {
     });
     let c_reusable = modified(|c| c.policy_ref = "policy/other".into());
     assert_eq!(fx.authorize(&a, &baseline_request()), Ok(()));
-    assert_eq!(fx.authorize(&b, &baseline_request()), Err(AuthzError::CapabilityIdReused));
-    assert_eq!(fx.authorize(&c_reusable, &baseline_request()), Err(AuthzError::CapabilityIdReused));
+    assert_eq!(
+        fx.authorize(&b, &baseline_request()),
+        Err(AuthzError::CapabilityIdReused)
+    );
+    assert_eq!(
+        fx.authorize(&c_reusable, &baseline_request()),
+        Err(AuthzError::CapabilityIdReused)
+    );
     // The other way round: a reusable capability first, then a one-time
     // one under its id.
     let fx = fresh("id-reuse-2");
     assert_eq!(fx.authorize(&c_reusable, &baseline_request()), Ok(()));
     assert_eq!(fx.authorize(&c_reusable, &baseline_request()), Ok(()));
-    assert_eq!(fx.authorize(&a, &baseline_request()), Err(AuthzError::CapabilityIdReused));
+    assert_eq!(
+        fx.authorize(&a, &baseline_request()),
+        Err(AuthzError::CapabilityIdReused)
+    );
     assert_eq!(fx.records(), 1);
 }
 
@@ -575,10 +715,16 @@ fn hostile_request_descriptor_with_a_self_made_capability() {
     let own = issue(&cap, "attacker");
     assert_eq!(fx.authorize(&own, &req), Err(AuthzError::UntrustedKey));
     // Signed by the attacker claiming the trusted key id.
-    let claimed = issue_with_key_id(&cap, fixture_key_id("issuer-1").as_bytes(), &fixture_signing_key("attacker"));
+    let claimed = issue_with_key_id(
+        &cap,
+        fixture_key_id("issuer-1").as_bytes(),
+        &fixture_signing_key("attacker"),
+    );
     assert_eq!(fx.authorize(&claimed, &req), Err(AuthzError::BadSignature));
     // Unsigned: a region with a zero signature.
-    let mut unsigned = cap.encode_signed_region(fixture_key_id("issuer-1").as_bytes()).unwrap();
+    let mut unsigned = cap
+        .encode_signed_region(fixture_key_id("issuer-1").as_bytes())
+        .unwrap();
     unsigned.extend_from_slice(&[0u8; 64]);
     assert_eq!(fx.authorize(&unsigned, &req), Err(AuthzError::BadSignature));
     // Naming an issuer and key the trust set has never heard of.
@@ -587,7 +733,10 @@ fn hostile_request_descriptor_with_a_self_made_capability() {
     assert_eq!(fx.authorize(&foreign, &req), Err(AuthzError::UnknownIssuer));
     // And a matching request descriptor against a genuine capability
     // that does not grant what the descriptor asks.
-    assert_eq!(fx.authorize(&baseline_wire(), &req), Err(AuthzError::SubjectMismatch));
+    assert_eq!(
+        fx.authorize(&baseline_wire(), &req),
+        Err(AuthzError::SubjectMismatch)
+    );
     assert_eq!(fx.records(), 0);
 }
 
@@ -598,12 +747,18 @@ fn permissive_capability_with_valid_signature_but_wrong_audience() {
     // trusted issuer, for a different verifier.
     let wire = modified(|c| {
         c.audience = "kernel-b".into();
-        c.operations = (0..8).map(|i| format!("op{i}")).chain(["read".into(), "write".into()]).collect();
+        c.operations = (0..8)
+            .map(|i| format!("op{i}"))
+            .chain(["read".into(), "write".into()])
+            .collect();
         c.resources = vec![ResourceScope::prefix("/").unwrap()];
         c.one_time = false;
         c.expires_at_ms = c.not_before_ms + DAY;
     });
-    assert_eq!(fx.authorize(&wire, &baseline_request()), Err(AuthzError::AudienceMismatch));
+    assert_eq!(
+        fx.authorize(&wire, &baseline_request()),
+        Err(AuthzError::AudienceMismatch)
+    );
     assert_eq!(
         fx.authorize(&wire, &request(|r| r.resource = "/anything".into())),
         Err(AuthzError::AudienceMismatch)
@@ -619,7 +774,9 @@ fn permissive_capability_with_valid_signature_but_wrong_audience() {
         RevocationList::new(4),
     )
     .unwrap();
-    assert!(b.authorize(&wire, &baseline_request(), &fx.clock, &fx.store).is_ok());
+    assert!(b
+        .authorize(&wire, &baseline_request(), &fx.clock, &fx.store)
+        .is_ok());
 }
 
 #[test]
@@ -629,7 +786,11 @@ fn no_refusal_after_the_signature_stage_touches_the_store_or_leaks_past_it() {
     let fx = fresh("ordering");
     let max = fx.auth.config().max_lifetime_ms;
     let cases: Vec<(Vec<u8>, ActionRequest, AuthzError)> = vec![
-        (modified(|c| c.audience = "x".into()), baseline_request(), AuthzError::AudienceMismatch),
+        (
+            modified(|c| c.audience = "x".into()),
+            baseline_request(),
+            AuthzError::AudienceMismatch,
+        ),
         (
             baseline_wire(),
             request(|r| r.subject_digest = fixture_digest("z")),
@@ -640,8 +801,16 @@ fn no_refusal_after_the_signature_stage_touches_the_store_or_leaks_past_it() {
             request(|r| r.decision_root = fixture_digest("z")),
             AuthzError::DecisionMismatch,
         ),
-        (baseline_wire(), request(|r| r.operation = "z".into()), AuthzError::OperationDenied),
-        (baseline_wire(), request(|r| r.resource = "/z".into()), AuthzError::ResourceDenied),
+        (
+            baseline_wire(),
+            request(|r| r.operation = "z".into()),
+            AuthzError::OperationDenied,
+        ),
+        (
+            baseline_wire(),
+            request(|r| r.resource = "/z".into()),
+            AuthzError::ResourceDenied,
+        ),
         (
             modified(|c| c.expires_at_ms = c.not_before_ms + max + 1),
             baseline_request(),

@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use stack_bumpers::{
-    Bumper, BumperConfig, EnumSpec, NumericSpec, ParamSpec, ParamValue, StringSpec, TrimPolicy, UnitScale,
-    VariantSpec,
+    Bumper, BumperConfig, EnumSpec, NumericSpec, ParamSpec, ParamValue, StringSpec, TrimPolicy,
+    UnitScale, VariantSpec,
 };
 
 /// A bumper with one parameter of each shape:
@@ -28,7 +28,10 @@ pub fn fixture_with(config: BumperConfig) -> Bumper {
                     .unwrap()
                     .with_units(
                         "s",
-                        &[("ms", UnitScale::Divide(1000.0)), ("min", UnitScale::Multiply(60.0))],
+                        &[
+                            ("ms", UnitScale::Divide(1000.0)),
+                            ("min", UnitScale::Multiply(60.0)),
+                        ],
                     )
                     .unwrap(),
             ),

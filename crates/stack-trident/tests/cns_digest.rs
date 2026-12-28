@@ -17,11 +17,13 @@ use serde_json::{json, Value};
 use stack_trident::canonical::{sha256_hex, to_canonical_bytes, to_hex, CanonicalError};
 use stack_trident::cns_digest::{canonical_rendering, subject_digest};
 use stack_trident::{
-    seal, EnvelopeDraft, GateOutcome, GatePosition, HandoffEnvelope, ReasonCode, SealError, TridentConfig,
+    seal, EnvelopeDraft, GateOutcome, GatePosition, HandoffEnvelope, ReasonCode, SealError,
+    TridentConfig,
 };
 
 const VECTORS: &str = include_str!("../../stack-sentinel/tests/fixtures/cns-digest-vectors.json");
-const DIFFERENTIAL: &str = include_str!("../../stack-sentinel/tests/fixtures/digest-differential.json");
+const DIFFERENTIAL: &str =
+    include_str!("../../stack-sentinel/tests/fixtures/digest-differential.json");
 
 /// Exact sizes of the vendored files and of their restricted_v1 subsets.
 const VECTOR_COUNT: usize = 38;
@@ -75,7 +77,9 @@ fn hold_to_cns(fx: &Fx, entries: &[Value], next_seq: &mut u64) -> (usize, usize)
     let limits = fx.cfg.limits();
     let (mut matched, mut refused) = (0, 0);
     for (i, v) in entries.iter().enumerate() {
-        let name = v["name"].as_str().map_or_else(|| format!("case {i}"), str::to_owned);
+        let name = v["name"]
+            .as_str()
+            .map_or_else(|| format!("case {i}"), str::to_owned);
         let want = v["digest"].as_str().unwrap();
         let content = &v["content"];
         *next_seq += 1;
@@ -138,7 +142,11 @@ fn every_restricted_differential_case_matches_and_every_other_is_refused() {
 fn nested(depth: usize) -> Value {
     let mut v = json!("bottom");
     for level in (2..=depth).rev() {
-        v = if level % 2 == 0 { json!([v]) } else { json!({"m": v}) };
+        v = if level % 2 == 0 {
+            json!([v])
+        } else {
+            json!({"m": v})
+        };
     }
     json!({"m": v})
 }
@@ -148,8 +156,14 @@ fn nested(depth: usize) -> Value {
 fn the_depth_boundary_is_the_documented_one() {
     let doc: Value = serde_json::from_str(VECTORS).unwrap();
     let restricted = &doc["domain"]["restricted_v1"];
-    assert_eq!(restricted["max_container_depth"].as_u64(), Some(RESTRICTED_MAX_DEPTH as u64));
-    assert_eq!(restricted["max_abs_integer"].as_u64(), Some(stack_trident::MAX_SAFE_INTEGER));
+    assert_eq!(
+        restricted["max_container_depth"].as_u64(),
+        Some(RESTRICTED_MAX_DEPTH as u64)
+    );
+    assert_eq!(
+        restricted["max_abs_integer"].as_u64(),
+        Some(stack_trident::MAX_SAFE_INTEGER)
+    );
     let fx = setup();
     let limits = fx.cfg.limits();
     assert_eq!(limits.max_depth, 32);
@@ -171,8 +185,14 @@ fn the_depth_boundary_is_the_documented_one() {
     assert!(v.reasons().contains(&ReasonCode::TooDeep), "{v:?}");
     // The function called directly: depth max_depth is accepted, one more is refused.
     assert!(subject_digest(&nested(32), &limits).is_ok());
-    assert_eq!(subject_digest(&nested(33), &limits), Err(CanonicalError::TooDeep));
-    assert_eq!(canonical_rendering(&nested(33), &limits), Err(CanonicalError::TooDeep));
+    assert_eq!(
+        subject_digest(&nested(33), &limits),
+        Err(CanonicalError::TooDeep)
+    );
+    assert_eq!(
+        canonical_rendering(&nested(33), &limits),
+        Err(CanonicalError::TooDeep)
+    );
 }
 
 /// The algorithm the Trident used before it adopted the CNS digest: SHA-256 of its canonical JSON.
@@ -182,7 +202,10 @@ fn the_depth_boundary_is_the_documented_one() {
 fn a_canonical_json_digest_never_equals_the_cns_digest_and_never_verifies() {
     let limits = setup().cfg.limits();
     let mut checked = 0;
-    for v in entries(VECTORS, "vectors").iter().chain(entries(DIFFERENTIAL, "cases").iter()) {
+    for v in entries(VECTORS, "vectors")
+        .iter()
+        .chain(entries(DIFFERENTIAL, "cases").iter())
+    {
         if !v["restricted_v1"].as_bool().unwrap() {
             continue;
         }
@@ -195,10 +218,18 @@ fn a_canonical_json_digest_never_equals_the_cns_digest_and_never_verifies() {
         remac(&mut env, "a");
         let verdict = fx.trident.verify(&env);
         assert!(!verdict.is_accepted());
-        assert!(verdict.reasons().contains(&ReasonCode::SubjectDigestMismatch), "{verdict:?}");
+        assert!(
+            verdict
+                .reasons()
+                .contains(&ReasonCode::SubjectDigestMismatch),
+            "{verdict:?}"
+        );
         checked += 1;
     }
-    assert_eq!(checked, RESTRICTED_VECTOR_COUNT + RESTRICTED_DIFFERENTIAL_COUNT);
+    assert_eq!(
+        checked,
+        RESTRICTED_VECTOR_COUNT + RESTRICTED_DIFFERENTIAL_COUNT
+    );
 }
 
 /// The CNS rendering with object keys in UTF-16 code unit order instead of code point order.
@@ -241,14 +272,35 @@ fn an_envelope_carrying_a_digest_from_a_non_cns_algorithm_cannot_verify() {
     let mut utf16_order = String::new();
     render_utf16_order(content, &mut utf16_order);
     assert_ne!(utf16_order, rendering);
-    let utf16_bytes: Vec<u8> = rendering.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let utf16_bytes: Vec<u8> = rendering
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
     let others = [
-        ("sha256 of canonical JSON", sha256_hex(&to_canonical_bytes(content, &limits).unwrap())),
-        ("sha256 of serde_json text", sha256_hex(&serde_json::to_vec(content).unwrap())),
-        ("sha256 of the rendering with UTF-16 key order", sha256_hex(utf16_order.as_bytes())),
-        ("sha256 of the rendering as UTF-16LE", sha256_hex(&utf16_bytes)),
-        ("sha512 of the rendering, truncated", to_hex(&Sha512::digest(rendering.as_bytes())[..32])),
-        ("sha256 of the rendering twice", to_hex(&Sha256::digest(Sha256::digest(rendering.as_bytes())))),
+        (
+            "sha256 of canonical JSON",
+            sha256_hex(&to_canonical_bytes(content, &limits).unwrap()),
+        ),
+        (
+            "sha256 of serde_json text",
+            sha256_hex(&serde_json::to_vec(content).unwrap()),
+        ),
+        (
+            "sha256 of the rendering with UTF-16 key order",
+            sha256_hex(utf16_order.as_bytes()),
+        ),
+        (
+            "sha256 of the rendering as UTF-16LE",
+            sha256_hex(&utf16_bytes),
+        ),
+        (
+            "sha512 of the rendering, truncated",
+            to_hex(&Sha512::digest(rendering.as_bytes())[..32]),
+        ),
+        (
+            "sha256 of the rendering twice",
+            to_hex(&Sha256::digest(Sha256::digest(rendering.as_bytes()))),
+        ),
         ("the CNS digest in upper case", cns.to_uppercase()),
     ];
     assert_eq!(sha256_hex(rendering.as_bytes()), cns);
@@ -261,7 +313,9 @@ fn an_envelope_carrying_a_digest_from_a_non_cns_algorithm_cannot_verify() {
         let verdict = fx.trident.verify(&env);
         assert!(!verdict.is_accepted(), "{label}");
         assert!(
-            verdict.reasons().contains(&ReasonCode::SubjectDigestMismatch)
+            verdict
+                .reasons()
+                .contains(&ReasonCode::SubjectDigestMismatch)
                 || verdict.reasons().contains(&ReasonCode::MalformedDigest),
             "{label}: {verdict:?}"
         );

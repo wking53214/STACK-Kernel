@@ -29,8 +29,14 @@ fn two_lane(cap: u32, m: u32) -> GreenWaveConfig {
         phase_len_ns: PHASE,
         phases_per_epoch: 2,
         lanes: vec![
-            LaneSpec { weight: 1, queue_cap: cap },
-            LaneSpec { weight: 1, queue_cap: cap },
+            LaneSpec {
+                weight: 1,
+                queue_cap: cap,
+            },
+            LaneSpec {
+                weight: 1,
+                queue_cap: cap,
+            },
         ],
         stage_offsets: vec![0, 1],
         max_dispatch_per_phase: m,
@@ -41,7 +47,10 @@ fn one_lane(cap: u32, m: u32) -> GreenWaveConfig {
     GreenWaveConfig {
         phase_len_ns: PHASE,
         phases_per_epoch: 1,
-        lanes: vec![LaneSpec { weight: 1, queue_cap: cap }],
+        lanes: vec![LaneSpec {
+            weight: 1,
+            queue_cap: cap,
+        }],
         stage_offsets: vec![0],
         max_dispatch_per_phase: m,
     }
@@ -97,13 +106,28 @@ fn on_driver_thread() -> bool {
 }
 
 impl metrics::Recorder for DriverThreadOnly {
-    fn describe_counter(&self, k: metrics::KeyName, u: Option<metrics::Unit>, d: metrics::SharedString) {
+    fn describe_counter(
+        &self,
+        k: metrics::KeyName,
+        u: Option<metrics::Unit>,
+        d: metrics::SharedString,
+    ) {
         self.0.describe_counter(k, u, d);
     }
-    fn describe_gauge(&self, k: metrics::KeyName, u: Option<metrics::Unit>, d: metrics::SharedString) {
+    fn describe_gauge(
+        &self,
+        k: metrics::KeyName,
+        u: Option<metrics::Unit>,
+        d: metrics::SharedString,
+    ) {
         self.0.describe_gauge(k, u, d);
     }
-    fn describe_histogram(&self, k: metrics::KeyName, u: Option<metrics::Unit>, d: metrics::SharedString) {
+    fn describe_histogram(
+        &self,
+        k: metrics::KeyName,
+        u: Option<metrics::Unit>,
+        d: metrics::SharedString,
+    ) {
         self.0.describe_histogram(k, u, d);
     }
     fn register_counter(&self, k: &metrics::Key, m: &metrics::Metadata<'_>) -> metrics::Counter {
@@ -120,7 +144,11 @@ impl metrics::Recorder for DriverThreadOnly {
             metrics::Gauge::noop()
         }
     }
-    fn register_histogram(&self, k: &metrics::Key, m: &metrics::Metadata<'_>) -> metrics::Histogram {
+    fn register_histogram(
+        &self,
+        k: &metrics::Key,
+        m: &metrics::Metadata<'_>,
+    ) -> metrics::Histogram {
         if on_driver_thread() {
             self.0.register_histogram(k, m)
         } else {
@@ -141,7 +169,8 @@ fn driver_runtime() -> tokio::runtime::Runtime {
 /// Total of the global `phases_missed` counter. Installs the global recorder
 /// on first use. Callers hold `DRIVER_GLOBAL` and compare before and after.
 fn global_missed_total() -> u64 {
-    static SNAP: std::sync::OnceLock<metrics_util::debugging::Snapshotter> = std::sync::OnceLock::new();
+    static SNAP: std::sync::OnceLock<metrics_util::debugging::Snapshotter> =
+        std::sync::OnceLock::new();
     let snapshotter = SNAP.get_or_init(|| {
         let rec = DebuggingRecorder::new();
         let snapshotter = rec.snapshotter();
@@ -153,7 +182,10 @@ fn global_missed_total() -> u64 {
         .into_vec()
         .into_iter()
         .filter_map(|(ck, _, _, v)| match v {
-            DebugValue::Counter(c) if ck.kind() == MetricKind::Counter && ck.key().name() == t::PHASES_MISSED_TOTAL => {
+            DebugValue::Counter(c)
+                if ck.kind() == MetricKind::Counter
+                    && ck.key().name() == t::PHASES_MISSED_TOTAL =>
+            {
                 Some(c)
             }
             _ => None,
@@ -188,7 +220,10 @@ fn rt_foreign_ticket_refused_at_complete() {
         res.is_err(),
         "cop B issued a release for a ticket it never dispatched: {res:?}"
     );
-    assert!(stage.is_err(), "cop B cleared a stage for a foreign ticket: {stage:?}");
+    assert!(
+        stage.is_err(),
+        "cop B cleared a stage for a foreign ticket: {stage:?}"
+    );
 }
 
 /// The same ticket completed twice yields two PASS releases; the cop keeps no
@@ -220,7 +255,10 @@ fn rt_stage_check_after_complete_refused() {
     cop.complete(&ticket).unwrap();
     let again = cop.stage_check(&ticket, 1);
     eprintln!("stage_check after complete: {again:?}");
-    assert!(again.is_err(), "stage cleared for an already completed ticket: {again:?}");
+    assert!(
+        again.is_err(),
+        "stage cleared for an already completed ticket: {again:?}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -319,7 +357,10 @@ fn rt_reset_does_not_swallow_clock_regression() {
     clock.set(3 * PHASE);
     cop.reset();
     let r = cop.admit(LaneId::new(0), 1);
-    eprintln!("admit after unobserved regression and reset: {:?}", r.as_ref().map(|a| a.arrived_at));
+    eprintln!(
+        "admit after unobserved regression and reset: {:?}",
+        r.as_ref().map(|a| a.arrived_at)
+    );
     assert!(
         r.is_err() || cop.is_halted(),
         "a clock regression was absorbed by reset without a trip"
@@ -342,7 +383,10 @@ fn rt_phases_missed_counted_before_first_poll() {
         counter(&snapshot(&rec), t::PHASES_MISSED_TOTAL)
     });
     eprintln!("phases_missed_total after 100 unpolled phases since build: {missed}");
-    assert!(missed >= 99, "phases lost before the first poll were not counted");
+    assert!(
+        missed >= 99,
+        "phases lost before the first poll were not counted"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -365,9 +409,18 @@ fn rt_phase_table_build_enforces_caps() {
     let started = StdInstant::now();
     let big = PhaseTable::build(&vec![1u32; n], n as u32);
     let took = started.elapsed();
-    eprintln!("build({n} lanes x {n} phases) ok={} in {took:?}", big.is_ok());
-    assert!(over_phases.is_err(), "PHASES cap bypassed through PhaseTable::build");
-    assert!(over_lanes.is_err(), "LANES cap bypassed through PhaseTable::build");
+    eprintln!(
+        "build({n} lanes x {n} phases) ok={} in {took:?}",
+        big.is_ok()
+    );
+    assert!(
+        over_phases.is_err(),
+        "PHASES cap bypassed through PhaseTable::build"
+    );
+    assert!(
+        over_lanes.is_err(),
+        "LANES cap bypassed through PhaseTable::build"
+    );
     assert!(big.is_err(), "quadratic build accepted {n} x {n}");
 }
 
@@ -399,10 +452,11 @@ impl tracing::Subscriber for Capture {
     fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
     fn event(&self, e: &tracing::Event<'_>) {
         let m = e.metadata();
-        self.records
-            .lock()
-            .unwrap()
-            .push(("event", format!("{}:{:?}", m.target(), m.line()), *m.level()));
+        self.records.lock().unwrap().push((
+            "event",
+            format!("{}:{:?}", m.target(), m.line()),
+            *m.level(),
+        ));
     }
     fn enter(&self, _: &tracing::span::Id) {}
     fn exit(&self, _: &tracing::span::Id) {}
@@ -453,13 +507,21 @@ fn rt_driver_sub_ms_phase_keeps_fairness_bound() {
         phase_len_ns: 100_000,
         phases_per_epoch: 2,
         lanes: vec![
-            LaneSpec { weight: 1, queue_cap: 64 },
-            LaneSpec { weight: 1, queue_cap: 64 },
+            LaneSpec {
+                weight: 1,
+                queue_cap: 64,
+            },
+            LaneSpec {
+                weight: 1,
+                queue_cap: 64,
+            },
         ],
         stage_offsets: vec![0],
         max_dispatch_per_phase: 1,
     };
-    let _serial = DRIVER_GLOBAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _serial = DRIVER_GLOBAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let missed_before = global_missed_total();
     let (built, results) = {
         let rt = driver_runtime();
@@ -490,7 +552,10 @@ fn rt_driver_sub_ms_phase_keeps_fairness_bound() {
     eprintln!(
         "100us phases, 40 driver iterations: lane0 dispatched {lane0}, lane1 dispatched {lane1}, phases_missed_total {missed}"
     );
-    assert_eq!(missed, 0, "the driver missed {missed} phases on a validated config");
+    assert_eq!(
+        missed, 0,
+        "the driver missed {missed} phases on a validated config"
+    );
     assert!(lane0 >= 10 && lane1 >= 10, "lanes were not served evenly");
 }
 
@@ -501,7 +566,9 @@ fn rt_driver_default_config_misses_no_phases() {
     const RUNS: usize = 5;
     const EPOCH_NS: u64 = 8_000_000;
     let cfg = GreenWaveConfig::default();
-    let _serial = DRIVER_GLOBAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _serial = DRIVER_GLOBAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let mut worsts = Vec::with_capacity(RUNS);
     let mut misses = Vec::with_capacity(RUNS);
     for run in 0..RUNS {
@@ -527,14 +594,24 @@ fn rt_driver_default_config_misses_no_phases() {
         eprintln!(
             "default config run {run}, 60 driver iterations, one request per lane: phases_missed_total {missed}, served per lane {served:?}, worst queue_wait {worst} ns (epoch {EPOCH_NS} ns)"
         );
-        assert_eq!(served, [1, 1, 1, 1], "run {run}: a lane was not served exactly once");
+        assert_eq!(
+            served,
+            [1, 1, 1, 1],
+            "run {run}: a lane was not served exactly once"
+        );
         // The count is real now, and it is noisy: the other driver tests in
         // this binary run in parallel and compete for CPU (runs of 0 to 21
         // were seen). The latency bounds below are the gate; this one only
         // catches a driver that loses half its phases.
-        assert!(missed < 30, "run {run}: the driver missed {missed} of 60 phases on an idle runtime");
+        assert!(
+            missed < 30,
+            "run {run}: the driver missed {missed} of 60 phases on an idle runtime"
+        );
         misses.push(missed);
-        assert!(worst < 2 * EPOCH_NS, "run {run}: a request waited {worst} ns, past two epochs");
+        assert!(
+            worst < 2 * EPOCH_NS,
+            "run {run}: a request waited {worst} ns, past two epochs"
+        );
         worsts.push(worst);
     }
     // One stall costs a few ms; a persistently slow driver shifts every run.
@@ -543,7 +620,10 @@ fn rt_driver_default_config_misses_no_phases() {
     eprintln!("worst queue_wait per run (sorted) {worsts:?}, median {median} ns");
     misses.sort_unstable();
     eprintln!("phases missed per run (sorted) {misses:?}");
-    assert!(median < EPOCH_NS, "median worst wait {median} ns is not below one epoch ({EPOCH_NS} ns)");
+    assert!(
+        median < EPOCH_NS,
+        "median worst wait {median} ns is not below one epoch ({EPOCH_NS} ns)"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -574,7 +654,10 @@ fn rt_driver_does_not_drop_payloads_when_sink_closes() {
         };
         let driver = GreenWaveDriver::<Counted>::new(&cfg).unwrap();
         for _ in 0..3 {
-            driver.admit(LaneId::new(0), Counted(drops.clone())).await.unwrap();
+            driver
+                .admit(LaneId::new(0), Counted(drops.clone()))
+                .await
+                .unwrap();
         }
         let (tx, rx) = mpsc::channel(1);
         let d2 = driver.clone();
@@ -591,7 +674,11 @@ fn rt_driver_does_not_drop_payloads_when_sink_closes() {
         let sent = task.await.unwrap().unwrap();
         let after = drops.load(Ordering::SeqCst);
         // `after - before` includes the 1 buffered item the channel owned.
-        (sent, driver.with_cop(|c| c.total_queued()).await, after - before - 1)
+        (
+            sent,
+            driver.with_cop(|c| c.total_queued()).await,
+            after - before - 1,
+        )
     });
     eprintln!(
         "sent={sent}, still queued={queued_after}, destroyed inside run_phases={dropped_in_driver}"
@@ -619,8 +706,14 @@ fn rt_driver_flood_does_not_delay_other_lane() {
         phase_len_ns: PHASE_NS,
         phases_per_epoch: 2,
         lanes: vec![
-            LaneSpec { weight: 1, queue_cap: 1 },
-            LaneSpec { weight: 1, queue_cap: 1024 },
+            LaneSpec {
+                weight: 1,
+                queue_cap: 1,
+            },
+            LaneSpec {
+                weight: 1,
+                queue_cap: 1024,
+            },
         ],
         stage_offsets: vec![0],
         max_dispatch_per_phase: 64,
@@ -894,8 +987,15 @@ fn rt_held_metric_cardinality_is_closed() {
         }
         keys
     });
-    eprintln!("distinct metric series after 65,536 forged lanes: {}", keys.len());
-    assert!(keys.len() < 40, "series count grew with attacker input: {}", keys.len());
+    eprintln!(
+        "distinct metric series after 65,536 forged lanes: {}",
+        keys.len()
+    );
+    assert!(
+        keys.len() < 40,
+        "series count grew with attacker input: {}",
+        keys.len()
+    );
 }
 
 /// Payloads never appear in Debug or Display output.
@@ -904,11 +1004,16 @@ fn rt_held_payload_never_printed() {
     let clock = ManualClock::new(0);
     let mut cop: TrafficCop<String, _> = TrafficCop::new(&one_lane(1, 1), clock).unwrap();
     cop.admit(LaneId::new(0), "SECRET-A".into()).unwrap();
-    let refused = cop.admit(LaneId::new(0), "SECRET-B\nforged log line".into()).unwrap_err();
+    let refused = cop
+        .admit(LaneId::new(0), "SECRET-B\nforged log line".into())
+        .unwrap_err();
     let s1 = format!("{refused:?} {} {cop:?}", refused.trip);
     let d = cop.poll().unwrap();
     let s2 = format!("{d:?}");
-    assert!(!s1.contains("SECRET") && !s2.contains("SECRET"), "{s1} {s2}");
+    assert!(
+        !s1.contains("SECRET") && !s2.contains("SECRET"),
+        "{s1} {s2}"
+    );
 }
 
 /// Unknown lanes: TERMINAL_BREACH, reject, payload back, id not consumed.
@@ -945,7 +1050,11 @@ fn rt_held_cross_lane_dispatch_timing_isolated() {
             }
             for d in cop.poll().unwrap() {
                 if d.ticket.lane() == LaneId::new(0) {
-                    out.push((d.ticket.arrived_at(), d.ticket.dispatched_at(), d.ticket.dispatch_phase()));
+                    out.push((
+                        d.ticket.arrived_at(),
+                        d.ticket.dispatched_at(),
+                        d.ticket.dispatch_phase(),
+                    ));
                 }
             }
             clock.advance(PHASE / 2);
@@ -966,9 +1075,18 @@ fn rt_empty_lane_bound_strictly_under_one_epoch() {
         phase_len_ns: PHASE,
         phases_per_epoch: 7,
         lanes: vec![
-            LaneSpec { weight: 5, queue_cap: 8 },
-            LaneSpec { weight: 1, queue_cap: 8 },
-            LaneSpec { weight: 1, queue_cap: 8 },
+            LaneSpec {
+                weight: 5,
+                queue_cap: 8,
+            },
+            LaneSpec {
+                weight: 1,
+                queue_cap: 8,
+            },
+            LaneSpec {
+                weight: 1,
+                queue_cap: 8,
+            },
         ],
         stage_offsets: vec![0],
         max_dispatch_per_phase: 1,
@@ -985,18 +1103,29 @@ fn rt_empty_lane_bound_strictly_under_one_epoch() {
         for _ in 0..50 {
             let _ = cop.admit(LaneId::new(0), 0);
         }
-        if let Some(d) = cop.poll().unwrap().into_iter().find(|d| d.ticket.id() == adm.id) {
+        if let Some(d) = cop
+            .poll()
+            .unwrap()
+            .into_iter()
+            .find(|d| d.ticket.id() == adm.id)
+        {
             waited = Some(d.ticket.dispatched_at() - adm.arrived_at);
             break;
         }
     }
     let w = waited.unwrap();
-    eprintln!("worst-case empty-lane wait {w} ns; epoch {} ns", cop.timing().epoch_len());
+    eprintln!(
+        "worst-case empty-lane wait {w} ns; epoch {} ns",
+        cop.timing().epoch_len()
+    );
     // Corrected: the crate now claims "at most one epoch plus poll latency"
     // for an empty lane (the strict claim this test found false was dropped
     // from the docs). On the manual clock poll latency is zero, so the wait
     // must not exceed one epoch; the worst case above is exactly one epoch.
-    assert!(w <= cop.timing().epoch_len(), "waited {w}, more than one epoch");
+    assert!(
+        w <= cop.timing().epoch_len(),
+        "waited {w}, more than one epoch"
+    );
 }
 
 /// Release depends only on the epoch the completion fell in.
@@ -1044,7 +1173,10 @@ fn rt_held_halt_refuses_everything() {
     assert_eq!(cop.poll().unwrap_err().reason(), TripReason::ClockRegressed);
     clock.set(100 * PHASE);
     let r = cop.admit(LaneId::new(1), 7).unwrap_err();
-    assert_eq!((r.payload, r.trip.reason(), r.trip.resolution()), (7, TripReason::Halted, Resolution::Halt));
+    assert_eq!(
+        (r.payload, r.trip.reason(), r.trip.resolution()),
+        (7, TripReason::Halted, Resolution::Halt)
+    );
     assert_eq!(cop.poll().unwrap_err().reason(), TripReason::Halted);
     assert_eq!(cop.total_queued(), 1);
 }

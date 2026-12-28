@@ -507,11 +507,9 @@ mod tests {
 
     #[test]
     fn chunk_cap_counts_empty_chunks() {
-        let inlet = Inlet::with_stream_config(
-            InletConfig { max_len: 64 },
-            StreamConfig { max_chunks: 3 },
-        )
-        .unwrap();
+        let inlet =
+            Inlet::with_stream_config(InletConfig { max_len: 64 }, StreamConfig { max_chunks: 3 })
+                .unwrap();
         let mut sc = inlet.scanner();
         assert_eq!(sc.feed(b""), Feed::Continue);
         assert_eq!(sc.feed(b"ab"), Feed::Continue);

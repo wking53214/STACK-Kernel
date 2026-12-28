@@ -15,14 +15,17 @@ use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use common::*;
-use metrics::{Counter, CounterFn, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit};
+use metrics::{
+    Counter, CounterFn, Gauge, Histogram, Key, KeyName, Metadata, Recorder, SharedString, Unit,
+};
 use metrics_util::debugging::{DebugValue, DebuggingRecorder};
 use metrics_util::MetricKind;
 use serde_json::{json, Map, Value};
 use stack_trident::telemetry as t;
 use stack_trident::{
-    seal, seal_for, Clock, EnvelopeDraft, GateOutcome, GatePosition, HandoffEnvelope, KeyMeta, KeyPurpose, KeyRing,
-    KeyStatus, ManualClock, Nonce, ReasonCode, Trident, TridentConfig, Verdict,
+    seal, seal_for, Clock, EnvelopeDraft, GateOutcome, GatePosition, HandoffEnvelope, KeyMeta,
+    KeyPurpose, KeyRing, KeyStatus, ManualClock, Nonce, ReasonCode, Trident, TridentConfig,
+    Verdict,
 };
 
 // ---------------------------------------------------------------------------
@@ -125,7 +128,11 @@ impl Recorder for PauseRecorder {
 /// Runs `trident.verify(env)` on another thread, pauses it between the
 /// custody check and prong 3, runs `during` on this thread, then lets the
 /// paused verification finish and returns its verdict.
-fn verify_with_interleave(trident: &Trident, env: &HandoffEnvelope, during: impl FnOnce()) -> Verdict {
+fn verify_with_interleave(
+    trident: &Trident,
+    env: &HandoffEnvelope,
+    during: impl FnOnce(),
+) -> Verdict {
     let (reached_tx, reached_rx) = mpsc::channel();
     let (go_tx, go_rx) = mpsc::channel();
     let rec = PauseRecorder(Arc::new(Pause {
@@ -134,7 +141,9 @@ fn verify_with_interleave(trident: &Trident, env: &HandoffEnvelope, during: impl
     }));
     std::thread::scope(|s| {
         let h = s.spawn(|| metrics::with_local_recorder(&rec, || trident.verify(env)));
-        reached_rx.recv_timeout(Duration::from_secs(10)).expect("verification never reached the pause point");
+        reached_rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("verification never reached the pause point");
         during();
         go_tx.send(()).unwrap();
         h.join().unwrap()
@@ -263,7 +272,11 @@ fn rt_toctou_quarantine_trip_during_verification_is_honoured() {
         for b in &breaches {
             let _ = fx.trident.verify(b);
         }
-        assert_eq!(fx.trident.quarantined().unwrap(), vec![fx.fp_a], "setup: sender must be quarantined");
+        assert_eq!(
+            fx.trident.quarantined().unwrap(),
+            vec![fx.fp_a],
+            "setup: sender must be quarantined"
+        );
     });
     assert!(
         !v.is_accepted(),
@@ -314,7 +327,8 @@ fn rt_toctou_key_revoked_between_prong_checks_is_refused() {
     let meta = || KeyMeta::new("issuer:test-fixture", KeyPurpose::Handoff, 0, None).unwrap();
     let ring_with = |status: KeyStatus| {
         let mut ring = KeyRing::new(16);
-        ring.insert_with_meta(fixture_key("a"), meta().with_status(status)).unwrap();
+        ring.insert_with_meta(fixture_key("a"), meta().with_status(status))
+            .unwrap();
         ring.insert_with_meta(fixture_key("b"), meta()).unwrap();
         ring
     };
@@ -322,10 +336,17 @@ fn rt_toctou_key_revoked_between_prong_checks_is_refused() {
     let cfg = TridentConfig::unbound_audience();
     let trident = Trident::new(cfg.clone(), ring_with(KeyStatus::Active), clock.clone()).unwrap();
     clock.advance(cfg.max_future_skew_ms + 1);
-    let valid = seal(draft(1, clock.now_unix_ms(), payload_for(1)), &fixture_key("a"), &cfg.limits()).unwrap();
+    let valid = seal(
+        draft(1, clock.now_unix_ms(), payload_for(1)),
+        &fixture_key("a"),
+        &cfg.limits(),
+    )
+    .unwrap();
     // Sanity: under the active ring this envelope would be accepted.
     let v = verify_with_interleave(&trident, &valid, || {
-        trident.replace_keyring(ring_with(KeyStatus::Revoked)).unwrap();
+        trident
+            .replace_keyring(ring_with(KeyStatus::Revoked))
+            .unwrap();
     });
     assert!(
         !v.is_accepted(),
@@ -335,12 +356,23 @@ fn rt_toctou_key_revoked_between_prong_checks_is_refused() {
     // The same race with expiry: the window is judged at commit time.
     let trident = Trident::new(cfg.clone(), ring_with(KeyStatus::Active), clock.clone()).unwrap();
     clock.advance(cfg.max_future_skew_ms + 1);
-    let valid = seal(draft(1, clock.now_unix_ms(), payload_for(1)), &fixture_key("a"), &cfg.limits()).unwrap();
+    let valid = seal(
+        draft(1, clock.now_unix_ms(), payload_for(1)),
+        &fixture_key("a"),
+        &cfg.limits(),
+    )
+    .unwrap();
     let expiring = || {
         let mut ring = KeyRing::new(16);
         ring.insert_with_meta(
             fixture_key("a"),
-            KeyMeta::new("issuer:test-fixture", KeyPurpose::Handoff, 0, Some(clock.now_unix_ms())).unwrap(),
+            KeyMeta::new(
+                "issuer:test-fixture",
+                KeyPurpose::Handoff,
+                0,
+                Some(clock.now_unix_ms()),
+            )
+            .unwrap(),
         )
         .unwrap();
         ring
@@ -375,7 +407,13 @@ fn rt_cross_receiver_replay_is_refused() {
         audience: "receiver-2".into(),
         ..TridentConfig::default()
     });
-    let env = seal_for(draft(1, fx1.now(), payload_for(1)), &fx1.key_a, "receiver-1", &fx1.cfg.limits()).unwrap();
+    let env = seal_for(
+        draft(1, fx1.now(), payload_for(1)),
+        &fx1.key_a,
+        "receiver-1",
+        &fx1.cfg.limits(),
+    )
+    .unwrap();
     assert!(fx1.trident.verify_wire(&fx1.wire(&env)).is_accepted());
     let v = fx2.trident.verify_wire(&fx1.wire(&env));
     assert!(
@@ -450,7 +488,10 @@ fn rt_replay_at_retention_boundary_after_keyring_churn_is_refused() {
     fx.trident.replace_keyring(ring_of(&["a", "b"])).unwrap();
     fx.clock.set(accepted_at + fx.cfg.replay_retention_ms());
     let v = fx.trident.verify(&env);
-    assert!(!v.is_accepted(), "the same envelope was accepted twice: {v:?}");
+    assert!(
+        !v.is_accepted(),
+        "the same envelope was accepted twice: {v:?}"
+    );
 }
 
 /// A key-ring swap that drops and restores a sender resets its sequence
@@ -462,7 +503,12 @@ fn rt_sequence_does_not_regress_after_keyring_churn() {
     let e1 = fx.sealed(1);
     let e2 = fx.sealed(2);
     assert!(fx.trident.verify(&e2).is_accepted());
-    assert!(fx.trident.verify(&e1).refusal().unwrap().has(ReasonCode::SequenceNotIncreasing));
+    assert!(fx
+        .trident
+        .verify(&e1)
+        .refusal()
+        .unwrap()
+        .has(ReasonCode::SequenceNotIncreasing));
     fx.trident.replace_keyring(ring_of(&["b"])).unwrap();
     fx.trident.replace_keyring(ring_of(&["a", "b"])).unwrap();
     let v = fx.trident.verify(&e1);
@@ -483,7 +529,10 @@ fn rt_one_sender_cannot_exhaust_replay_cache_for_others() {
     };
     let fx = setup_with(cfg);
     for seq in 1..=64 {
-        assert!(fx.trident.verify(&fx.sealed(seq)).is_accepted(), "seq {seq}");
+        assert!(
+            fx.trident.verify(&fx.sealed(seq)).is_accepted(),
+            "seq {seq}"
+        );
     }
     let v = fx.trident.verify(&fx.sealed_by(&fx.key_b, 1));
     assert!(
@@ -509,12 +558,22 @@ fn rt_ring_larger_than_sender_table_is_refused_or_evicts() {
     };
     clock.advance(cfg.max_future_skew_ms + 1);
     let now = clock.now_unix_ms();
-    let a = seal(draft(1, now, payload_for(1)), &fixture_key("a"), &cfg.limits()).unwrap();
+    let a = seal(
+        draft(1, now, payload_for(1)),
+        &fixture_key("a"),
+        &cfg.limits(),
+    )
+    .unwrap();
     assert!(trident.verify(&a).is_accepted());
     // Hours later A is idle, B is still locked out.
     clock.advance(3_600_000);
     let now = clock.now_unix_ms();
-    let b = seal(draft(1, now, payload_for(1)), &fixture_key("b"), &cfg.limits()).unwrap();
+    let b = seal(
+        draft(1, now, payload_for(1)),
+        &fixture_key("b"),
+        &cfg.limits(),
+    )
+    .unwrap();
     let v = trident.verify(&b);
     assert!(
         v.is_accepted(),
@@ -552,29 +611,57 @@ fn rt_upstream_terminal_breach_is_not_reported_as_pass() {
 fn rt_fail_closed_and_unit_confusion() {
     let fx = setup();
     // Seconds instead of milliseconds.
-    let secs = seal(draft(1, fx.now() / 1000, payload_for(1)), &fx.key_a, &fx.cfg.limits()).unwrap();
+    let secs = seal(
+        draft(1, fx.now() / 1000, payload_for(1)),
+        &fx.key_a,
+        &fx.cfg.limits(),
+    )
+    .unwrap();
     let r = fx.trident.verify(&secs);
     assert!(r.refusal().unwrap().has(ReasonCode::Stale), "{r:?}");
     // Empty ring.
-    let empty = Trident::new(TridentConfig::unbound_audience(), KeyRing::new(4), fx.clock.clone()).unwrap();
+    let empty = Trident::new(
+        TridentConfig::unbound_audience(),
+        KeyRing::new(4),
+        fx.clock.clone(),
+    )
+    .unwrap();
     fx.clock.advance(10_000);
     assert!(!empty.verify(&fx.sealed(2)).is_accepted());
     // Pre-1970 clock (SystemClock reads 0) and a saturated clock.
     for at in [0u64, u64::MAX] {
         let c = Arc::new(ManualClock::new(at));
-        let tr = Trident::new(TridentConfig::unbound_audience(), ring_of(&["a"]), c.clone()).unwrap();
-        let e = seal(draft(1, fx.now(), payload_for(1)), &fx.key_a, &fx.cfg.limits()).unwrap();
+        let tr = Trident::new(
+            TridentConfig::unbound_audience(),
+            ring_of(&["a"]),
+            c.clone(),
+        )
+        .unwrap();
+        let e = seal(
+            draft(1, fx.now(), payload_for(1)),
+            &fx.key_a,
+            &fx.cfg.limits(),
+        )
+        .unwrap();
         let v = tr.verify(&e);
         assert!(!v.is_accepted(), "clock {at}: {v:?}");
         assert!(!v.reasons().is_empty());
-        let e2 = seal(draft(2, at.min(stack_trident::MAX_SAFE_INTEGER), payload_for(2)), &fx.key_a, &fx.cfg.limits()).unwrap();
+        let e2 = seal(
+            draft(2, at.min(stack_trident::MAX_SAFE_INTEGER), payload_for(2)),
+            &fx.key_a,
+            &fx.cfg.limits(),
+        )
+        .unwrap();
         assert!(!tr.verify(&e2).is_accepted(), "clock {at}");
     }
     // In-process u64 fields above 2^53 - 1 are refused, not wrapped.
     let mut big = fx.sealed(3);
     big.sequence = u64::MAX;
     let v = fx.trident.verify(&big);
-    assert!(v.refusal().unwrap().has(ReasonCode::IntegerOutOfRange), "{v:?}");
+    assert!(
+        v.refusal().unwrap().has(ReasonCode::IntegerOutOfRange),
+        "{v:?}"
+    );
     // Every refusal carries at least one reason and is never PASS.
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15);
     for _ in 0..500 {
@@ -664,7 +751,9 @@ fn rt_metric_labels_stay_closed_under_attacker_strings() {
     let seen = capture(|| {
         for i in 0..300u64 {
             let mut e = fx.sealed(i + 1);
-            let junk: String = (0..rng.below(40)).map(|_| char::from(b'!' + (rng.below(90) as u8))).collect();
+            let junk: String = (0..rng.below(40))
+                .map(|_| char::from(b'!' + (rng.below(90) as u8)))
+                .collect();
             match i % 5 {
                 0 => e.sender = junk,
                 1 => e.gate_outcome = junk,
@@ -678,10 +767,20 @@ fn rt_metric_labels_stay_closed_under_attacker_strings() {
         }
     });
     let reasons: BTreeSet<&str> = ReasonCode::ALL.iter().map(|r| r.as_str()).collect();
-    let checks: BTreeSet<&str> =
-        ["admission", "custody", "authenticity", "binding", "freshness", "capacity"].into_iter().collect();
+    let checks: BTreeSet<&str> = [
+        "admission",
+        "custody",
+        "authenticity",
+        "binding",
+        "freshness",
+        "capacity",
+    ]
+    .into_iter()
+    .collect();
     let outcomes: BTreeSet<&str> = ["pass", "retry", "terminal_breach"].into_iter().collect();
-    let resolutions: BTreeSet<&str> = ["accept", "reject", "quarantine", "halt"].into_iter().collect();
+    let resolutions: BTreeSet<&str> = ["accept", "reject", "quarantine", "halt"]
+        .into_iter()
+        .collect();
     for (_, name, labels, _) in &seen {
         assert!(name.starts_with("stack_trident_"), "{name}");
         for (k, v) in labels {
@@ -707,7 +806,12 @@ fn rt_logs_never_carry_raw_input_or_attacker_strings() {
     const MARK: &str = "SECRET-PAYLOAD-MARKER-7f3a";
     const INJECT: &str = "INJECTED\nlevel=ERROR forged=1";
     let lines = capture_logs(|| {
-        let mut e = seal(draft(1, fx.now(), json!({"s": MARK})), &fx.key_a, &fx.cfg.limits()).unwrap();
+        let mut e = seal(
+            draft(1, fx.now(), json!({"s": MARK})),
+            &fx.key_a,
+            &fx.cfg.limits(),
+        )
+        .unwrap();
         let _ = fx.trident.verify_wire(&fx.wire(&e));
         e.sender = INJECT.into();
         let _ = fx.trident.verify(&e);
@@ -727,10 +831,17 @@ fn rt_logs_never_carry_raw_input_or_attacker_strings() {
         assert!(!l.contains(MARK), "raw payload in log: {l}");
         assert!(!l.contains("INJECTED"), "attacker string in log: {l}");
         for part in l.split(';') {
-            if let Some(d) = part.find("input_sha256=").map(|i| &part[i + "input_sha256=".len()..]) {
+            if let Some(d) = part
+                .find("input_sha256=")
+                .map(|i| &part[i + "input_sha256=".len()..])
+            {
                 digests += 1;
                 assert_eq!(d.len(), 64, "{l}");
-                assert!(d.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)), "{l}");
+                assert!(
+                    d.bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)),
+                    "{l}"
+                );
             }
         }
     }
@@ -791,7 +902,9 @@ fn rt_no_panic_from_arbitrary_bytes() {
     let alphabet = b"{}[]\":,-0123456789.eE\\u tfnrlsaNIy\x00\xff\xc3\xa9";
     for _ in 0..4000 {
         let len = rng.below(200);
-        let bytes: Vec<u8> = (0..len).map(|_| alphabet[rng.below(alphabet.len())]).collect();
+        let bytes: Vec<u8> = (0..len)
+            .map(|_| alphabet[rng.below(alphabet.len())])
+            .collect();
         assert!(!fx.trident.verify_wire(&bytes).is_accepted());
         let mut edited = wire.clone();
         let i = rng.below(edited.len());
@@ -868,7 +981,10 @@ fn rt_in_process_refusal_cost_is_bounded_by_caps() {
         let started = Instant::now();
         let v = fx.trident.verify(e);
         let r = v.refusal().unwrap();
-        assert!(r.has(ReasonCode::TooManyNodes) || r.has(ReasonCode::EnvelopeTooLarge), "{v:?}");
+        assert!(
+            r.has(ReasonCode::TooManyNodes) || r.has(ReasonCode::EnvelopeTooLarge),
+            "{v:?}"
+        );
         started.elapsed()
     };
     let _ = time(&small);
@@ -890,7 +1006,12 @@ fn rt_wire_and_in_process_caps_agree() {
     let on_wire = Trident::new(fx.cfg.clone(), ring_of(&["a"]), fx.clock.clone()).unwrap();
     fx.clock.advance(10_000);
     let items = vec![json!(0); fx.cfg.max_nodes - 1];
-    let env = seal(draft(1, fx.now(), Value::Array(items)), &fx.key_a, &fx.cfg.limits()).unwrap();
+    let env = seal(
+        draft(1, fx.now(), Value::Array(items)),
+        &fx.key_a,
+        &fx.cfg.limits(),
+    )
+    .unwrap();
     let wire = env.to_wire_bytes(&fx.cfg.limits()).unwrap();
     let a = in_process.verify(&env);
     let b = on_wire.verify_wire(&wire);
@@ -928,6 +1049,10 @@ fn rt_concurrent_race_never_double_accepts() {
     });
     let acc = accepted.into_inner().unwrap();
     let seqs: BTreeSet<u64> = acc.iter().map(|(s, _)| *s).collect();
-    assert_eq!(seqs.len(), acc.len(), "a sequence was accepted twice: {acc:?}");
+    assert_eq!(
+        seqs.len(),
+        acc.len(),
+        "a sequence was accepted twice: {acc:?}"
+    );
     assert!(!acc.is_empty());
 }

@@ -198,7 +198,12 @@ impl NumericSpec {
     /// `hard_min <= soft_min <= soft_max <= hard_max`. Equal bounds are
     /// allowed: `soft_min == hard_min` means there is no elastic room below,
     /// and `soft_min == soft_max` pins the value.
-    pub fn new(hard_min: f64, soft_min: f64, soft_max: f64, hard_max: f64) -> Result<Self, SpecError> {
+    pub fn new(
+        hard_min: f64,
+        soft_min: f64,
+        soft_max: f64,
+        hard_max: f64,
+    ) -> Result<Self, SpecError> {
         let bounds = [hard_min, soft_min, soft_max, hard_max];
         if bounds.iter().any(|b| !b.is_finite()) {
             return Err(SpecError::NonFiniteBound);
@@ -229,7 +234,11 @@ impl NumericSpec {
     /// alternate equal to the canonical name), and
     /// [`SpecError::InvalidUnitScale`] unless every factor is finite,
     /// positive and normal.
-    pub fn with_units(mut self, canonical: &str, alternates: &[(&str, UnitScale)]) -> Result<Self, SpecError> {
+    pub fn with_units(
+        mut self,
+        canonical: &str,
+        alternates: &[(&str, UnitScale)],
+    ) -> Result<Self, SpecError> {
         check_name(canonical)?;
         let mut seen: Vec<&str> = vec![canonical];
         let mut table = Vec::with_capacity(alternates.len());
@@ -301,7 +310,8 @@ impl NumericSpec {
 
     pub(crate) fn names(&self) -> impl Iterator<Item = &str> {
         self.units.iter().flat_map(|u| {
-            std::iter::once(u.canonical.as_str()).chain(u.alternates.iter().map(|(n, _)| n.as_str()))
+            std::iter::once(u.canonical.as_str())
+                .chain(u.alternates.iter().map(|(n, _)| n.as_str()))
         })
     }
 }
@@ -375,7 +385,8 @@ impl EnumSpec {
         let mut index: BTreeMap<String, EnumEntry> = BTreeMap::new();
         let mut longest = 0usize;
         for (i, v) in variants.into_iter().enumerate() {
-            let names = std::iter::once((v.canonical.clone(), false)).chain(v.aliases.iter().map(|a| (a.clone(), true)));
+            let names = std::iter::once((v.canonical.clone(), false))
+                .chain(v.aliases.iter().map(|a| (a.clone(), true)));
             for (name, is_alias) in names {
                 check_name(&name)?;
                 let key = name.to_ascii_lowercase();
@@ -617,7 +628,9 @@ pub(crate) fn check_name(name: &str) -> Result<(), SpecError> {
         return Err(SpecError::EmptyName);
     }
     if name.trim() != name {
-        return Err(SpecError::UntrimmedName { name: name.to_owned() });
+        return Err(SpecError::UntrimmedName {
+            name: name.to_owned(),
+        });
     }
     Ok(())
 }
@@ -640,10 +653,26 @@ mod tests {
 
     #[test]
     fn control_and_format_table() {
-        for c in ['\u{0}', '\u{1B}', '\u{7F}', '\u{85}', '\u{AD}', '\u{200B}', '\u{200D}', '\u{2028}', '\u{2029}', '\u{202E}', '\u{2066}', '\u{FEFF}', '\u{E0041}'] {
+        for c in [
+            '\u{0}',
+            '\u{1B}',
+            '\u{7F}',
+            '\u{85}',
+            '\u{AD}',
+            '\u{200B}',
+            '\u{200D}',
+            '\u{2028}',
+            '\u{2029}',
+            '\u{202E}',
+            '\u{2066}',
+            '\u{FEFF}',
+            '\u{E0041}',
+        ] {
             assert!(is_control_or_format(c), "{}", c.escape_unicode());
         }
-        for c in ['a', ' ', '\u{A0}', '\u{3000}', '\u{E9}', '\u{212A}', '\u{2030}', '\u{2065}'] {
+        for c in [
+            'a', ' ', '\u{A0}', '\u{3000}', '\u{E9}', '\u{212A}', '\u{2030}', '\u{2065}',
+        ] {
             assert!(!is_control_or_format(c), "{}", c.escape_unicode());
         }
     }
@@ -653,12 +682,20 @@ mod tests {
         let s = StringSpec::new(4, TrimPolicy::Trim).unwrap();
         assert_eq!(s.min_len(), 1);
         assert_eq!(s.char_policy(), CharPolicy::Any);
-        assert_eq!(StringSpec::new(4, TrimPolicy::Reject).unwrap().char_policy(), CharPolicy::RefuseControlAndFormat);
+        assert_eq!(
+            StringSpec::new(4, TrimPolicy::Reject)
+                .unwrap()
+                .char_policy(),
+            CharPolicy::RefuseControlAndFormat
+        );
         assert_eq!(s.clone().with_min_len(0).unwrap().min_len(), 0);
         assert_eq!(s.clone().with_min_len(4).unwrap().min_len(), 4);
         assert_eq!(
             s.with_min_len(5).unwrap_err(),
-            SpecError::MinLenAboveMaxLen { min_len: 5, max_len: 4 }
+            SpecError::MinLenAboveMaxLen {
+                min_len: 5,
+                max_len: 4
+            }
         );
     }
 
@@ -669,7 +706,10 @@ mod tests {
             .with_units("s", &[("ms", UnitScale::Divide(1000.0))])
             .unwrap();
         assert_eq!(s.resolve_unit("s"), Some(UnitMatch::Canonical));
-        assert!(matches!(s.resolve_unit("ms"), Some(UnitMatch::Alternate("ms", _))));
+        assert!(matches!(
+            s.resolve_unit("ms"),
+            Some(UnitMatch::Alternate("ms", _))
+        ));
         assert_eq!(s.resolve_unit("MS"), None);
         assert_eq!(s.resolve_unit("Ms"), None);
         assert_eq!(s.resolve_unit(" ms"), None);

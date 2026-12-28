@@ -16,18 +16,26 @@ mod common;
 use common::{public_key, DAY, HOUR};
 use serde_json::Value;
 use stack_authority::{Digest32, KeyId, ManualClock, PublicKey};
-use stack_issuer::{AttesterKey, CnsReceiptVerifier, ReceiptError, ReceiptFields, RECEIPT_DOMAIN, RECEIPT_LEN};
+use stack_issuer::{
+    AttesterKey, CnsReceiptVerifier, ReceiptError, ReceiptFields, RECEIPT_DOMAIN, RECEIPT_LEN,
+};
 
 /// Exact size of the vendored file. A fixture that lost entries fails here, not by checking less.
 const VECTOR_COUNT: usize = 2;
 
 fn load() -> Value {
-    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cns-decision-receipt-vectors.json");
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/cns-decision-receipt-vectors.json"
+    );
     serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
 }
 
 fn bytes<const N: usize>(v: &Value, field: &str) -> [u8; N] {
-    hex::decode(v[field].as_str().unwrap()).unwrap().try_into().unwrap()
+    hex::decode(v[field].as_str().unwrap())
+        .unwrap()
+        .try_into()
+        .unwrap()
 }
 
 fn fields(v: &Value) -> ReceiptFields {
@@ -43,7 +51,12 @@ fn fields(v: &Value) -> ReceiptFields {
 
 fn vectors(file: &Value) -> &Vec<Value> {
     let list = file["vectors"].as_array().unwrap();
-    assert_eq!(list.len(), VECTOR_COUNT, "the vectors file holds {} receipts", list.len());
+    assert_eq!(
+        list.len(),
+        VECTOR_COUNT,
+        "the vectors file holds {} receipts",
+        list.len()
+    );
     list
 }
 
@@ -53,7 +66,11 @@ fn verifier_for(file: &Value, v: &Value) -> CnsReceiptVerifier {
     let issued = v["issued_at_ms"].as_u64().unwrap();
     let life = v["expires_at_ms"].as_u64().unwrap() - issued;
     CnsReceiptVerifier::new(
-        vec![AttesterKey { key, not_before_ms: issued - HOUR, not_after_ms: issued + DAY }],
+        vec![AttesterKey {
+            key,
+            not_before_ms: issued - HOUR,
+            not_after_ms: issued + DAY,
+        }],
         life,
         5_000,
         Box::new(ManualClock::new(issued + 1)),
@@ -65,10 +82,20 @@ fn verifier_for(file: &Value, v: &Value) -> CnsReceiptVerifier {
 fn the_file_is_the_format_this_crate_reads() {
     let file = load();
     assert_eq!(file["schema"].as_str(), Some("decision-receipt-vectors/1"));
-    assert_eq!(file["domain"].as_str().unwrap().replace("\\n", "\n").as_bytes(), RECEIPT_DOMAIN);
+    assert_eq!(
+        file["domain"]
+            .as_str()
+            .unwrap()
+            .replace("\\n", "\n")
+            .as_bytes(),
+        RECEIPT_DOMAIN
+    );
     // The vectors' key is this crate's own test fixture key, derived from the same public label.
     assert_eq!(file["key"]["label"].as_str(), Some("cns-attester"));
-    assert_eq!(hex::decode(file["key"]["public_key"].as_str().unwrap()).unwrap(), public_key("cns-attester").as_bytes());
+    assert_eq!(
+        hex::decode(file["key"]["public_key"].as_str().unwrap()).unwrap(),
+        public_key("cns-attester").as_bytes()
+    );
 }
 
 #[test]
@@ -77,8 +104,16 @@ fn every_signed_region_and_wire_form_is_reproduced_from_its_fields() {
     for v in vectors(&file) {
         let name = v["name"].as_str().unwrap();
         let f = fields(v);
-        assert_eq!(f.key_id, public_key("cns-attester").key_id(), "{name}: key id is the id of the vectors' key");
-        assert_eq!(hex::encode(f.signed_bytes()), v["signed_region"].as_str().unwrap(), "{name}: signed region");
+        assert_eq!(
+            f.key_id,
+            public_key("cns-attester").key_id(),
+            "{name}: key id is the id of the vectors' key"
+        );
+        assert_eq!(
+            hex::encode(f.signed_bytes()),
+            v["signed_region"].as_str().unwrap(),
+            "{name}: signed region"
+        );
         let wire = hex::decode(v["wire"].as_str().unwrap()).unwrap();
         assert_eq!(wire.len(), RECEIPT_LEN, "{name}: length");
         let signature: [u8; 64] = wire[RECEIPT_LEN - 64..].try_into().unwrap();
@@ -110,7 +145,9 @@ fn every_receipt_is_refused_when_any_bit_of_it_changes() {
                 let mut t = wire.clone();
                 t[byte] ^= 1 << bit;
                 assert!(
-                    verifier.check(&f.subject_digest, &f.decision_root, &t).is_err(),
+                    verifier
+                        .check(&f.subject_digest, &f.decision_root, &t)
+                        .is_err(),
                     "{}: byte {byte} bit {bit} changed and the receipt still verified",
                     v["name"].as_str().unwrap()
                 );
@@ -127,7 +164,13 @@ fn every_receipt_is_refused_for_another_subject_or_decision() {
         let verifier = verifier_for(&file, v);
         let wire = hex::decode(v["wire"].as_str().unwrap()).unwrap();
         let other = Digest32::from_bytes([0x5a; 32]);
-        assert_eq!(verifier.check(&other, &f.decision_root, &wire), Err(ReceiptError::SubjectMismatch));
-        assert_eq!(verifier.check(&f.subject_digest, &other, &wire), Err(ReceiptError::RootMismatch));
+        assert_eq!(
+            verifier.check(&other, &f.decision_root, &wire),
+            Err(ReceiptError::SubjectMismatch)
+        );
+        assert_eq!(
+            verifier.check(&f.subject_digest, &other, &wire),
+            Err(ReceiptError::RootMismatch)
+        );
     }
 }

@@ -122,7 +122,11 @@ pub const LIMITS_DIGEST_DOMAIN: &[u8] = b"stack-admission/limits/1\n";
 /// argument bytes, the worker kind's label and the digest of the limits. The
 /// kernel builds it from its own parsed request and policy; an issuer builds it
 /// with this function so the two agree byte for byte.
-pub fn execution_binding(canonical_args: &[u8], kind: WorkerKind, limits: &ExecutionLimits) -> ExecutionBinding {
+pub fn execution_binding(
+    canonical_args: &[u8],
+    kind: WorkerKind,
+    limits: &ExecutionLimits,
+) -> ExecutionBinding {
     ExecutionBinding {
         args_digest: Digest32::from_bytes(Sha256::digest(canonical_args).into()),
         worker: kind.as_str().to_owned(),
@@ -322,12 +326,22 @@ pub enum ExecutorError {
 /// recorded, nothing weaker than "unknown" may be claimed.
 pub trait Executor: Send + Sync + fmt::Debug {
     /// Runs `kind` under `limits` with `args` as its argument bytes.
-    fn run(&self, kind: WorkerKind, limits: &ExecutionLimits, args: &[u8]) -> Result<RunReport, ExecutorError>;
+    fn run(
+        &self,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+        args: &[u8],
+    ) -> Result<RunReport, ExecutorError>;
 
     /// [`Self::run`] plus the facts the supervisor observed (D1-C). The default
     /// observes nothing, so an executor written before D1-C keeps working
     /// unchanged; [`SupervisedExecutor`] overrides it.
-    fn run_observed(&self, kind: WorkerKind, limits: &ExecutionLimits, args: &[u8]) -> Result<ObservedRun, ExecutorError> {
+    fn run_observed(
+        &self,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+        args: &[u8],
+    ) -> Result<ObservedRun, ExecutorError> {
         Ok(ObservedRun {
             report: self.run(kind, limits, args)?,
             observed: None,
@@ -339,7 +353,11 @@ pub trait Executor: Send + Sync + fmt::Debug {
     /// default says nothing, so an executor that cannot name its worker
     /// (a test double) writes a version 1 `Attempted` and the verifier lists
     /// the missing identity as a limitation.
-    fn worker_binding(&self, kind: WorkerKind, limits: &ExecutionLimits) -> Option<stack_receipt::WorkerBinding> {
+    fn worker_binding(
+        &self,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+    ) -> Option<stack_receipt::WorkerBinding> {
         let _ = (kind, limits);
         None
     }
@@ -431,8 +449,9 @@ impl SupervisedExecutor {
                 path.display()
             )));
         }
-        let meta = std::fs::metadata(path)
-            .map_err(|e| ExecutorError::WorkerUnavailable(format!("worker path {}: {e}", path.display())))?;
+        let meta = std::fs::metadata(path).map_err(|e| {
+            ExecutorError::WorkerUnavailable(format!("worker path {}: {e}", path.display()))
+        })?;
         let mode = meta.permissions().mode();
         if !meta.is_file() || mode & 0o111 == 0 || mode & 0o002 != 0 {
             return Err(ExecutorError::WorkerUnavailable(format!(
@@ -462,10 +481,13 @@ impl SupervisedExecutor {
             ));
         }
         if config.tokens_per_run == 0 || config.tokens_per_run > 100 {
-            return Err(ExecutorError::WorkerUnavailable("tokens_per_run must be 1..=100".to_owned()));
+            return Err(ExecutorError::WorkerUnavailable(
+                "tokens_per_run must be 1..=100".to_owned(),
+            ));
         }
-        stack_ffi::host_initialize()
-            .map_err(|e| ExecutorError::WorkerUnavailable(format!("host initialization failed: {e:?}")))?;
+        stack_ffi::host_initialize().map_err(|e| {
+            ExecutorError::WorkerUnavailable(format!("host initialization failed: {e:?}"))
+        })?;
         Ok(Self {
             worker,
             worker_sha256,
@@ -555,7 +577,11 @@ impl From<SupervisedExecutor> for SandboxedExecutor {
 }
 
 impl Executor for SupervisedExecutor {
-    fn worker_binding(&self, _kind: WorkerKind, limits: &ExecutionLimits) -> Option<stack_receipt::WorkerBinding> {
+    fn worker_binding(
+        &self,
+        _kind: WorkerKind,
+        limits: &ExecutionLimits,
+    ) -> Option<stack_receipt::WorkerBinding> {
         Some(stack_receipt::WorkerBinding {
             // The digest this executor pinned at construction and that the
             // supervisor re-verifies against the image it executes on every run.
@@ -573,12 +599,22 @@ impl Executor for SupervisedExecutor {
 
     /// Refused: the real executor runs only on behalf of an
     /// [`AuthorizedAction`] (D2-A). Use [`Executor::run_authorized`].
-    fn run(&self, _kind: WorkerKind, _limits: &ExecutionLimits, _args: &[u8]) -> Result<RunReport, ExecutorError> {
+    fn run(
+        &self,
+        _kind: WorkerKind,
+        _limits: &ExecutionLimits,
+        _args: &[u8],
+    ) -> Result<RunReport, ExecutorError> {
         Err(ExecutorError::Refused(NO_AUTHORIZATION.to_owned()))
     }
 
     /// Refused, as [`Self::run`].
-    fn run_observed(&self, _kind: WorkerKind, _limits: &ExecutionLimits, _args: &[u8]) -> Result<ObservedRun, ExecutorError> {
+    fn run_observed(
+        &self,
+        _kind: WorkerKind,
+        _limits: &ExecutionLimits,
+        _args: &[u8],
+    ) -> Result<ObservedRun, ExecutorError> {
         Err(ExecutorError::Refused(NO_AUTHORIZATION.to_owned()))
     }
 
@@ -589,7 +625,8 @@ impl Executor for SupervisedExecutor {
         limits: &ExecutionLimits,
         args: &[u8],
     ) -> Result<RunReport, ExecutorError> {
-        self.run_with_facts(authorization, kind, limits, args, None).map(|(report, _)| report)
+        self.run_with_facts(authorization, kind, limits, args, None)
+            .map(|(report, _)| report)
     }
 
     fn run_observed_authorized(
@@ -634,7 +671,9 @@ impl CancellableExecutor for SupervisedExecutor {
                     if cancel.wait_cancelled(Duration::from_millis(10)) {
                         // The host may not have registered the run yet (a cancel can
                         // beat the spawn): keep asking until it has, or the run ends.
-                        while !finished.load(Ordering::Acquire) && !stack_ffi::supervised_cancel(run_id) {
+                        while !finished.load(Ordering::Acquire)
+                            && !stack_ffi::supervised_cancel(run_id)
+                        {
                             std::thread::sleep(Duration::from_millis(1));
                         }
                         return;
@@ -653,7 +692,8 @@ impl CancellableExecutor for SupervisedExecutor {
 }
 
 /// Why [`SupervisedExecutor`] refuses the methods that name no authorization.
-const NO_AUTHORIZATION: &str = "the supervised executor runs only on behalf of an AuthorizedAction (run_authorized)";
+const NO_AUTHORIZATION: &str =
+    "the supervised executor runs only on behalf of an AuthorizedAction (run_authorized)";
 
 impl SupervisedExecutor {
     fn run_with_facts(
@@ -685,8 +725,16 @@ impl SupervisedExecutor {
             reap_timeout_ns: self.reap_timeout_ns,
         };
         let result = match run_id {
-            Some(id) => stack_ffi::supervised_run_governed_cancellable(authorization, id, &request, &ffi_limits, &mut out),
-            None => stack_ffi::supervised_run_governed(authorization, &request, &ffi_limits, &mut out),
+            Some(id) => stack_ffi::supervised_run_governed_cancellable(
+                authorization,
+                id,
+                &request,
+                &ffi_limits,
+                &mut out,
+            ),
+            None => {
+                stack_ffi::supervised_run_governed(authorization, &request, &ffi_limits, &mut out)
+            }
         };
         let report = result.map_err(|e| ExecutorError::Refused(format!("{e:?}")))?;
         let outcome = outcome_from_report(&report, &out);
@@ -770,7 +818,11 @@ fn outcome_from_report(report: &stack_ffi::SupervisedReport, out: &[u8]) -> RunO
 mod tests {
     use super::*;
 
-    fn ffi_report(outcome: stack_ffi::SupervisedOutcome, exit: stack_ffi::ExitObserved, frame: stack_ffi::FrameStatus) -> stack_ffi::SupervisedReport {
+    fn ffi_report(
+        outcome: stack_ffi::SupervisedOutcome,
+        exit: stack_ffi::ExitObserved,
+        frame: stack_ffi::FrameStatus,
+    ) -> stack_ffi::SupervisedReport {
         stack_ffi::SupervisedReport {
             outcome,
             elapsed_ns: 1,
@@ -789,7 +841,11 @@ mod tests {
     #[test]
     fn a_completion_is_believed_only_with_an_observed_clean_exit_and_one_valid_frame() {
         use stack_ffi::{ExitObserved as E, FrameStatus as F, SupervisedOutcome::Completed};
-        assert!(completed_conditions_hold(&ffi_report(Completed, E::Exited(0), F::Valid)));
+        assert!(completed_conditions_hold(&ffi_report(
+            Completed,
+            E::Exited(0),
+            F::Valid
+        )));
         for (exit, frame) in [
             (E::Exited(3), F::Valid),
             (E::Exited(0), F::Missing),
@@ -799,7 +855,10 @@ mod tests {
             (E::None, F::Valid),
             (E::Exited(0), F::NotRead),
         ] {
-            assert!(!completed_conditions_hold(&ffi_report(Completed, exit, frame)), "{exit:?} {frame:?}");
+            assert!(
+                !completed_conditions_hold(&ffi_report(Completed, exit, frame)),
+                "{exit:?} {frame:?}"
+            );
         }
         let mut late = ffi_report(Completed, E::Exited(0), F::Valid);
         late.deadline_fired = true;
@@ -843,7 +902,13 @@ mod tests {
         use stack_ffi::{ExitObserved as E, FrameStatus as F, SupervisedOutcome::Completed};
         let mut r = ffi_report(Completed, E::Exited(0), F::Valid);
         r.result_length = 3;
-        assert_eq!(outcome_from_report(&r, &[1, 2, 3, 9, 9]), RunOutcome::Completed { exit_code: 0, result: vec![1, 2, 3] });
+        assert_eq!(
+            outcome_from_report(&r, &[1, 2, 3, 9, 9]),
+            RunOutcome::Completed {
+                exit_code: 0,
+                result: vec![1, 2, 3]
+            }
+        );
     }
 
     #[test]
@@ -851,7 +916,10 @@ mod tests {
         use stack_ffi::{ExitObserved as E, FrameStatus as F, SupervisedOutcome::Completed};
         let mut r = ffi_report(Completed, E::Exited(0), F::Valid);
         r.result_length = 99;
-        assert!(matches!(outcome_from_report(&r, &[1, 2, 3]), RunOutcome::Unknown { .. }));
+        assert!(matches!(
+            outcome_from_report(&r, &[1, 2, 3]),
+            RunOutcome::Unknown { .. }
+        ));
     }
 
     #[test]
@@ -859,13 +927,30 @@ mod tests {
         use stack_ffi::{ExitObserved as E, FrameStatus as F, SupervisedOutcome as O};
         // Even with the evidence a completion would carry, every other outcome keeps its own ending.
         for outcome in [
-            O::TimedOut, O::Crashed, O::SeccompViolation, O::ExitedNonZero, O::ResultMissing, O::ResultOversized, O::ResourceLimit,
-            O::SpawnFailed, O::SupervisorError, O::InvalidLimits, O::SigchldIgnored, O::Terminated, O::TerminationUnconfirmed,
+            O::TimedOut,
+            O::Crashed,
+            O::SeccompViolation,
+            O::ExitedNonZero,
+            O::ResultMissing,
+            O::ResultOversized,
+            O::ResourceLimit,
+            O::SpawnFailed,
+            O::SupervisorError,
+            O::InvalidLimits,
+            O::SigchldIgnored,
+            O::Terminated,
+            O::TerminationUnconfirmed,
             O::Unrecognized(7),
         ] {
             let mut r = ffi_report(outcome, E::Exited(0), F::Valid);
             r.result_length = 3;
-            assert!(!matches!(outcome_from_report(&r, &[1, 2, 3]), RunOutcome::Completed { .. }), "{outcome:?}");
+            assert!(
+                !matches!(
+                    outcome_from_report(&r, &[1, 2, 3]),
+                    RunOutcome::Completed { .. }
+                ),
+                "{outcome:?}"
+            );
         }
     }
 
@@ -874,13 +959,27 @@ mod tests {
         use stack_ffi::{ExitObserved as E, FrameStatus as F, SupervisedOutcome as O};
         use stack_receipt::{ExitObserved as RE, FrameStatus as RF};
         let o = receipt_observed(&ffi_report(O::TimedOut, E::KilledBySupervisor(9), F::Valid));
-        assert_eq!((o.exit, o.frame), (RE::KilledBySupervisor { signal: 9 }, RF::Valid));
-        let o = receipt_observed(&ffi_report(O::TerminationUnconfirmed, E::Unreaped, F::NotRead));
+        assert_eq!(
+            (o.exit, o.frame),
+            (RE::KilledBySupervisor { signal: 9 }, RF::Valid)
+        );
+        let o = receipt_observed(&ffi_report(
+            O::TerminationUnconfirmed,
+            E::Unreaped,
+            F::NotRead,
+        ));
         assert_eq!((o.exit, o.frame), (RE::Unreaped, RF::NotRead));
         let o = receipt_observed(&ffi_report(O::Crashed, E::Signaled(11), F::Conflicting));
-        assert_eq!((o.exit, o.frame), (RE::Signaled { signal: 11 }, RF::Conflicting));
+        assert_eq!(
+            (o.exit, o.frame),
+            (RE::Signaled { signal: 11 }, RF::Conflicting)
+        );
         // A code this crate has no name for is never read as a success.
-        let o = receipt_observed(&ffi_report(O::Completed, E::Unrecognized(99), F::Unrecognized(99)));
+        let o = receipt_observed(&ffi_report(
+            O::Completed,
+            E::Unrecognized(99),
+            F::Unrecognized(99),
+        ));
         assert_eq!((o.exit, o.frame), (RE::NotObserved, RF::NotRead));
         assert!(!o.supports_completed());
     }
@@ -897,7 +996,10 @@ mod tests {
     #[test]
     fn a_zero_address_space_is_refused_and_the_default_is_bounded() {
         let mut l = ExecutionLimits::with_deadline_ns(1);
-        assert_eq!(l.address_space_bytes, ExecutionLimits::DEFAULT_ADDRESS_SPACE_BYTES);
+        assert_eq!(
+            l.address_space_bytes,
+            ExecutionLimits::DEFAULT_ADDRESS_SPACE_BYTES
+        );
         assert_eq!(ExecutionLimits::DEFAULT_ADDRESS_SPACE_BYTES, 4 << 30);
         assert_eq!(l.validate(), Ok(()));
         l.address_space_bytes = 0;
@@ -909,7 +1011,10 @@ mod tests {
     #[test]
     fn limits_are_bounded() {
         assert_eq!(ExecutionLimits::with_deadline_ns(1).validate(), Ok(()));
-        assert_eq!(ExecutionLimits::with_deadline_ns(0).validate(), Err(LimitsError::Deadline));
+        assert_eq!(
+            ExecutionLimits::with_deadline_ns(0).validate(),
+            Err(LimitsError::Deadline)
+        );
         assert_eq!(
             ExecutionLimits::with_deadline_ns(MAX_DEADLINE_NS + 1).validate(),
             Err(LimitsError::Deadline)

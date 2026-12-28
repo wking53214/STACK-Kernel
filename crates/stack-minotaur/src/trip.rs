@@ -219,9 +219,7 @@ impl fmt::Display for TripKind {
                 "state space exhausted ({tracked} states tracked, untracked limit {limit})"
             ),
             Self::Halted => f.write_str("thread halted; operator reset required"),
-            Self::StaleGuard => {
-                f.write_str("stale guard; unwind to the root holder of the thread")
-            }
+            Self::StaleGuard => f.write_str("stale guard; unwind to the root holder of the thread"),
             Self::LifetimeBudgetExhausted { limit } => {
                 write!(f, "lifetime step budget exhausted (limit {limit})")
             }

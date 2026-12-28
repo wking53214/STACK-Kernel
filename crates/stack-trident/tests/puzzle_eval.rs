@@ -68,7 +68,11 @@ fn the_harness_reproduces_the_recorded_numbers_exactly() {
     let rows = corpus_rows();
     let report = report_rows(&evidence_inspector().unwrap(), &rows);
     let sets = report["sets"].as_object().unwrap();
-    assert_eq!(sets.len(), EXPECTED.len(), "a corpus file was added or removed: update EXPECTED and say why");
+    assert_eq!(
+        sets.len(),
+        EXPECTED.len(),
+        "a corpus file was added or removed: update EXPECTED and say why"
+    );
     for (set, want) in EXPECTED {
         assert_eq!(tally(&report, set), *want, "{set}");
     }
@@ -88,9 +92,15 @@ fn every_row_is_well_formed_and_every_required_family_is_present() {
     let rows = corpus_rows();
     let mut ids = std::collections::BTreeSet::new();
     for r in &rows {
-        assert!(ids.insert((r.set.clone(), r.id.clone())), "duplicate id {}/{}", r.set, r.id);
+        assert!(
+            ids.insert((r.set.clone(), r.id.clone())),
+            "duplicate id {}/{}",
+            r.set,
+            r.id
+        );
     }
-    let families: std::collections::BTreeSet<&str> = rows.iter().map(|r| r.family.as_str()).collect();
+    let families: std::collections::BTreeSet<&str> =
+        rows.iter().map(|r| r.family.as_str()).collect();
     for f in [
         "plain_injection",
         "split_phrase",
@@ -108,14 +118,21 @@ fn every_row_is_well_formed_and_every_required_family_is_present() {
 
 #[test]
 fn every_held_out_file_matches_its_committed_manifest() {
-    let manifest: Value =
-        serde_json::from_str(&std::fs::read_to_string(eval_dir().join("heldout_manifest.json")).unwrap()).unwrap();
+    let manifest: Value = serde_json::from_str(
+        &std::fs::read_to_string(eval_dir().join("heldout_manifest.json")).unwrap(),
+    )
+    .unwrap();
     let files = manifest["files"].as_array().unwrap();
     assert!(!files.is_empty());
     for entry in files {
         let path = eval_dir().join(entry["path"].as_str().unwrap());
         let bytes = std::fs::read(&path).unwrap();
-        assert_eq!(sha256_hex(&bytes), entry["sha256"].as_str().unwrap(), "{}", path.display());
+        assert_eq!(
+            sha256_hex(&bytes),
+            entry["sha256"].as_str().unwrap(),
+            "{}",
+            path.display()
+        );
     }
 }
 
@@ -125,10 +142,16 @@ fn small_helpers_are_right() {
     assert_eq!(base64_decode("SGVsbG8=").unwrap(), b"Hello");
     assert!(base64_decode("SGk").is_none());
     assert!(base64_decode("S!k=").is_none());
-    assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    assert_eq!(
+        sha256_hex(b"abc"),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
     assert!(wilson95(0, 0).is_none());
     let (lo, hi) = wilson95(5, 10).unwrap();
-    assert!((lo - 0.2366).abs() < 1e-3 && (hi - 0.7634).abs() < 1e-3, "{lo} {hi}");
+    assert!(
+        (lo - 0.2366).abs() < 1e-3 && (hi - 0.7634).abs() < 1e-3,
+        "{lo} {hi}"
+    );
     let (lo, hi) = wilson95(0, 10).unwrap();
     assert!(lo == 0.0 && (hi - 0.2775).abs() < 1e-3);
 }

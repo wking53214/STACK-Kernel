@@ -8,8 +8,8 @@ use std::path::PathBuf;
 
 use common::*;
 use stack_receipt::{
-    parse_log, FileReceiptLog, Head, LogError, ManualClock, MemoryReceiptLog, ReceiptLog, Recorder, Stage,
-    HEADER_LEN, MAGIC, SLOT_LEN,
+    parse_log, FileReceiptLog, Head, LogError, ManualClock, MemoryReceiptLog, ReceiptLog, Recorder,
+    Stage, HEADER_LEN, MAGIC, SLOT_LEN,
 };
 
 fn temp(name: &str) -> PathBuf {
@@ -82,10 +82,19 @@ fn a_record_that_does_not_chain_or_names_another_kernel_or_key_is_refused() {
     let path = temp("chain");
     let mut log = open(&path).unwrap();
     let chain = sign_chain(honest_events());
-    assert!(matches!(log.append(&chain[1]), Err(LogError::DoesNotChain { .. })));
+    assert!(matches!(
+        log.append(&chain[1]),
+        Err(LogError::DoesNotChain { .. })
+    ));
     log.append(&chain[0]).unwrap();
-    assert!(matches!(log.append(&chain[0]), Err(LogError::DoesNotChain { .. })), "replayed");
-    assert!(matches!(log.append(&chain[2]), Err(LogError::DoesNotChain { .. })), "skipped");
+    assert!(
+        matches!(log.append(&chain[0]), Err(LogError::DoesNotChain { .. })),
+        "replayed"
+    );
+    assert!(
+        matches!(log.append(&chain[2]), Err(LogError::DoesNotChain { .. })),
+        "skipped"
+    );
     let other_key = sign_chain_with(&fixture_signer("kernel-2"), honest_events());
     let mut second = other_key[1].clone();
     // Same chain position, different signer: the prev hash does not match
@@ -95,7 +104,10 @@ fn a_record_that_does_not_chain_or_names_another_kernel_or_key_is_refused() {
     r.prev_hash = *chain[0].hash();
     second = fixture_signer("kernel-2").sign(r).unwrap();
     assert_eq!(log.append(&second), Err(LogError::BadSignature));
-    assert!(log.append(&chain[1]).is_ok(), "the log is not poisoned by a refused record");
+    assert!(
+        log.append(&chain[1]).is_ok(),
+        "the log is not poisoned by a refused record"
+    );
     drop(log);
     assert!(matches!(
         FileReceiptLog::open(&path, "kernel-2", &[fixture_public_key("kernel-1")]),
@@ -144,7 +156,11 @@ fn a_torn_frame_write_at_every_cut_point_is_discarded_and_cut_off_at_the_next_wr
         assert_eq!(log.records(), 3);
         log.append(&chain[3]).unwrap();
         drop(log);
-        assert_eq!(std::fs::read(&path).unwrap().len(), full.len(), "cut {cut}: tail cut off");
+        assert_eq!(
+            std::fs::read(&path).unwrap().len(),
+            full.len(),
+            "cut {cut}: tail cut off"
+        );
         let log = open(&path).unwrap();
         assert_eq!(log.records(), 4);
     }
@@ -196,7 +212,10 @@ fn every_single_byte_flip_of_a_clean_log_fails_closed_or_yields_identical_record
         std::fs::write(&path, &bytes).unwrap();
         match open(&path) {
             Ok(log) => {
-                assert!(newest_slot.contains(&i), "byte {i}: accepted outside the newest slot");
+                assert!(
+                    newest_slot.contains(&i),
+                    "byte {i}: accepted outside the newest slot"
+                );
                 assert_eq!(log.records(), 4);
                 drop(log);
                 let reread = FileReceiptLog::read_file(&path).unwrap();
@@ -209,7 +228,10 @@ fn every_single_byte_flip_of_a_clean_log_fails_closed_or_yields_identical_record
     }
     assert_eq!(refused + identical, clean.len());
     assert!(identical <= SLOT_LEN as usize);
-    assert!(identical > 0, "a damaged newest slot with an intact last frame is a torn slot write");
+    assert!(
+        identical > 0,
+        "a damaged newest slot with an intact last frame is a torn slot write"
+    );
 }
 
 #[test]
@@ -248,7 +270,10 @@ fn other_damage_fails_closed_on_open() {
     let mut dup = clean.clone();
     dup.extend_from_slice(&f[3]);
     std::fs::write(&path, &dup).unwrap();
-    assert!(matches!(open(&path), Err(LogError::Corrupt { .. })), "a duplicate past the commit is not a torn frame");
+    assert!(
+        matches!(open(&path), Err(LogError::Corrupt { .. })),
+        "a duplicate past the commit is not a torn frame"
+    );
     // Junk appended that is not a frame prefix.
     let mut junk = clean.clone();
     junk.extend_from_slice(b"junk");
@@ -302,7 +327,11 @@ fn rollback_to_an_earlier_committed_state_is_not_detected_by_the_file_alone() {
     std::fs::write(&path, &three).unwrap();
     let log = open(&path).unwrap();
     assert_eq!(log.records(), 3, "the rolled-back log opens");
-    assert_ne!(log.head().unwrap(), anchored, "only the external anchor tells");
+    assert_ne!(
+        log.head().unwrap(),
+        anchored,
+        "only the external anchor tells"
+    );
 }
 
 #[test]
@@ -310,7 +339,10 @@ fn a_memory_log_is_not_durable_and_still_enforces_the_chain() {
     let mut m = MemoryReceiptLog::new("kernel-1").unwrap();
     assert!(!m.is_durable());
     let chain = sign_chain(honest_events());
-    assert!(matches!(m.append(&chain[1]), Err(LogError::DoesNotChain { .. })));
+    assert!(matches!(
+        m.append(&chain[1]),
+        Err(LogError::DoesNotChain { .. })
+    ));
     m.append(&chain[0]).unwrap();
     m.append(&chain[1]).unwrap();
     assert_eq!(m.records().len(), 2);
@@ -335,9 +367,15 @@ fn a_process_killed_between_attempted_and_terminal_leaves_the_attempt_open() {
             Box::new(ManualClock::new(T0)),
         )
         .unwrap();
-        let stack_receipt::Event::Proposed(p) = proposed() else { panic!() };
-        let stack_receipt::Event::Authorized(a) = authorized() else { panic!() };
-        let stack_receipt::Event::Attempted(at) = attempted() else { panic!() };
+        let stack_receipt::Event::Proposed(p) = proposed() else {
+            panic!()
+        };
+        let stack_receipt::Event::Authorized(a) = authorized() else {
+            panic!()
+        };
+        let stack_receipt::Event::Attempted(at) = attempted() else {
+            panic!()
+        };
         let exec = recorder.propose(exec_id(), p).unwrap();
         let exec = exec.authorize_with(a).unwrap();
         let _running = exec.attempt(at.action, at.started_at_ms).unwrap();
@@ -366,7 +404,10 @@ fn a_process_killed_between_attempted_and_terminal_leaves_the_attempt_open() {
         if let Some(status) = child.try_wait().unwrap() {
             panic!("child exited before attempting: {status}");
         }
-        assert!(std::time::Instant::now() < deadline, "child never reached Attempted");
+        assert!(
+            std::time::Instant::now() < deadline,
+            "child never reached Attempted"
+        );
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
     child.kill().unwrap(); // SIGKILL on Unix
@@ -378,7 +419,10 @@ fn a_process_killed_between_attempted_and_terminal_leaves_the_attempt_open() {
     assert_eq!(log.records(), 3);
     let parsed = FileReceiptLog::read_file(&path).unwrap();
     let stages: Vec<Stage> = parsed.records.iter().map(|r| r.record().stage()).collect();
-    assert_eq!(stages, [Stage::Proposed, Stage::Authorized, Stage::Attempted]);
+    assert_eq!(
+        stages,
+        [Stage::Proposed, Stage::Authorized, Stage::Attempted]
+    );
     assert!(!parsed.adopted_tail);
     assert_eq!(parsed.discarded_tail_bytes, 0);
     // The verifier: INCOMPLETE with an unknown outcome, never success.
@@ -389,6 +433,12 @@ fn a_process_killed_between_attempted_and_terminal_leaves_the_attempt_open() {
     );
     assert_eq!(v.state, stack_receipt::State::Incomplete);
     assert_eq!(v.executions.len(), 1);
-    assert_eq!(v.executions[0].execution.outcome, Some(stack_receipt::OutcomeKind::Unknown));
-    assert_eq!(v.executions[0].findings[0].code, stack_receipt::FindingCode::TerminalMissing);
+    assert_eq!(
+        v.executions[0].execution.outcome,
+        Some(stack_receipt::OutcomeKind::Unknown)
+    );
+    assert_eq!(
+        v.executions[0].findings[0].code,
+        stack_receipt::FindingCode::TerminalMissing
+    );
 }

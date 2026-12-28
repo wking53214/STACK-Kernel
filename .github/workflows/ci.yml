@@ -133,7 +133,12 @@ jobs:
       - name: Test the workspace without the ANC crates
         run: |
           cargo test --workspace --locked --no-fail-fast --exclude stack-anc-harness --exclude stack-anc-ceiling \
-            --exclude stack-anc-adaptive --exclude stack-anc-pipeline
+            --exclude stack-anc-adaptive --exclude stack-anc-pipeline \
+            -- --skip rt_driver_default_config_misses_no_phases
+      # This test measures real elapsed time, so it runs alone. Beside the other driver tests, or on a busy
+      # machine, it misses its bound with no code change. Same bounds, still blocking.
+      - name: Test the driver timing bound with nothing else running
+        run: cargo test -p stack-greenwave --locked --test redteam -- --exact rt_driver_default_config_misses_no_phases
 
   p3-2:
     # The crate that reads governed limits and emits trap events.

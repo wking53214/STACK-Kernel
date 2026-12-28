@@ -11,7 +11,9 @@ mod common;
 
 use common::*;
 use serde_json::{json, Value};
-use stack_admission::{execution_binding, ExecutionLimits, KernelPolicy, RefusalReason, Stage, WorkerKind};
+use stack_admission::{
+    execution_binding, ExecutionLimits, KernelPolicy, RefusalReason, Stage, WorkerKind,
+};
 use stack_authority::AuthzError;
 use stack_trident::canonical::to_canonical_bytes;
 use stack_trident::TridentConfig;
@@ -88,10 +90,18 @@ fn one_capability_no_longer_covers_requests_that_differ_in_their_arguments() {
     let p = bound_policy();
     let h = Builder::new(dir.path()).policy(p.clone()).start();
     let case = all_pass();
-    let cap = bound_cap(&case, &json!({"target": "a"}), WorkerKind::ReturnBytes, &p.limits);
+    let cap = bound_cap(
+        &case,
+        &json!({"target": "a"}),
+        WorkerKind::ReturnBytes,
+        &p.limits,
+    );
     let r = h.refusal(with_args(&case, &cap, json!({"target": "b"})));
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::ArgsMismatch));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::ArgsMismatch)
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0, "nothing ran");
 }
@@ -106,7 +116,10 @@ fn a_capability_bound_to_another_worker_kind_is_refused() {
     let cap = bound_cap(&case, &Value::Null, WorkerKind::SpinForever, &p.limits);
     let r = h.refusal(with_args(&case, &cap, Value::Null));
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::WorkerMismatch));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::WorkerMismatch)
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0);
 }
@@ -123,7 +136,10 @@ fn a_capability_bound_to_other_limits_is_refused() {
     let cap = bound_cap(&case, &Value::Null, WorkerKind::ReturnBytes, &other);
     let r = h.refusal(with_args(&case, &cap, Value::Null));
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::LimitsMismatch));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::LimitsMismatch)
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0);
 }
@@ -137,7 +153,10 @@ fn an_unbound_capability_is_refused_when_the_policy_requires_a_binding() {
     payload["args"] = Value::Null;
     let r = h.refusal(payload);
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::ExecutionBindingRequired));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::ExecutionBindingRequired)
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0);
 }
@@ -165,7 +184,10 @@ fn a_refused_binding_leaves_a_one_time_capability_unspent() {
     let args = json!({"target": "a"});
     let cap = bound_cap(&case, &args, WorkerKind::ReturnBytes, &p.limits);
     let refused = h.refusal(with_args(&case, &cap, json!({"target": "b"})));
-    assert_eq!(refused.reason, RefusalReason::Authorization(AuthzError::ArgsMismatch));
+    assert_eq!(
+        refused.reason,
+        RefusalReason::Authorization(AuthzError::ArgsMismatch)
+    );
     // The mismatch was found before the use was recorded: the same capability, with the arguments it
     // names, in a fresh envelope, still works.
     let r = h.process(with_args(&case, &cap, args));

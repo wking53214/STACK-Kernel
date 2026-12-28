@@ -106,15 +106,24 @@ mod tests {
         let base = TransmissionConfig::default();
         let cases = [
             (
-                TransmissionConfig { max_in_flight: 0, ..base },
+                TransmissionConfig {
+                    max_in_flight: 0,
+                    ..base
+                },
                 ConfigError::Zero("max_in_flight"),
             ),
             (
-                TransmissionConfig { max_waiting_engagers: 0, ..base },
+                TransmissionConfig {
+                    max_waiting_engagers: 0,
+                    ..base
+                },
                 ConfigError::Zero("max_waiting_engagers"),
             ),
             (
-                TransmissionConfig { max_engage_wait: Duration::ZERO, ..base },
+                TransmissionConfig {
+                    max_engage_wait: Duration::ZERO,
+                    ..base
+                },
                 ConfigError::WaitOutOfRange("max_engage_wait"),
             ),
             (

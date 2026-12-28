@@ -16,8 +16,8 @@ use serde_json::Value;
 use stack_admission::{execution_binding, KernelPolicy, RefusalReason, Stage, WorkerKind};
 use stack_authority::AuthzError;
 use stack_lending_exception::{
-    issued_from_record, policy_entry, reconcile_issuance, used_from_receipts, verify_exception, ExceptionRecord, IssuanceFinding,
-    NotApproved, OPERATION, WORKER,
+    issued_from_record, policy_entry, reconcile_issuance, used_from_receipts, verify_exception,
+    ExceptionRecord, IssuanceFinding, NotApproved, OPERATION, WORKER,
 };
 use stack_receipt::Event;
 
@@ -37,13 +37,23 @@ fn exception_policy() -> KernelPolicy {
 }
 
 fn record(application: &str, reason: &str) -> ExceptionRecord {
-    ExceptionRecord::new(application, "REGB-ADVERSE-ACTION-REASON", reason, "officer-17").unwrap()
+    ExceptionRecord::new(
+        application,
+        "REGB-ADVERSE-ACTION-REASON",
+        reason,
+        "officer-17",
+    )
+    .unwrap()
 }
 
 /// A capability for exactly `approved`, bound to the digest of its arguments.
 fn cap_for(case: &Value, approved: &ExceptionRecord, p: &KernelPolicy) -> Vec<u8> {
     let mut spec = CapSpec::for_case(case, OPERATION, &approved.resource());
-    spec.binding = Some(execution_binding(&approved.canonical_args().unwrap(), WORKER, &p.limits));
+    spec.binding = Some(execution_binding(
+        &approved.canonical_args().unwrap(),
+        WORKER,
+        &p.limits,
+    ));
     spec.issue()
 }
 
@@ -79,7 +89,10 @@ fn the_approved_record_is_admitted_run_and_recorded_with_the_digest_of_its_argum
     assert_eq!(attempts.len(), 1);
     assert_eq!(attempts[0].operation, OPERATION);
     assert_eq!(attempts[0].resource, approved.resource());
-    assert_eq!(attempts[0].argument_digest.to_hex(), hex::encode(approved.args_digest().unwrap()));
+    assert_eq!(
+        attempts[0].argument_digest.to_hex(),
+        hex::encode(approved.args_digest().unwrap())
+    );
 }
 
 #[test]
@@ -95,7 +108,10 @@ fn a_record_that_differs_from_the_one_approved_is_refused_and_nothing_runs() {
     let swapped = record(APP, OTHER_REASON);
     let r = h.refusal(request(&case, &cap, &swapped));
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::ArgsMismatch));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::ArgsMismatch)
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs.load(Ordering::SeqCst), 0);
 }
@@ -111,7 +127,10 @@ fn the_capability_cannot_be_moved_to_another_application() {
     let other = record(OTHER_APP, REASON);
     let r = h.refusal(request(&case, &cap, &other));
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::ResourceDenied));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::ResourceDenied)
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs.load(Ordering::SeqCst), 0);
 }
@@ -128,7 +147,10 @@ fn a_request_with_no_arguments_is_refused_when_the_capability_binds_them() {
     let payload = payload_with(&case, &cap, OPERATION, &approved.resource());
     let r = h.refusal(payload);
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::ArgsMismatch));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::ArgsMismatch)
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs.load(Ordering::SeqCst), 0);
 }
@@ -162,7 +184,10 @@ fn a_kernel_whose_policy_does_not_list_the_operation_refuses_it() {
 
     let r = h.refusal(request(&case, &cap, &approved));
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::UnknownOperation(OPERATION.to_owned()));
+    assert_eq!(
+        r.reason,
+        RefusalReason::UnknownOperation(OPERATION.to_owned())
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs.load(Ordering::SeqCst), 0);
 }
@@ -178,9 +203,17 @@ fn expectations() -> stack_receipt::Expectations<'static> {
 }
 
 /// A capability for `approved` and the id it carries.
-fn cap_with_id(case: &Value, approved: &ExceptionRecord, p: &KernelPolicy) -> (Vec<u8>, String, String) {
+fn cap_with_id(
+    case: &Value,
+    approved: &ExceptionRecord,
+    p: &KernelPolicy,
+) -> (Vec<u8>, String, String) {
     let mut spec = CapSpec::for_case(case, OPERATION, &approved.resource());
-    spec.binding = Some(execution_binding(&approved.canonical_args().unwrap(), WORKER, &p.limits));
+    spec.binding = Some(execution_binding(
+        &approved.canonical_args().unwrap(),
+        WORKER,
+        &p.limits,
+    ));
     let (id, issuer) = (spec.cap_id.clone(), spec.issuer_id.clone());
     (spec.issue(), id, issuer)
 }
@@ -204,7 +237,13 @@ fn approved_run(label: &str) -> (Harness, TempDir, ExceptionRecord, String, Stri
 #[test]
 fn the_lender_accepts_the_genuine_receipt_and_learns_which_capability_authorized_it() {
     let (h, _dir, approved, cap_id, issuer) = approved_run("lend-verify-ok");
-    let got = verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &approved).unwrap();
+    let got = verify_exception(
+        &receipt_bytes(&h),
+        &receipt_trust(),
+        &expectations(),
+        &approved,
+    )
+    .unwrap();
     assert_eq!(got.cap_id, cap_id);
     assert_eq!(got.issuer_id, issuer);
 }
@@ -216,7 +255,13 @@ fn a_receipt_for_one_record_does_not_vouch_for_another() {
     let other_app = record(OTHER_APP, REASON);
     for other in [other_reason, other_app] {
         assert_eq!(
-            verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &other).unwrap_err(),
+            verify_exception(
+                &receipt_bytes(&h),
+                &receipt_trust(),
+                &expectations(),
+                &other
+            )
+            .unwrap_err(),
             NotApproved::NotFound
         );
     }
@@ -259,7 +304,13 @@ fn a_log_from_a_kernel_the_lender_did_not_expect_is_not_accepted() {
         ..stack_receipt::Expectations::default()
     };
     assert_eq!(
-        verify_exception(&receipt_bytes(&h), &receipt_trust(), &expect_other, &approved).unwrap_err(),
+        verify_exception(
+            &receipt_bytes(&h),
+            &receipt_trust(),
+            &expect_other,
+            &approved
+        )
+        .unwrap_err(),
         NotApproved::LogNotVerified("Rejected".to_owned())
     );
 }
@@ -274,9 +325,18 @@ fn a_refused_request_leaves_no_receipt_that_vouches_for_the_approved_record() {
     let (cap, _, _) = cap_with_id(&case, &approved, &p);
     // Presented with different arguments than the capability bound: refused, and recorded as refused.
     let r = h.refusal(request(&case, &cap, &record(APP, OTHER_REASON)));
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::ArgsMismatch));
     assert_eq!(
-        verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &approved).unwrap_err(),
+        r.reason,
+        RefusalReason::Authorization(AuthzError::ArgsMismatch)
+    );
+    assert_eq!(
+        verify_exception(
+            &receipt_bytes(&h),
+            &receipt_trust(),
+            &expectations(),
+            &approved
+        )
+        .unwrap_err(),
         NotApproved::NotFound
     );
 }
@@ -290,13 +350,26 @@ fn an_attempt_whose_worker_crashed_is_not_accepted_as_recorded() {
     let case = all_pass();
     let approved = record(APP, REASON);
     let mut spec = CapSpec::for_case(&case, OPERATION, &approved.resource());
-    spec.binding = Some(execution_binding(&approved.canonical_args().unwrap(), WorkerKind::Crash, &p.limits));
+    spec.binding = Some(execution_binding(
+        &approved.canonical_args().unwrap(),
+        WorkerKind::Crash,
+        &p.limits,
+    ));
     let cap = spec.issue();
     let result = h.process(request(&case, &cap, &approved));
-    assert!(!result.is_success(), "a crashed worker must not be a success: {result:?}");
+    assert!(
+        !result.is_success(),
+        "a crashed worker must not be a success: {result:?}"
+    );
     assert_eq!(h.runs.load(Ordering::SeqCst), 1, "it was attempted");
     assert_eq!(
-        verify_exception(&receipt_bytes(&h), &receipt_trust(), &expectations(), &approved).unwrap_err(),
+        verify_exception(
+            &receipt_bytes(&h),
+            &receipt_trust(),
+            &expectations(),
+            &approved
+        )
+        .unwrap_err(),
         NotApproved::NotCompleted
     );
 }
@@ -311,7 +384,10 @@ fn issued_line(cap_id: &str, digest_hex: &str, operation: &str) -> String {
 fn a_used_capability_that_the_issuer_recorded_reconciles_cleanly() {
     let (h, _dir, approved, cap_id, _) = approved_run("lend-issued-ok");
     let log = receipt_bytes(&h);
-    let digest = verify_exception(&log, &receipt_trust(), &expectations(), &approved).unwrap().cap_digest.to_hex();
+    let digest = verify_exception(&log, &receipt_trust(), &expectations(), &approved)
+        .unwrap()
+        .cap_digest
+        .to_hex();
     let used = used_from_receipts(&log, &receipt_trust(), &expectations()).unwrap();
     assert_eq!(used.len(), 1);
     let issued = issued_from_record(&issued_line(&cap_id, &digest, OPERATION));
@@ -332,7 +408,10 @@ fn a_slip_the_issuer_signed_that_differs_from_the_one_the_kernel_used_is_an_alar
     let (h, _dir, _approved, cap_id, _) = approved_run("lend-issued-differs");
     let used = used_from_receipts(&receipt_bytes(&h), &receipt_trust(), &expectations()).unwrap();
     let other = "00".repeat(32);
-    let found = reconcile_issuance(&issued_from_record(&issued_line(&cap_id, &other, OPERATION)), &used);
+    let found = reconcile_issuance(
+        &issued_from_record(&issued_line(&cap_id, &other, OPERATION)),
+        &used,
+    );
     assert_eq!(found, vec![IssuanceFinding::DigestDiffers { cap_id }]);
 }
 
@@ -340,9 +419,15 @@ fn a_slip_the_issuer_signed_that_differs_from_the_one_the_kernel_used_is_an_alar
 fn a_slip_issued_for_another_operation_does_not_count_as_issued_here() {
     let (h, _dir, approved, cap_id, _) = approved_run("lend-issued-other-op");
     let log = receipt_bytes(&h);
-    let digest = verify_exception(&log, &receipt_trust(), &expectations(), &approved).unwrap().cap_digest.to_hex();
+    let digest = verify_exception(&log, &receipt_trust(), &expectations(), &approved)
+        .unwrap()
+        .cap_digest
+        .to_hex();
     let used = used_from_receipts(&log, &receipt_trust(), &expectations()).unwrap();
-    let found = reconcile_issuance(&issued_from_record(&issued_line(&cap_id, &digest, "zts.release")), &used);
+    let found = reconcile_issuance(
+        &issued_from_record(&issued_line(&cap_id, &digest, "zts.release")),
+        &used,
+    );
     assert_eq!(found, vec![IssuanceFinding::UsedNotIssued { cap_id }]);
 }
 

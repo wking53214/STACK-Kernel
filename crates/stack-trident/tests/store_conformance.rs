@@ -14,10 +14,15 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common::conformance::replay_store_conformance;
 use stack_trident::store::{ACCEPT_RECORD_LEN, HEADER_LEN};
-use stack_trident::{AcceptRecord, FileStore, Fingerprint, MemoryStore, Nonce, ReplayStore, StoreError};
+use stack_trident::{
+    AcceptRecord, FileStore, Fingerprint, MemoryStore, Nonce, ReplayStore, StoreError,
+};
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("stack-trident-conformance-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "stack-trident-conformance-{}-{name}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -70,15 +75,34 @@ fn file_store_conflicts_survive_a_restart_and_a_compaction() {
     s.raise_epoch_floor(AT + 100).unwrap();
     drop(s);
     let mut s = reopen(&path);
-    assert!(is_conflict(s.commit(&rec(6, 1, AT + 100))), "nonce forgotten on restart");
-    assert!(is_conflict(s.commit(&rec(5, 2, AT + 100))), "sequence forgotten on restart");
-    assert!(is_conflict(s.commit(&rec(6, 2, AT + 99))), "epoch floor forgotten on restart");
+    assert!(
+        is_conflict(s.commit(&rec(6, 1, AT + 100))),
+        "nonce forgotten on restart"
+    );
+    assert!(
+        is_conflict(s.commit(&rec(5, 2, AT + 100))),
+        "sequence forgotten on restart"
+    );
+    assert!(
+        is_conflict(s.commit(&rec(6, 2, AT + 99))),
+        "epoch floor forgotten on restart"
+    );
     s.compact(AT + 1).unwrap();
     drop(s);
     let mut s = reopen(&path);
-    assert_eq!(s.load().unwrap().epoch_floor_ms, AT + 100, "compaction dropped the floor");
-    assert!(is_conflict(s.commit(&rec(6, 1, AT + 100))), "compaction dropped a live nonce");
-    assert!(is_conflict(s.commit(&rec(5, 2, AT + 100))), "compaction dropped a sequence");
+    assert_eq!(
+        s.load().unwrap().epoch_floor_ms,
+        AT + 100,
+        "compaction dropped the floor"
+    );
+    assert!(
+        is_conflict(s.commit(&rec(6, 1, AT + 100))),
+        "compaction dropped a live nonce"
+    );
+    assert!(
+        is_conflict(s.commit(&rec(5, 2, AT + 100))),
+        "compaction dropped a sequence"
+    );
     s.commit(&rec(6, 2, AT + 100)).unwrap();
 }
 
@@ -103,9 +127,16 @@ fn file_store_torn_tail_record_is_not_consumed() {
     torn.extend_from_slice(&after_two[after_one.len()..after_one.len() + ACCEPT_RECORD_LEN / 2]);
     std::fs::write(&path, &torn).unwrap();
     let mut s = reopen(&path);
-    assert!(is_conflict(s.commit(&rec(2, 1, AT + 2))), "acknowledged nonce lost");
-    assert!(is_conflict(s.commit(&rec(1, 3, AT + 2))), "acknowledged sequence lost");
-    s.commit(&rec(2, 2, AT + 1)).expect("a torn, unacknowledged record must not be consumed");
+    assert!(
+        is_conflict(s.commit(&rec(2, 1, AT + 2))),
+        "acknowledged nonce lost"
+    );
+    assert!(
+        is_conflict(s.commit(&rec(1, 3, AT + 2))),
+        "acknowledged sequence lost"
+    );
+    s.commit(&rec(2, 2, AT + 1))
+        .expect("a torn, unacknowledged record must not be consumed");
 }
 
 /// A crash between syncing a record and writing its header slot leaves a
@@ -126,7 +157,13 @@ fn file_store_torn_header_slot_record_is_consumed() {
     }
     std::fs::write(&path, &bytes).unwrap();
     let mut s = reopen(&path);
-    assert!(is_conflict(s.commit(&rec(2, 1, AT + 1))), "adopted record's nonce not consumed");
-    assert!(is_conflict(s.commit(&rec(1, 2, AT + 1))), "adopted record's sequence not consumed");
+    assert!(
+        is_conflict(s.commit(&rec(2, 1, AT + 1))),
+        "adopted record's nonce not consumed"
+    );
+    assert!(
+        is_conflict(s.commit(&rec(1, 2, AT + 1))),
+        "adopted record's sequence not consumed"
+    );
     s.commit(&rec(2, 2, AT + 1)).unwrap();
 }

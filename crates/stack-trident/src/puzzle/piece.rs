@@ -118,9 +118,14 @@ fn decode_hex_vec(s: &str) -> Option<Vec<u8>> {
         _ => None,
     };
     b.chunks(2)
-        .map(|p| match (p.first().and_then(|c| nib(*c)), p.get(1).and_then(|c| nib(*c))) {
-            (Some(hi), Some(lo)) => Some((hi << 4) | lo),
-            _ => None,
+        .map(|p| {
+            match (
+                p.first().and_then(|c| nib(*c)),
+                p.get(1).and_then(|c| nib(*c)),
+            ) {
+                (Some(hi), Some(lo)) => Some((hi << 4) | lo),
+                _ => None,
+            }
         })
         .collect()
 }
@@ -145,7 +150,10 @@ fn puzzle_id(obj: &serde_json::Map<String, Value>) -> Result<PuzzleId, PieceErro
 /// with the limit first.
 pub fn parse_message(payload: &Value, cfg: &PuzzleConfig) -> Result<Message, PieceError> {
     let obj = payload.as_object().ok_or(PieceError::NotObject)?;
-    let kind = obj.get("kind").and_then(Value::as_str).ok_or(PieceError::BadField("kind"))?;
+    let kind = obj
+        .get("kind")
+        .and_then(Value::as_str)
+        .ok_or(PieceError::BadField("kind"))?;
     match kind {
         "abort" => {
             if !exact_keys(obj, &ABORT_KEYS) {
@@ -171,12 +179,21 @@ pub fn parse_message(payload: &Value, cfg: &PuzzleConfig) -> Result<Message, Pie
                 .and_then(Value::as_str)
                 .and_then(decode_hex_lower::<32>)
                 .ok_or(PieceError::BadField("root"))?;
-            let hex = obj.get("data").and_then(Value::as_str).ok_or(PieceError::BadField("data"))?;
+            let hex = obj
+                .get("data")
+                .and_then(Value::as_str)
+                .ok_or(PieceError::BadField("data"))?;
             if hex.is_empty() || hex.len() > cfg.max_piece_bytes.saturating_mul(2) {
                 return Err(PieceError::DataSize);
             }
             let data = decode_hex_vec(hex).ok_or(PieceError::BadField("data"))?;
-            Ok(Message::Piece(Piece { puzzle, index, total, root, data }))
+            Ok(Message::Piece(Piece {
+                puzzle,
+                index,
+                total,
+                root,
+                data,
+            }))
         }
         _ => Err(PieceError::UnknownKind),
     }
@@ -212,7 +229,12 @@ pub enum SplitError {
 /// Cuts `whole` into pieces of at most `piece_bytes` and returns one payload
 /// per piece, in index order, ready to be sealed as envelopes. This is the
 /// producer's side of the format.
-pub fn split(whole: &[u8], piece_bytes: usize, puzzle: PuzzleId, max_pieces: u32) -> Result<Vec<Value>, SplitError> {
+pub fn split(
+    whole: &[u8],
+    piece_bytes: usize,
+    puzzle: PuzzleId,
+    max_pieces: u32,
+) -> Result<Vec<Value>, SplitError> {
     if whole.is_empty() {
         return Err(SplitError::Empty);
     }
@@ -282,7 +304,11 @@ mod tests {
         let expect: [u8; 32] = h.finalize().into();
         assert_eq!(root_of([a, b]), expect);
         assert_ne!(root_of([a, b]), root_of([b, a]), "order matters");
-        assert_ne!(root_of([a, b]), root_of([a]), "a missing piece changes the root");
+        assert_ne!(
+            root_of([a, b]),
+            root_of([a]),
+            "a missing piece changes the root"
+        );
     }
 
     #[test]
@@ -295,7 +321,10 @@ mod tests {
     fn splitting_refuses_degenerate_input() {
         assert_eq!(split(b"", 10, id(), 64), Err(SplitError::Empty));
         assert_eq!(split(b"x", 0, id(), 64), Err(SplitError::ZeroPieceSize));
-        assert_eq!(split(&[0u8; 100], 1, id(), 64), Err(SplitError::TooManyPieces));
+        assert_eq!(
+            split(&[0u8; 100], 1, id(), 64),
+            Err(SplitError::TooManyPieces)
+        );
     }
 
     #[test]
@@ -309,25 +338,139 @@ mod tests {
             f(v.as_object_mut().unwrap());
             v
         };
-        cases.push(("extra key", edit(&|o| { o.insert("note".into(), json!("hi")); }), PieceError::WrongKeys));
-        cases.push(("missing key", edit(&|o| { o.remove("root"); }), PieceError::WrongKeys));
-        cases.push(("unknown kind", edit(&|o| { o.insert("kind".into(), json!("blob")); }), PieceError::UnknownKind));
-        cases.push(("kind not a string", edit(&|o| { o.insert("kind".into(), json!(1)); }), PieceError::BadField("kind")));
-        cases.push(("upper-case id", edit(&|o| { o.insert("puzzle".into(), json!("0A".repeat(16))); }), PieceError::BadField("puzzle")));
-        cases.push(("short id", edit(&|o| { o.insert("puzzle".into(), json!("07")); }), PieceError::BadField("puzzle")));
-        cases.push(("index is text", edit(&|o| { o.insert("index".into(), json!("1")); }), PieceError::BadField("index")));
-        cases.push(("index is a float", edit(&|o| { o.insert("index".into(), json!(1.5)); }), PieceError::BadField("index")));
-        cases.push(("index negative", edit(&|o| { o.insert("index".into(), json!(-1)); }), PieceError::BadField("index")));
-        cases.push(("index past total", edit(&|o| { o.insert("index".into(), json!(9)); }), PieceError::IndexOutOfRange));
-        cases.push(("total zero", edit(&|o| { o.insert("total".into(), json!(0)); }), PieceError::TotalOutOfRange));
-        cases.push(("total over limit", edit(&|o| { o.insert("total".into(), json!(65)); }), PieceError::TotalOutOfRange));
-        cases.push(("root upper case", edit(&|o| { o.insert("root".into(), json!("A".repeat(64))); }), PieceError::BadField("root")));
-        cases.push(("root short", edit(&|o| { o.insert("root".into(), json!("ab")); }), PieceError::BadField("root")));
-        cases.push(("data upper case", edit(&|o| { o.insert("data".into(), json!("AB")); }), PieceError::BadField("data")));
-        cases.push(("data odd length", edit(&|o| { o.insert("data".into(), json!("abc")); }), PieceError::BadField("data")));
-        cases.push(("data not hex", edit(&|o| { o.insert("data".into(), json!("zz")); }), PieceError::BadField("data")));
-        cases.push(("data empty", edit(&|o| { o.insert("data".into(), json!("")); }), PieceError::DataSize));
-        cases.push(("data over limit", edit(&|o| { o.insert("data".into(), json!("ab".repeat(4097))); }), PieceError::DataSize));
+        cases.push((
+            "extra key",
+            edit(&|o| {
+                o.insert("note".into(), json!("hi"));
+            }),
+            PieceError::WrongKeys,
+        ));
+        cases.push((
+            "missing key",
+            edit(&|o| {
+                o.remove("root");
+            }),
+            PieceError::WrongKeys,
+        ));
+        cases.push((
+            "unknown kind",
+            edit(&|o| {
+                o.insert("kind".into(), json!("blob"));
+            }),
+            PieceError::UnknownKind,
+        ));
+        cases.push((
+            "kind not a string",
+            edit(&|o| {
+                o.insert("kind".into(), json!(1));
+            }),
+            PieceError::BadField("kind"),
+        ));
+        cases.push((
+            "upper-case id",
+            edit(&|o| {
+                o.insert("puzzle".into(), json!("0A".repeat(16)));
+            }),
+            PieceError::BadField("puzzle"),
+        ));
+        cases.push((
+            "short id",
+            edit(&|o| {
+                o.insert("puzzle".into(), json!("07"));
+            }),
+            PieceError::BadField("puzzle"),
+        ));
+        cases.push((
+            "index is text",
+            edit(&|o| {
+                o.insert("index".into(), json!("1"));
+            }),
+            PieceError::BadField("index"),
+        ));
+        cases.push((
+            "index is a float",
+            edit(&|o| {
+                o.insert("index".into(), json!(1.5));
+            }),
+            PieceError::BadField("index"),
+        ));
+        cases.push((
+            "index negative",
+            edit(&|o| {
+                o.insert("index".into(), json!(-1));
+            }),
+            PieceError::BadField("index"),
+        ));
+        cases.push((
+            "index past total",
+            edit(&|o| {
+                o.insert("index".into(), json!(9));
+            }),
+            PieceError::IndexOutOfRange,
+        ));
+        cases.push((
+            "total zero",
+            edit(&|o| {
+                o.insert("total".into(), json!(0));
+            }),
+            PieceError::TotalOutOfRange,
+        ));
+        cases.push((
+            "total over limit",
+            edit(&|o| {
+                o.insert("total".into(), json!(65));
+            }),
+            PieceError::TotalOutOfRange,
+        ));
+        cases.push((
+            "root upper case",
+            edit(&|o| {
+                o.insert("root".into(), json!("A".repeat(64)));
+            }),
+            PieceError::BadField("root"),
+        ));
+        cases.push((
+            "root short",
+            edit(&|o| {
+                o.insert("root".into(), json!("ab"));
+            }),
+            PieceError::BadField("root"),
+        ));
+        cases.push((
+            "data upper case",
+            edit(&|o| {
+                o.insert("data".into(), json!("AB"));
+            }),
+            PieceError::BadField("data"),
+        ));
+        cases.push((
+            "data odd length",
+            edit(&|o| {
+                o.insert("data".into(), json!("abc"));
+            }),
+            PieceError::BadField("data"),
+        ));
+        cases.push((
+            "data not hex",
+            edit(&|o| {
+                o.insert("data".into(), json!("zz"));
+            }),
+            PieceError::BadField("data"),
+        ));
+        cases.push((
+            "data empty",
+            edit(&|o| {
+                o.insert("data".into(), json!(""));
+            }),
+            PieceError::DataSize,
+        ));
+        cases.push((
+            "data over limit",
+            edit(&|o| {
+                o.insert("data".into(), json!("ab".repeat(4097)));
+            }),
+            PieceError::DataSize,
+        ));
         cases.push(("not an object", json!([1, 2]), PieceError::NotObject));
         for (name, payload, want) in cases {
             assert_eq!(parse_message(&payload, &cfg), Err(want), "{name}");
@@ -337,14 +480,22 @@ mod tests {
     #[test]
     fn an_abort_with_extra_keys_is_refused() {
         let mut v = abort_payload(id());
-        v.as_object_mut().unwrap().insert("data".into(), json!("ab"));
-        assert_eq!(parse_message(&v, &PuzzleConfig::default()), Err(PieceError::WrongKeys));
+        v.as_object_mut()
+            .unwrap()
+            .insert("data".into(), json!("ab"));
+        assert_eq!(
+            parse_message(&v, &PuzzleConfig::default()),
+            Err(PieceError::WrongKeys)
+        );
     }
 
     #[test]
     fn puzzle_ids_parse_only_in_one_spelling() {
         assert_eq!(PuzzleId::from_hex(&id().to_hex()), Some(id()));
         assert_eq!(PuzzleId::from_hex(&"0A".repeat(16)), None);
-        assert_eq!(format!("{:?}", id()), format!("PuzzleId({})", "07".repeat(16)));
+        assert_eq!(
+            format!("{:?}", id()),
+            format!("PuzzleId({})", "07".repeat(16))
+        );
     }
 }

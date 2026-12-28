@@ -30,7 +30,11 @@ fn snapshot(recorder: &DebuggingRecorder) -> Vec<(MetricKind, String, Labels, De
         .collect()
 }
 
-fn counter(snap: &[(MetricKind, String, Labels, DebugValue)], name: &str, want: &[(&str, &str)]) -> u64 {
+fn counter(
+    snap: &[(MetricKind, String, Labels, DebugValue)],
+    name: &str,
+    want: &[(&str, &str)],
+) -> u64 {
     snap.iter()
         .filter(|(k, n, labels, _)| {
             *k == MetricKind::Counter
@@ -87,7 +91,8 @@ fn every_metric_fires_with_closed_labels() {
     metrics::with_local_recorder(&recorder, || {
         t::describe_metrics();
         let clock = ManualClock::new(0);
-        let mut cop: TrafficCop<&'static str, _> = TrafficCop::new(&config(), clock.clone()).unwrap();
+        let mut cop: TrafficCop<&'static str, _> =
+            TrafficCop::new(&config(), clock.clone()).unwrap();
 
         // Admissions: 2 pass, 1 queue_full (retry), 1 unknown lane (breach).
         cop.admit(LaneId::new(0), "a").unwrap();
@@ -129,56 +134,142 @@ fn every_metric_fires_with_closed_labels() {
     });
     let snap = snapshot(&recorder);
 
-    assert_eq!(counter(&snap, t::ADMISSIONS_TOTAL, &[("outcome", "pass")]), 2);
-    assert_eq!(counter(&snap, t::ADMISSIONS_TOTAL, &[("outcome", "retry")]), 1);
-    assert_eq!(counter(&snap, t::ADMISSIONS_TOTAL, &[("outcome", "terminal_breach")]), 2);
+    assert_eq!(
+        counter(&snap, t::ADMISSIONS_TOTAL, &[("outcome", "pass")]),
+        2
+    );
+    assert_eq!(
+        counter(&snap, t::ADMISSIONS_TOTAL, &[("outcome", "retry")]),
+        1
+    );
+    assert_eq!(
+        counter(
+            &snap,
+            t::ADMISSIONS_TOTAL,
+            &[("outcome", "terminal_breach")]
+        ),
+        2
+    );
     assert_eq!(
         counter(
             &snap,
             t::TRIPS_TOTAL,
-            &[("op", "admit"), ("reason", "queue_full"), ("outcome", "retry"), ("resolution", "reject")]
+            &[
+                ("op", "admit"),
+                ("reason", "queue_full"),
+                ("outcome", "retry"),
+                ("resolution", "reject")
+            ]
         ),
         1
     );
     assert_eq!(
-        counter(&snap, t::TRIPS_TOTAL, &[("reason", "unknown_lane"), ("outcome", "terminal_breach")]),
+        counter(
+            &snap,
+            t::TRIPS_TOTAL,
+            &[("reason", "unknown_lane"), ("outcome", "terminal_breach")]
+        ),
         1
     );
-    assert_eq!(counter(&snap, t::TRIPS_TOTAL, &[("op", "stage_check"), ("reason", "not_yet_due")]), 1);
-    assert_eq!(counter(&snap, t::TRIPS_TOTAL, &[("op", "stage_check"), ("reason", "unknown_stage")]), 1);
     assert_eq!(
-        counter(&snap, t::TRIPS_TOTAL, &[("op", "poll"), ("reason", "clock_regressed"), ("resolution", "halt")]),
+        counter(
+            &snap,
+            t::TRIPS_TOTAL,
+            &[("op", "stage_check"), ("reason", "not_yet_due")]
+        ),
         1
     );
-    assert_eq!(counter(&snap, t::TRIPS_TOTAL, &[("op", "admit"), ("reason", "halted")]), 1);
+    assert_eq!(
+        counter(
+            &snap,
+            t::TRIPS_TOTAL,
+            &[("op", "stage_check"), ("reason", "unknown_stage")]
+        ),
+        1
+    );
+    assert_eq!(
+        counter(
+            &snap,
+            t::TRIPS_TOTAL,
+            &[
+                ("op", "poll"),
+                ("reason", "clock_regressed"),
+                ("resolution", "halt")
+            ]
+        ),
+        1
+    );
+    assert_eq!(
+        counter(
+            &snap,
+            t::TRIPS_TOTAL,
+            &[("op", "admit"), ("reason", "halted")]
+        ),
+        1
+    );
     assert_eq!(counter(&snap, t::POLLS_TOTAL, &[("outcome", "pass")]), 2);
-    assert_eq!(counter(&snap, t::POLLS_TOTAL, &[("outcome", "terminal_breach")]), 1);
+    assert_eq!(
+        counter(&snap, t::POLLS_TOTAL, &[("outcome", "terminal_breach")]),
+        1
+    );
     assert_eq!(counter(&snap, t::DISPATCHED_TOTAL, &[]), 2);
-    assert_eq!(counter(&snap, t::STAGE_CHECKS_TOTAL, &[("outcome", "pass")]), 2);
-    assert_eq!(counter(&snap, t::STAGE_CHECKS_TOTAL, &[("outcome", "retry")]), 1);
-    assert_eq!(counter(&snap, t::STAGE_CHECKS_TOTAL, &[("outcome", "terminal_breach")]), 1);
+    assert_eq!(
+        counter(&snap, t::STAGE_CHECKS_TOTAL, &[("outcome", "pass")]),
+        2
+    );
+    assert_eq!(
+        counter(&snap, t::STAGE_CHECKS_TOTAL, &[("outcome", "retry")]),
+        1
+    );
+    assert_eq!(
+        counter(
+            &snap,
+            t::STAGE_CHECKS_TOTAL,
+            &[("outcome", "terminal_breach")]
+        ),
+        1
+    );
     assert_eq!(counter(&snap, t::STAGE_LATE_TOTAL, &[]), 1);
     assert_eq!(counter(&snap, t::RELEASES_TOTAL, &[("outcome", "pass")]), 1);
     assert_eq!(counter(&snap, t::PHASES_MISSED_TOTAL, &[]), 4);
     assert_eq!(counter(&snap, t::RESETS_TOTAL, &[]), 1);
-    assert_eq!(counter(&snap, t::CONFIG_REJECTED_TOTAL, &[("reason", "weight_sum_mismatch")]), 1);
+    assert_eq!(
+        counter(
+            &snap,
+            t::CONFIG_REJECTED_TOTAL,
+            &[("reason", "weight_sum_mismatch")]
+        ),
+        1
+    );
     assert_eq!(histogram_len(&snap, t::QUEUE_WAIT_SECONDS), 2);
     let waits: Vec<f64> = snap
         .iter()
         .filter_map(|(_, n, _, v)| match v {
-            DebugValue::Histogram(h) if n == t::QUEUE_WAIT_SECONDS => Some(h.iter().map(|x| x.0).collect::<Vec<_>>()),
+            DebugValue::Histogram(h) if n == t::QUEUE_WAIT_SECONDS => {
+                Some(h.iter().map(|x| x.0).collect::<Vec<_>>())
+            }
             _ => None,
         })
         .flatten()
         .collect();
-    assert!(waits.iter().all(|w| (*w - 300e-9).abs() < 1e-12), "{waits:?}");
+    assert!(
+        waits.iter().all(|w| (*w - 300e-9).abs() < 1e-12),
+        "{waits:?}"
+    );
     assert_eq!(gauge(&snap, t::QUEUE_DEPTH), Some(0.0));
-    assert_eq!(gauge(&snap, t::HALTED), Some(0.0), "reset clears the halted gauge");
+    assert_eq!(
+        gauge(&snap, t::HALTED),
+        Some(0.0),
+        "reset clears the halted gauge"
+    );
 
     // Naming and label conventions over everything that was emitted.
     let allowed: HashMap<&str, Vec<&str>> = HashMap::from([
         ("outcome", vec!["pass", "retry", "terminal_breach"]),
-        ("resolution", vec!["reject", "quarantine", "rollback", "halt"]),
+        (
+            "resolution",
+            vec!["reject", "quarantine", "rollback", "halt"],
+        ),
         ("op", vec!["admit", "poll", "stage_check", "complete"]),
         (
             "reason",
@@ -204,8 +295,13 @@ fn every_metric_fires_with_closed_labels() {
             assert!(name.ends_with("_seconds"), "{name}");
         }
         for (k, v) in labels {
-            let set = allowed.get(k.as_str()).unwrap_or_else(|| panic!("unexpected label key {k}"));
-            assert!(set.contains(&v.as_str()), "label {k}={v} outside closed set");
+            let set = allowed
+                .get(k.as_str())
+                .unwrap_or_else(|| panic!("unexpected label key {k}"));
+            assert!(
+                set.contains(&v.as_str()),
+                "label {k}={v} outside closed set"
+            );
         }
     }
 }
@@ -222,7 +318,15 @@ fn halted_gauge_is_set_on_clock_regression() {
     let snap = snapshot(&recorder);
     assert_eq!(gauge(&snap, t::HALTED), Some(1.0));
     assert_eq!(
-        counter(&snap, t::TRIPS_TOTAL, &[("op", "admit"), ("reason", "clock_regressed"), ("resolution", "halt")]),
+        counter(
+            &snap,
+            t::TRIPS_TOTAL,
+            &[
+                ("op", "admit"),
+                ("reason", "clock_regressed"),
+                ("resolution", "halt")
+            ]
+        ),
         1
     );
 }

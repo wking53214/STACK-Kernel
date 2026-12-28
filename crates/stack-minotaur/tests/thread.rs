@@ -39,11 +39,7 @@ fn depth_counts_across_nested_guards() {
     assert_eq!(t.depth(), 0);
 }
 
-fn recurse_with_early_return(
-    t: &mut dyn Walk,
-    n: u32,
-    bail_at: u32,
-) -> Result<u32, &'static str> {
+fn recurse_with_early_return(t: &mut dyn Walk, n: u32, bail_at: u32) -> Result<u32, &'static str> {
     let mut g = t.descend().map_err(|_| "tripped")?;
     let here = g.depth();
     if n == bail_at {

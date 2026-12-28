@@ -43,36 +43,40 @@ pub mod rotate;
 pub mod sign;
 pub mod verify;
 
-pub use verify::{
-    verify_log, verify_log_bytes, verify_receipt_chain, Check, ExecutionSummary, Expectations, Finding, FindingCode,
-    Limitation, LogVerification, Scope, Severity, State, Verification,
-};
-pub use log::{
-    check_chains, parse_log, FileReceiptLog, Head, LogError, MemoryReceiptLog, ParsedLog, ReceiptLog, HEADER_LEN,
-    MAGIC, MAX_FRAME_BYTES, MAX_LOG_BYTES, SLOT_LEN,
-};
-pub use recorder::{
-    AttemptUnrecorded, AttemptedStage, AuthorizedStage, Closed, Execution, ProposedStage, RecordError, Recorder,
-    TerminalUnrecorded,
-};
-pub use stack_authority::{Clock, ManualClock, SystemClock};
 pub use cns::{canonical_rendering, subject_digest, CnsValue};
-pub use decision::{check_authorized_decision, decision_root, root_content, seat_gate, DecisionFinding, RosterPolicy};
-pub use sign::{
-    signed_message, BadSignature, ExternalSignFailure, ExternalSignFn, ExternalSigner, FrameError, ReceiptKeyAnchor,
-    ReceiptKeyStatus, ReceiptPublicKey, ReceiptSigner, RecordSigner, ResolveError, SignError, SignedRecord, TrustError,
-    TrustedReceiptKeys, WeakKey, FRAME_OVERHEAD,
-    RECEIPT_KEY_ID_DOMAIN, SIGNATURE_BYTES, SIGNATURE_DOMAIN,
+pub use decision::{
+    check_authorized_decision, decision_root, root_content, seat_gate, DecisionFinding,
+    RosterPolicy,
 };
 pub use encode::{
-    canonical_bytes, decode_record, genesis_hash, record_hash, DecodeError, DOMAIN_TAG, DOMAIN_TAG_V2, DOMAIN_TAG_V3,
-    GENESIS_DOMAIN, MAX_RECORD_BYTES, RECORD_HASH_DOMAIN,
+    canonical_bytes, decode_record, genesis_hash, record_hash, DecodeError, DOMAIN_TAG,
+    DOMAIN_TAG_V2, DOMAIN_TAG_V3, GENESIS_DOMAIN, MAX_RECORD_BYTES, RECORD_HASH_DOMAIN,
+};
+pub use log::{
+    check_chains, parse_log, FileReceiptLog, Head, LogError, MemoryReceiptLog, ParsedLog,
+    ReceiptLog, HEADER_LEN, MAGIC, MAX_FRAME_BYTES, MAX_LOG_BYTES, SLOT_LEN,
 };
 pub use record::{
-    Action, ActualAction, Assurance, Attempted, Authorized, CapabilityBinding, DecisionEvidence, Event, ExecutionId,
-    ExitObserved, FrameStatus, GateOutcome, GatePosition, Handoff, LastStage, NativeDigest, Observed, Outcome,
-    OutcomeKind, Problem, Proposed, Provenance, ReceiptKeyId, Record, Recovered, Rejected, Stage, Subject, Terminal, TerminalObserved,
-    ValidationError, Verdict, EXECUTION_ID_BYTES, MAX_ID_BYTES, MAX_OPERATION_BYTES, MAX_SEATS, MAX_TEXT_BYTES,
+    Action, ActualAction, Assurance, Attempted, Authorized, CapabilityBinding, DecisionEvidence,
+    Event, ExecutionId, ExitObserved, FrameStatus, GateOutcome, GatePosition, Handoff, LastStage,
+    NativeDigest, Observed, Outcome, OutcomeKind, Problem, Proposed, Provenance, ReceiptKeyId,
+    Record, Recovered, Rejected, Stage, Subject, Terminal, TerminalObserved, ValidationError,
+    Verdict, EXECUTION_ID_BYTES, MAX_ID_BYTES, MAX_OPERATION_BYTES, MAX_SEATS, MAX_TEXT_BYTES,
 };
 pub use record::{AppliedLimits, WorkerBinding};
+pub use recorder::{
+    AttemptUnrecorded, AttemptedStage, AuthorizedStage, Closed, Execution, ProposedStage,
+    RecordError, Recorder, TerminalUnrecorded,
+};
+pub use sign::{
+    signed_message, BadSignature, ExternalSignFailure, ExternalSignFn, ExternalSigner, FrameError,
+    ReceiptKeyAnchor, ReceiptKeyStatus, ReceiptPublicKey, ReceiptSigner, RecordSigner,
+    ResolveError, SignError, SignedRecord, TrustError, TrustedReceiptKeys, WeakKey, FRAME_OVERHEAD,
+    RECEIPT_KEY_ID_DOMAIN, SIGNATURE_BYTES, SIGNATURE_DOMAIN,
+};
+pub use stack_authority::{Clock, ManualClock, SystemClock};
 pub use stack_authority::{Digest32, UseEvidence};
+pub use verify::{
+    verify_log, verify_log_bytes, verify_receipt_chain, Check, ExecutionSummary, Expectations,
+    Finding, FindingCode, Limitation, LogVerification, Scope, Severity, State, Verification,
+};

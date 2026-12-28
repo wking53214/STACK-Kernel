@@ -28,8 +28,9 @@ use stack_authority::{AuthorizedAction, Clock};
 
 use crate::log::{Head, LogError, ReceiptLog};
 use crate::record::{
-    Action, ActualAction, Attempted, Authorized, CapabilityBinding, Event, ExecutionId, LastStage, Observed, Outcome,
-    Proposed, Provenance, Record, Recovered, Rejected, Terminal, TerminalObserved, ValidationError, WorkerBinding,
+    Action, ActualAction, Attempted, Authorized, CapabilityBinding, Event, ExecutionId, LastStage,
+    Observed, Outcome, Proposed, Provenance, Record, Recovered, Rejected, Terminal,
+    TerminalObserved, ValidationError, WorkerBinding,
 };
 use crate::sign::{RecordSigner, SignError, SignedRecord};
 
@@ -78,7 +79,11 @@ struct Inner {
 }
 
 impl Inner {
-    fn append(&mut self, execution_id: ExecutionId, event: Event) -> Result<SignedRecord, RecordError> {
+    fn append(
+        &mut self,
+        execution_id: ExecutionId,
+        event: Event,
+    ) -> Result<SignedRecord, RecordError> {
         let head = self.log.head()?;
         let record = Record {
             kernel_id: self.log.kernel_id().to_owned(),
@@ -171,7 +176,8 @@ impl Recorder {
         // Execution ids in first-seen order, each with its last stage, or
         // `None` once closed.
         let mut order: Vec<ExecutionId> = Vec::new();
-        let mut state: std::collections::HashMap<ExecutionId, Option<LastStage>> = std::collections::HashMap::new();
+        let mut state: std::collections::HashMap<ExecutionId, Option<LastStage>> =
+            std::collections::HashMap::new();
         for s in &records {
             let r = s.record();
             let entry = state.entry(r.execution_id).or_insert_with(|| {
@@ -182,7 +188,10 @@ impl Recorder {
                 Event::Proposed(_) => Some(LastStage::Proposed),
                 Event::Authorized(_) => Some(LastStage::Authorized),
                 Event::Attempted(_) => Some(LastStage::Attempted),
-                Event::Rejected(_) | Event::Terminal(_) | Event::TerminalObserved(_) | Event::Recovered(_) => None,
+                Event::Rejected(_)
+                | Event::Terminal(_)
+                | Event::TerminalObserved(_)
+                | Event::Recovered(_) => None,
             };
         }
         let mut recovered = Vec::new();
@@ -196,7 +205,11 @@ impl Recorder {
     }
 
     /// Records that a request arrived. The first event of an execution.
-    pub fn propose(&self, execution_id: ExecutionId, proposed: Proposed) -> Result<Execution<ProposedStage>, RecordError> {
+    pub fn propose(
+        &self,
+        execution_id: ExecutionId,
+        proposed: Proposed,
+    ) -> Result<Execution<ProposedStage>, RecordError> {
         {
             let mut inner = self.inner.lock().map_err(|_| RecordError::Unavailable)?;
             inner.append(execution_id, Event::Proposed(proposed))?;
@@ -229,7 +242,9 @@ pub struct Execution<S> {
 
 impl<S> std::fmt::Debug for Execution<S> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Execution").field("id", &self.id).finish_non_exhaustive()
+        f.debug_struct("Execution")
+            .field("id", &self.id)
+            .finish_non_exhaustive()
     }
 }
 
@@ -265,7 +280,10 @@ pub struct Closed {
 
 impl Execution<ProposedStage> {
     /// Records the authorization `stack-authority` granted.
-    pub fn authorize(self, action: &AuthorizedAction) -> Result<Execution<AuthorizedStage>, RecordError> {
+    pub fn authorize(
+        self,
+        action: &AuthorizedAction,
+    ) -> Result<Execution<AuthorizedStage>, RecordError> {
         self.authorize_with(Authorized {
             capability: CapabilityBinding::from(action),
             action: Action {
@@ -279,7 +297,10 @@ impl Execution<ProposedStage> {
 
     /// Records an authorization given as data (for a binding built
     /// elsewhere, or for tests).
-    pub fn authorize_with(self, authorized: Authorized) -> Result<Execution<AuthorizedStage>, RecordError> {
+    pub fn authorize_with(
+        self,
+        authorized: Authorized,
+    ) -> Result<Execution<AuthorizedStage>, RecordError> {
         self.append(Event::Authorized(authorized))?;
         Ok(self.advance())
     }
@@ -304,7 +325,11 @@ impl Execution<AuthorizedStage> {
     /// supervised executor in this repository delivers neither the
     /// arguments nor the resource to its built-in workers (R2-X-02). The
     /// payload may start only once this returns `Ok`.
-    pub fn attempt(self, action: ActualAction, started_at_ms: u64) -> Result<Execution<AttemptedStage>, AttemptUnrecorded> {
+    pub fn attempt(
+        self,
+        action: ActualAction,
+        started_at_ms: u64,
+    ) -> Result<Execution<AttemptedStage>, AttemptUnrecorded> {
         self.append(Event::Attempted(Attempted {
             action,
             started_at_ms,
@@ -358,9 +383,16 @@ impl Execution<AttemptedStage> {
     /// carries them beside the outcome. The facts are the supervisor's
     /// observation of the process and of the result pipe, never the worker's
     /// claim.
-    pub fn finish_observed(self, terminal: Terminal, observed: Observed) -> Result<Closed, TerminalUnrecorded> {
+    pub fn finish_observed(
+        self,
+        terminal: Terminal,
+        observed: Observed,
+    ) -> Result<Closed, TerminalUnrecorded> {
         let outcome = terminal.outcome.clone();
-        self.close(Event::TerminalObserved(TerminalObserved { terminal, observed }), outcome)
+        self.close(
+            Event::TerminalObserved(TerminalObserved { terminal, observed }),
+            outcome,
+        )
     }
 
     fn close(self, event: Event, observed: Outcome) -> Result<Closed, TerminalUnrecorded> {

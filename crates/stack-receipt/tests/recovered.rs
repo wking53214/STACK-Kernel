@@ -13,13 +13,17 @@ use std::path::PathBuf;
 
 use common::*;
 use stack_receipt::{
-    canonical_bytes, decode_record, genesis_hash, verify_log_bytes, ActualAction, Authorized, Check, DecodeError,
-    Event, Expectations, FileReceiptLog, FindingCode, LastStage, Limitation, LogError, ManualClock, MemoryReceiptLog,
-    OutcomeKind, Proposed, ReceiptLog, Recorder, Recovered, Stage, State, DOMAIN_TAG, DOMAIN_TAG_V2, DOMAIN_TAG_V3,
+    canonical_bytes, decode_record, genesis_hash, verify_log_bytes, ActualAction, Authorized,
+    Check, DecodeError, Event, Expectations, FileReceiptLog, FindingCode, LastStage, Limitation,
+    LogError, ManualClock, MemoryReceiptLog, OutcomeKind, Proposed, ReceiptLog, Recorder,
+    Recovered, Stage, State, DOMAIN_TAG, DOMAIN_TAG_V2, DOMAIN_TAG_V3,
 };
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("stack-receipt-recovered-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "stack-receipt-recovered-{}-{name}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("receipts.log");
     let _ = std::fs::remove_file(&path);
@@ -65,7 +69,13 @@ fn id(n: u8) -> stack_receipt::ExecutionId {
 
 /// Three executions left open at each stage, one closed with a terminal, one
 /// closed with a rejection. Returns the ids: (proposed, authorized, attempted).
-fn crashed_log(path: &PathBuf) -> (stack_receipt::ExecutionId, stack_receipt::ExecutionId, stack_receipt::ExecutionId) {
+fn crashed_log(
+    path: &PathBuf,
+) -> (
+    stack_receipt::ExecutionId,
+    stack_receipt::ExecutionId,
+    stack_receipt::ExecutionId,
+) {
     let rec = recorder_over_file(path);
     // Closed ones, so recovery has something it must leave alone.
     let done = rec
@@ -80,10 +90,17 @@ fn crashed_log(path: &PathBuf) -> (stack_receipt::ExecutionId, stack_receipt::Ex
         other => panic!("{other:?}"),
     })
     .unwrap();
-    rec.propose(id(2), proposed_body()).unwrap().reject("not allowed").unwrap();
+    rec.propose(id(2), proposed_body())
+        .unwrap()
+        .reject("not allowed")
+        .unwrap();
     // Open ones. The handles are dropped, as a crash would drop them.
     let _p = rec.propose(id(3), proposed_body()).unwrap();
-    let _a = rec.propose(id(4), proposed_body()).unwrap().authorize_with(authorized_body()).unwrap();
+    let _a = rec
+        .propose(id(4), proposed_body())
+        .unwrap()
+        .authorize_with(authorized_body())
+        .unwrap();
     let _t = rec
         .propose(id(5), proposed_body())
         .unwrap()
@@ -95,11 +112,22 @@ fn crashed_log(path: &PathBuf) -> (stack_receipt::ExecutionId, stack_receipt::Ex
 }
 
 fn verify_file(path: &PathBuf) -> stack_receipt::LogVerification {
-    verify_log_bytes(&std::fs::read(path).unwrap(), &baseline_trust(), &Expectations::default())
+    verify_log_bytes(
+        &std::fs::read(path).unwrap(),
+        &baseline_trust(),
+        &Expectations::default(),
+    )
 }
 
-fn summary(v: &stack_receipt::LogVerification, e: stack_receipt::ExecutionId) -> &stack_receipt::ExecutionSummary {
-    &v.executions.iter().find(|s| s.execution.execution_id == e).unwrap().execution
+fn summary(
+    v: &stack_receipt::LogVerification,
+    e: stack_receipt::ExecutionId,
+) -> &stack_receipt::ExecutionSummary {
+    &v.executions
+        .iter()
+        .find(|s| s.execution.execution_id == e)
+        .unwrap()
+        .execution
 }
 
 /// Chain-level and per-execution finding codes together.
@@ -141,7 +169,11 @@ fn recovery_closes_every_open_execution_and_only_those() {
 
     let rec = recorder_over_file(&path);
     let recovered = rec.recover_open_executions().unwrap();
-    assert_eq!(recovered, vec![p, a, t], "first-seen order, closed executions left alone");
+    assert_eq!(
+        recovered,
+        vec![p, a, t],
+        "first-seen order, closed executions left alone"
+    );
     drop(rec);
 
     let after = FileReceiptLog::read_file(&path).unwrap().records;
@@ -153,8 +185,17 @@ fn recovery_closes_every_open_execution_and_only_those() {
             other => panic!("{other:?}"),
         })
         .collect();
-    assert_eq!(last_stages, vec![LastStage::Proposed, LastStage::Authorized, LastStage::Attempted]);
-    assert!(after[before..].iter().all(|s| s.record().stage() == Stage::Recovered));
+    assert_eq!(
+        last_stages,
+        vec![
+            LastStage::Proposed,
+            LastStage::Authorized,
+            LastStage::Attempted
+        ]
+    );
+    assert!(after[before..]
+        .iter()
+        .all(|s| s.record().stage() == Stage::Recovered));
 }
 
 #[test]
@@ -168,10 +209,19 @@ fn a_recovered_log_verifies_with_limitations_and_names_the_unknown_outcome() {
     let v = verify_file(&path);
     assert_eq!(v.state, State::VerifiedWithLimitations, "{:?}", v.findings);
     let c = codes(&v);
-    assert!(!c.contains(&FindingCode::TerminalMissing), "{:?}", v.findings);
+    assert!(
+        !c.contains(&FindingCode::TerminalMissing),
+        "{:?}",
+        v.findings
+    );
     assert!(!c.contains(&FindingCode::NotAttempted));
     assert!(!c.contains(&FindingCode::NotAuthorized));
-    assert_eq!(c.iter().filter(|x| **x == FindingCode::RecoveredAfterRestart).count(), 3);
+    assert_eq!(
+        c.iter()
+            .filter(|x| **x == FindingCode::RecoveredAfterRestart)
+            .count(),
+        3
+    );
     assert!(v.scope.checked.contains(&Check::RecoveryClaimMatchesChain));
 
     // Only the execution whose payload may have run has an unknown outcome.
@@ -179,7 +229,10 @@ fn a_recovered_log_verifies_with_limitations_and_names_the_unknown_outcome() {
     assert_eq!(summary(&v, t).stage_reached, Some(Stage::Attempted));
     assert_eq!(summary(&v, p).outcome, None);
     assert_eq!(summary(&v, a).outcome, None);
-    assert!(v.scope.not_checked.contains(&Limitation::ExecutionRecoveredOutcomeUnknown));
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::ExecutionRecoveredOutcomeUnknown));
 }
 
 #[test]
@@ -187,7 +240,11 @@ fn the_unknown_outcome_limitation_appears_only_when_a_run_may_have_happened() {
     let path = temp("limitation-only-when-needed");
     let rec = recorder_over_file(&path);
     let _p = rec.propose(id(3), proposed_body()).unwrap();
-    let _a = rec.propose(id(4), proposed_body()).unwrap().authorize_with(authorized_body()).unwrap();
+    let _a = rec
+        .propose(id(4), proposed_body())
+        .unwrap()
+        .authorize_with(authorized_body())
+        .unwrap();
     // The handles share the recorder's log, so the crash is both going away.
     drop(_p);
     drop(_a);
@@ -197,7 +254,10 @@ fn the_unknown_outcome_limitation_appears_only_when_a_run_may_have_happened() {
     drop(rec);
     let v = verify_file(&path);
     assert_eq!(v.state, State::VerifiedWithLimitations, "{:?}", v.findings);
-    assert!(!v.scope.not_checked.contains(&Limitation::ExecutionRecoveredOutcomeUnknown));
+    assert!(!v
+        .scope
+        .not_checked
+        .contains(&Limitation::ExecutionRecoveredOutcomeUnknown));
 }
 
 #[test]
@@ -238,11 +298,18 @@ fn recovery_reads_the_log_the_kernel_holds_not_whatever_is_at_the_path() {
     std::fs::rename(&other, &path).unwrap(); // a stranger's log now sits at the path
 
     let recovered = rec.recover_open_executions().unwrap();
-    assert!(recovered.is_empty(), "recovered executions from a log the kernel does not hold: {recovered:?}");
+    assert!(
+        recovered.is_empty(),
+        "recovered executions from a log the kernel does not hold: {recovered:?}"
+    );
     drop(rec);
     // The file the kernel held is untouched: no Recovered record was written into it.
     let held = FileReceiptLog::read_file(&moved).unwrap();
-    assert!(held.records.is_empty(), "{} records were written into the held log", held.records.len());
+    assert!(
+        held.records.is_empty(),
+        "{} records were written into the held log",
+        held.records.len()
+    );
 }
 
 #[test]
@@ -267,7 +334,10 @@ fn a_forged_tail_written_in_place_stops_recovery_instead_of_hiding_the_open_exec
     let attacker = fixture_signer("attacker");
     forged.key_id = *attacker.key_id();
     let frame = attacker.sign(forged).unwrap().to_frame();
-    let mut f = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+    let mut f = std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .unwrap();
     f.write_all(&frame).unwrap();
     drop(f);
 
@@ -289,7 +359,8 @@ fn chain_with_recovered(last: LastStage, before: Vec<Event>) -> Vec<u8> {
     let path = temp(&format!("forged-{}-{}", last.as_str(), before.len()));
     let mut events = before;
     events.push(Event::Recovered(Recovered { last_stage: last }));
-    let mut log = FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
+    let mut log =
+        FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
     for s in sign_chain(events) {
         log.append(&s).unwrap();
     }
@@ -301,13 +372,19 @@ fn chain_with_recovered(last: LastStage, before: Vec<Event>) -> Vec<u8> {
 fn a_recovered_record_that_names_the_wrong_stage_is_rejected() {
     // The execution reached Attempted, but the record says Authorized: it
     // would hide that a payload may have run.
-    let bytes = chain_with_recovered(LastStage::Authorized, vec![proposed(), authorized(), attempted()]);
+    let bytes = chain_with_recovered(
+        LastStage::Authorized,
+        vec![proposed(), authorized(), attempted()],
+    );
     let v = verify_log_bytes(&bytes, &baseline_trust(), &Expectations::default());
     assert_eq!(v.state, State::Rejected, "{:?}", v.findings);
     assert!(codes(&v).contains(&FindingCode::RecoveredStageMismatch));
 
     // The same chain with the honest claim is not rejected.
-    let bytes = chain_with_recovered(LastStage::Attempted, vec![proposed(), authorized(), attempted()]);
+    let bytes = chain_with_recovered(
+        LastStage::Attempted,
+        vec![proposed(), authorized(), attempted()],
+    );
     let v = verify_log_bytes(&bytes, &baseline_trust(), &Expectations::default());
     assert_eq!(v.state, State::VerifiedWithLimitations, "{:?}", v.findings);
 }
@@ -334,7 +411,8 @@ fn a_terminal_after_a_recovered_record_is_rejected_as_a_second_close() {
             }),
             terminal(completed()),
         ];
-        let mut log = FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
+        let mut log =
+            FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
         for s in sign_chain(events) {
             log.append(&s).unwrap();
         }
@@ -354,7 +432,8 @@ fn a_recovered_record_after_a_terminal_is_rejected() {
         events.push(Event::Recovered(Recovered {
             last_stage: LastStage::Attempted,
         }));
-        let mut log = FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
+        let mut log =
+            FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
         for s in sign_chain(events) {
             log.append(&s).unwrap();
         }
@@ -371,12 +450,20 @@ fn a_recovered_record_after_a_terminal_is_rejected() {
 // ---------------------------------------------------------------------------
 
 fn recovered_record(last: LastStage) -> stack_receipt::Record {
-    record(1, genesis_hash(), Event::Recovered(Recovered { last_stage: last }))
+    record(
+        1,
+        genesis_hash(),
+        Event::Recovered(Recovered { last_stage: last }),
+    )
 }
 
 #[test]
 fn a_recovered_record_round_trips_under_the_version_3_tag() {
-    for last in [LastStage::Proposed, LastStage::Authorized, LastStage::Attempted] {
+    for last in [
+        LastStage::Proposed,
+        LastStage::Authorized,
+        LastStage::Attempted,
+    ] {
         let r = recovered_record(last);
         let bytes = canonical_bytes(&r).unwrap();
         assert!(bytes.starts_with(DOMAIN_TAG_V3), "{last:?}");
@@ -399,7 +486,10 @@ fn the_version_and_the_event_must_agree_for_version_3() {
     for bytes in [v1, v2] {
         let mut m = bytes.clone();
         m[..DOMAIN_TAG_V3.len()].copy_from_slice(DOMAIN_TAG_V3);
-        assert!(matches!(decode_record(&m), Err(DecodeError::BadTagByte("event", _))));
+        assert!(matches!(
+            decode_record(&m),
+            Err(DecodeError::BadTagByte("event", _))
+        ));
     }
     // A later version is not guessed at.
     let mut v4 = v3.clone();
@@ -427,12 +517,21 @@ fn an_unknown_last_stage_and_a_cut_or_extended_record_are_refused() {
     for bad in [0u8, 4, 99] {
         let mut m = v3.clone();
         m[n - 1] = bad;
-        assert_eq!(decode_record(&m), Err(DecodeError::BadTagByte("recovered.last_stage", bad)));
+        assert_eq!(
+            decode_record(&m),
+            Err(DecodeError::BadTagByte("recovered.last_stage", bad))
+        );
     }
-    assert!(matches!(decode_record(&v3[..n - 1]), Err(DecodeError::Truncated(_))));
+    assert!(matches!(
+        decode_record(&v3[..n - 1]),
+        Err(DecodeError::Truncated(_))
+    ));
     let mut longer = v3.clone();
     longer.push(0);
-    assert!(matches!(decode_record(&longer), Err(DecodeError::TrailingBytes(_))));
+    assert!(matches!(
+        decode_record(&longer),
+        Err(DecodeError::TrailingBytes(_))
+    ));
 }
 
 #[test]
@@ -445,7 +544,11 @@ fn every_single_byte_flip_of_a_recovered_record_is_visible() {
             m[i] ^= 1 << bit;
             if let Ok(other) = decode_record(&m) {
                 assert_ne!(other, r, "byte {i} bit {bit}: flip not visible");
-                assert_eq!(canonical_bytes(&other).unwrap(), m, "byte {i} bit {bit}: not canonical");
+                assert_eq!(
+                    canonical_bytes(&other).unwrap(),
+                    m,
+                    "byte {i} bit {bit}: not canonical"
+                );
             }
         }
     }
@@ -484,7 +587,10 @@ fn a_log_that_cannot_list_its_records_makes_recovery_fail_instead_of_skipping() 
     )
     .unwrap();
     let err = rec.recover_open_executions().unwrap_err();
-    assert!(matches!(err, stack_receipt::RecordError::Log(LogError::BadConfig(_))), "{err:?}");
+    assert!(
+        matches!(err, stack_receipt::RecordError::Log(LogError::BadConfig(_))),
+        "{err:?}"
+    );
 }
 
 #[test]
@@ -533,6 +639,13 @@ fn a_write_failure_during_recovery_is_reported_and_the_records_already_written_s
     let _b = rec.propose(id(4), proposed_body()).unwrap();
     // Three records fit: two Proposed and one Recovered. The second Recovered fails.
     let err = rec.recover_open_executions().unwrap_err();
-    assert!(matches!(err, stack_receipt::RecordError::Log(LogError::Io { .. })), "{err:?}");
-    assert_eq!(rec.head().unwrap().sequence, 3, "the first Recovered record was written");
+    assert!(
+        matches!(err, stack_receipt::RecordError::Log(LogError::Io { .. })),
+        "{err:?}"
+    );
+    assert_eq!(
+        rec.head().unwrap().sequence,
+        3,
+        "the first Recovered record was written"
+    );
 }

@@ -258,7 +258,9 @@ impl SenderTable {
     }
 
     pub(crate) fn is_quarantined(&self, fp: &Fingerprint) -> bool {
-        self.map.get(fp).is_some_and(|s| s.quarantined_since.is_some())
+        self.map
+            .get(fp)
+            .is_some_and(|s| s.quarantined_since.is_some())
     }
 
     pub(crate) fn quarantined(&self) -> Vec<Fingerprint> {
@@ -273,7 +275,10 @@ impl SenderTable {
     }
 
     pub(crate) fn quarantined_count(&self) -> usize {
-        self.map.values().filter(|s| s.quarantined_since.is_some()).count()
+        self.map
+            .values()
+            .filter(|s| s.quarantined_since.is_some())
+            .count()
     }
 
     /// Lifts a quarantine and forgets the breach history that caused it.

@@ -15,7 +15,9 @@ mod common;
 
 use common::*;
 use serde_json::{json, Value};
-use stack_admission::{AdmissionResult, BindingFinding, KernelPolicy, RefusalReason, Refused, Stage, SAME_SUBJECT_SEAT};
+use stack_admission::{
+    AdmissionResult, BindingFinding, KernelPolicy, RefusalReason, Refused, Stage, SAME_SUBJECT_SEAT,
+};
 use stack_receipt::{decision_root, Expectations, GatePosition, State};
 use stack_trident::TridentConfig;
 
@@ -26,7 +28,8 @@ const RESULT: &[u8] = stack_admission::RETURN_BYTES_RESULT;
 fn same_subject_policy(recompute_same_subject: bool) -> KernelPolicy {
     let mut p = policy();
     p.required_seats.insert(0, SAME_SUBJECT_SEAT.to_owned());
-    p.seat_positions.insert(SAME_SUBJECT_SEAT.to_owned(), GatePosition::Alpha);
+    p.seat_positions
+        .insert(SAME_SUBJECT_SEAT.to_owned(), GatePosition::Alpha);
     p.recompute_same_subject = recompute_same_subject;
     p.validate().unwrap();
     p
@@ -36,13 +39,18 @@ fn same_subject_policy(recompute_same_subject: bool) -> KernelPolicy {
 /// identity and the digest CNS's seats agreed on, and `subject_digest` is
 /// the kernel's digest of that subject, which the capability binds.
 fn agreed(case: &Value) -> Value {
-    with_subject(case, json!({"identity": case["identity"], "digest": case["subject_digest"]}))
+    with_subject(
+        case,
+        json!({"identity": case["identity"], "digest": case["subject_digest"]}),
+    )
 }
 
 fn with_subject(case: &Value, subject: Value) -> Value {
     let limits = TridentConfig::production(KERNEL).limits();
     let mut c = case.clone();
-    c["subject_digest"] = json!(stack_admission::binding::subject_digest(&subject, &limits).unwrap().to_hex());
+    c["subject_digest"] = json!(stack_admission::binding::subject_digest(&subject, &limits)
+        .unwrap()
+        .to_hex());
     c["subject"] = subject;
     c
 }
@@ -90,14 +98,22 @@ fn with_the_switch_on_a_same_subject_decision_runs_and_its_receipt_log_verifies(
             worker_image_sha256: Some(&expected_worker_image()),
             ..Expectations::default()
         });
-        assert_eq!(v.state, State::VerifiedWithLimitations, "{name}: {}", v.to_json());
+        assert_eq!(
+            v.state,
+            State::VerifiedWithLimitations,
+            "{name}: {}",
+            v.to_json()
+        );
         assert!(v.findings.is_empty(), "{name}: {}", v.to_json());
         assert_eq!(v.executions.len(), 1, "{name}");
         if name == "same_subject_own_records" {
             // No verdict of this decision names the document, so the name can only be in the
             // log as the recorded subject identity.
             let log = h.receipt_bytes();
-            assert!(log.windows(b"invoice-42".len()).any(|w| w == b"invoice-42"), "the subject's identity is recorded");
+            assert!(
+                log.windows(b"invoice-42".len()).any(|w| w == b"invoice-42"),
+                "the subject's identity is recorded"
+            );
         }
         drop(h);
     }
@@ -108,9 +124,20 @@ fn with_the_switch_off_the_same_request_is_refused() {
     for name in CASES {
         let case = agreed(&common::case(name));
         let f = refused("same-subject-off", same_subject_policy(false), &case);
-        assert!(f.contains(&BindingFinding::VerdictNotBoundToSubject { gate: "same_subject".into() }), "{name}: {f:?}");
-        assert!(f.contains(&BindingFinding::IdentityDisagreement), "{name}: {f:?}");
-        assert!(!f.contains(&BindingFinding::AgreementNotRecomputed), "{name}: the rule did not run: {f:?}");
+        assert!(
+            f.contains(&BindingFinding::VerdictNotBoundToSubject {
+                gate: "same_subject".into()
+            }),
+            "{name}: {f:?}"
+        );
+        assert!(
+            f.contains(&BindingFinding::IdentityDisagreement),
+            "{name}: {f:?}"
+        );
+        assert!(
+            !f.contains(&BindingFinding::AgreementNotRecomputed),
+            "{name}: the rule did not run: {f:?}"
+        );
     }
 }
 
@@ -127,7 +154,11 @@ fn a_subject_whose_identity_the_receipt_cannot_record_is_refused_and_the_refusal
     let case = common::case("same_subject_own_records");
     for identity in ["a".repeat(1025), "invoice-42\n".to_owned()] {
         let subject = json!({"identity": identity, "digest": case["subject_digest"]});
-        let f = refused("same-subject-identity", same_subject_policy(true), &with_subject(&case, subject));
+        let f = refused(
+            "same-subject-identity",
+            same_subject_policy(true),
+            &with_subject(&case, subject),
+        );
         assert_eq!(f, vec![BindingFinding::SubjectNotAgreementShaped]);
     }
 }
@@ -136,11 +167,21 @@ fn a_subject_whose_identity_the_receipt_cannot_record_is_refused_and_the_refusal
 fn a_genuine_decision_cannot_be_used_for_another_document() {
     let case = common::case("same_subject_own_records");
     for (what, subject) in [
-        ("another digest", json!({"identity": case["identity"], "digest": "0".repeat(64)})),
-        ("another name", json!({"identity": "invoice-43", "digest": case["subject_digest"]})),
+        (
+            "another digest",
+            json!({"identity": case["identity"], "digest": "0".repeat(64)}),
+        ),
+        (
+            "another name",
+            json!({"identity": "invoice-43", "digest": case["subject_digest"]}),
+        ),
     ] {
         // The requester holds a capability for the subject it names, so only the binding check refuses.
-        let f = refused("same-subject-other", same_subject_policy(true), &with_subject(&case, subject));
+        let f = refused(
+            "same-subject-other",
+            same_subject_policy(true),
+            &with_subject(&case, subject),
+        );
         assert_eq!(f, vec![BindingFinding::AgreementNotRecomputed], "{what}");
     }
 }
@@ -148,12 +189,20 @@ fn a_genuine_decision_cannot_be_used_for_another_document() {
 #[test]
 fn a_seat_added_after_cns_decided_is_refused_even_when_re_rooted() {
     let mut case = agreed(&common::case("same_subject_own_records"));
-    case["seats"].as_array_mut().unwrap().push(json!("HERALD:confidence"));
+    case["seats"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!("HERALD:confidence"));
     case["verdicts"].as_array_mut().unwrap().push(json!({
         "gate": "confidence", "position": "omega", "outcome": "pass",
         "subject": "confidence-record", "digest": "1".repeat(64),
     }));
-    let seats: Vec<String> = case["seats"].as_array().unwrap().iter().map(|s| s.as_str().unwrap().to_owned()).collect();
+    let seats: Vec<String> = case["seats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s.as_str().unwrap().to_owned())
+        .collect();
     let verdicts: Vec<stack_receipt::Verdict> = case["verdicts"]
         .as_array()
         .unwrap()

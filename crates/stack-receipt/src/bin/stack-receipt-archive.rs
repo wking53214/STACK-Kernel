@@ -54,10 +54,17 @@ fn parse(rest: &[OsString]) -> Option<Args> {
 fn read_keys(path: &PathBuf) -> Result<Vec<ReceiptPublicKey>, String> {
     let text = std::fs::read_to_string(path).map_err(|e| format!("key file: {}", e.kind()))?;
     let mut keys = Vec::new();
-    for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
+    for line in text
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
         let bytes = hex::decode(line).map_err(|_| "key file: a line is not hex".to_owned())?;
-        let arr = <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| "key file: a key is not 32 bytes".to_owned())?;
-        keys.push(ReceiptPublicKey::from_bytes(arr).map_err(|_| "key file: a weak key".to_owned())?);
+        let arr = <[u8; 32]>::try_from(bytes.as_slice())
+            .map_err(|_| "key file: a key is not 32 bytes".to_owned())?;
+        keys.push(
+            ReceiptPublicKey::from_bytes(arr).map_err(|_| "key file: a weak key".to_owned())?,
+        );
     }
     if keys.is_empty() {
         return Err("key file: no keys".to_owned());
@@ -87,7 +94,10 @@ fn main() -> ExitCode {
             };
             match size_status(log) {
                 Ok(s) => {
-                    println!("size {} of {} bytes ({}% of the cap)", s.len, s.cap, s.percent);
+                    println!(
+                        "size {} of {} bytes ({}% of the cap)",
+                        s.len, s.cap, s.percent
+                    );
                     if s.warn {
                         println!("WARNING: at or past {WARN_PERCENT}%. Schedule a retirement before the log reaches the cap.");
                         ExitCode::from(3)
@@ -103,7 +113,9 @@ fn main() -> ExitCode {
             }
         }
         "retire" | "check" => {
-            let (Some(archive), Some(kernel_id), Some(key_file)) = (a.archive, a.kernel_id, a.key_file) else {
+            let (Some(archive), Some(kernel_id), Some(key_file)) =
+                (a.archive, a.kernel_id, a.key_file)
+            else {
                 eprintln!("{USAGE}");
                 return ExitCode::from(2);
             };
@@ -124,8 +136,14 @@ fn main() -> ExitCode {
                     .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(0));
                 match retire(&log, &archive, &kernel_id, &keys, now) {
                     Ok(n) => {
-                        println!("retired segment {} ({} records, last sequence {})", n.segment, n.records, n.last_sequence);
-                        println!("last note hash (publish this): {}", hex::encode(n.note_hash()));
+                        println!(
+                            "retired segment {} ({} records, last sequence {})",
+                            n.segment, n.records, n.last_sequence
+                        );
+                        println!(
+                            "last note hash (publish this): {}",
+                            hex::encode(n.note_hash())
+                        );
                         ExitCode::SUCCESS
                     }
                     Err(e) => {
@@ -145,7 +163,10 @@ fn main() -> ExitCode {
                 match check_archive(&archive, &kernel_id, &keys, expect.as_ref()) {
                     Ok(r) => {
                         println!("VERIFIED {} segments, {} records", r.segments, r.records);
-                        println!("last note hash (publish this): {}", hex::encode(r.last_note));
+                        println!(
+                            "last note hash (publish this): {}",
+                            hex::encode(r.last_note)
+                        );
                         if expect.is_none() {
                             println!("note: no published hash was given, so removal of the newest segments is not detected");
                         }

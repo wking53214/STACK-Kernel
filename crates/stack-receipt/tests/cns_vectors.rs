@@ -70,31 +70,52 @@ fn check(vectors: &[Value]) -> (usize, usize, usize) {
                 }
             }
             Err(_) => {
-                assert!(!flag, "{name}: a restricted_v1 vector must be representable here");
+                assert!(
+                    !flag,
+                    "{name}: a restricted_v1 vector must be representable here"
+                );
                 refused += 1;
             }
         }
     }
-    assert!(wrong.is_empty(), "{} difference(s) from CNS:\n{}", wrong.len(), wrong.join("\n"));
+    assert!(
+        wrong.is_empty(),
+        "{} difference(s) from CNS:\n{}",
+        wrong.len(),
+        wrong.join("\n")
+    );
     (converted, restricted, refused)
 }
 
 #[test]
 fn every_representable_cns_vector_renders_and_digests_as_cns_says() {
-    let file = load(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cns-digest-vectors.json"));
+    let file = load(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/cns-digest-vectors.json"
+    ));
     assert_eq!(file["schema"].as_str(), Some("cns-digest-vectors/2"));
     assert_eq!(file["digest_version"].as_str(), Some("cns-digest/1"));
     let vectors = file["vectors"].as_array().unwrap();
     assert_eq!(vectors.len(), VECTOR_COUNT);
     let (converted, restricted, refused) = check(vectors);
-    assert_eq!(restricted, RESTRICTED_VECTOR_COUNT, "every restricted_v1 vector is reproduced");
+    assert_eq!(
+        restricted, RESTRICTED_VECTOR_COUNT,
+        "every restricted_v1 vector is reproduced"
+    );
     assert_eq!(converted, RESTRICTED_VECTOR_COUNT + EXTRA_REPRESENTABLE);
-    assert_eq!(refused, VECTOR_COUNT - converted, "floats and wide integers are outside this domain");
+    assert_eq!(
+        refused,
+        VECTOR_COUNT - converted,
+        "floats and wide integers are outside this domain"
+    );
 }
 
 #[test]
 fn the_vendored_copy_is_byte_identical_to_the_sentinel_copy_when_present() {
-    let ours = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/cns-digest-vectors.json");
+    let ours = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/cns-digest-vectors.json"
+    );
     let theirs = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../stack-sentinel/tests/fixtures/cns-digest-vectors.json"
@@ -111,7 +132,10 @@ fn the_vendored_copy_is_byte_identical_to_the_sentinel_copy_when_present() {
     let file: Value = serde_json::from_slice(&sentinel).unwrap();
     let vectors = file["vectors"].as_array().unwrap();
     let (converted, restricted, _) = check(vectors);
-    assert!(restricted >= RESTRICTED_VECTOR_COUNT, "the sentinel copy lost restricted vectors");
+    assert!(
+        restricted >= RESTRICTED_VECTOR_COUNT,
+        "the sentinel copy lost restricted vectors"
+    );
     assert!(converted >= restricted);
     if std::fs::read(ours).unwrap() != sentinel {
         eprintln!("note: the vendored vectors file differs from the sentinel copy; every restricted vector still reproduces");
@@ -121,10 +145,16 @@ fn the_vendored_copy_is_byte_identical_to_the_sentinel_copy_when_present() {
 #[test]
 fn the_rendering_is_the_documented_text_form() {
     let mut m = BTreeMap::new();
-    m.insert("b".to_owned(), CnsValue::List(vec![CnsValue::Int(1), CnsValue::Null, CnsValue::Bool(true)]));
+    m.insert(
+        "b".to_owned(),
+        CnsValue::List(vec![CnsValue::Int(1), CnsValue::Null, CnsValue::Bool(true)]),
+    );
     m.insert("a".to_owned(), CnsValue::text("h\u{e9}"));
     let v = CnsValue::Map(m);
-    assert_eq!(canonical_rendering(&v), "d:2:s:1:as:2:h\u{e9}s:1:bl:3:i:1:n:b:1");
+    assert_eq!(
+        canonical_rendering(&v),
+        "d:2:s:1:as:2:h\u{e9}s:1:bl:3:i:1:n:b:1"
+    );
     assert_eq!(
         subject_digest(&CnsValue::Map(BTreeMap::new())).to_hex(),
         "c348e1722fbda6fbdd0ce8ec7831067eeff989c54b833673b8ebf6890883f012"

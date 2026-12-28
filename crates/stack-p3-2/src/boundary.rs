@@ -92,8 +92,7 @@ mod tests {
     #[test]
     fn test_check_preemption_traps() {
         let boundary = PreemptionBoundary::new();
-        let ctx = ContextLocal::new("test".to_string(), [0u8; 32], 1000000)
-            .with_preemption(true);
+        let ctx = ContextLocal::new("test".to_string(), [0u8; 32], 1000000).with_preemption(true);
 
         boundary.signal_preemption();
         let result = boundary.check_preemption(&ctx);

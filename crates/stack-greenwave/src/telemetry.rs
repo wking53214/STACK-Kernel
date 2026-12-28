@@ -119,7 +119,11 @@ pub fn describe_metrics() {
         "Stage checks that passed after the stage's phase had ended."
     );
     describe_counter!(RELEASES_TOTAL, Unit::Count, "Complete calls, by outcome.");
-    describe_counter!(PHASES_MISSED_TOTAL, Unit::Count, "Phases that passed with no poll.");
+    describe_counter!(
+        PHASES_MISSED_TOTAL,
+        Unit::Count,
+        "Phases that passed with no poll."
+    );
     describe_counter!(
         CONFIG_REJECTED_TOTAL,
         Unit::Count,

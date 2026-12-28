@@ -125,7 +125,10 @@ impl Refusal {
 
     /// The distinct prong numbers (1, 2, 3) that failed.
     pub fn failed_prongs(&self) -> Vec<u8> {
-        self.failed_checks().into_iter().filter_map(Check::prong).collect()
+        self.failed_checks()
+            .into_iter()
+            .filter_map(Check::prong)
+            .collect()
     }
 
     /// Whether `reason` is among the reported failures.

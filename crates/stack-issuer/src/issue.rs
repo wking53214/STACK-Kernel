@@ -6,7 +6,8 @@ use std::sync::Mutex;
 use serde_json::Value;
 use stack_admission::{binding, execution_binding, BindingFinding, DecisionClaim};
 use stack_authority::{
-    Capability, CapabilityDigest, Clock, ParseError, ResourceScope, ScopeKind, SignedCapability, NONCE_BYTES,
+    Capability, CapabilityDigest, Clock, ParseError, ResourceScope, ScopeKind, SignedCapability,
+    NONCE_BYTES,
 };
 use stack_receipt::{MAX_ID_BYTES, MAX_SEATS};
 use stack_trident::canonical::to_canonical_bytes;
@@ -72,7 +73,10 @@ impl fmt::Debug for IssuanceRequest {
 impl fmt::Debug for Issued {
     /// Names the capability without printing it: the wire form is a bearer credential.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Issued").field("cap_id", &self.cap_id).field("digest", &self.digest.to_hex()).finish_non_exhaustive()
+        f.debug_struct("Issued")
+            .field("cap_id", &self.cap_id)
+            .field("digest", &self.digest.to_hex())
+            .finish_non_exhaustive()
     }
 }
 
@@ -197,7 +201,10 @@ fn args_are_empty(args: &Value) -> bool {
 }
 
 fn under(path: &str, root: &str) -> bool {
-    path == root || path.strip_prefix(root).is_some_and(|rest| rest.starts_with('/'))
+    path == root
+        || path
+            .strip_prefix(root)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 fn text_ok(s: &str, max: usize) -> bool {
@@ -227,7 +234,16 @@ impl Issuer {
         if !log.is_durable() {
             return Err(ConfigError::LogNotDurable);
         }
-        Ok(Self { config, signer, entropy, log, clock, verifier, authorizer, last_ms: Mutex::new(0) })
+        Ok(Self {
+            config,
+            signer,
+            entropy,
+            log,
+            clock,
+            verifier,
+            authorizer,
+            last_ms: Mutex::new(0),
+        })
     }
 
     /// Re-allows one decision root: a deliberate, logged operator action. The reset is written
@@ -237,7 +253,12 @@ impl Issuer {
     /// **Who may call this is the caller's job**: the issuer does not authenticate `operator`,
     /// it only records it. A reset undoes a cap, so treat the ability to call it as you treat the
     /// signing key.
-    pub fn reset_decision(&self, decision_root_hex: &str, operator: &str, reason: &str) -> Result<u32, IssueError> {
+    pub fn reset_decision(
+        &self,
+        decision_root_hex: &str,
+        operator: &str,
+        reason: &str,
+    ) -> Result<u32, IssueError> {
         let reset = ResetRecord {
             decision_root: decision_root_hex.to_owned(),
             operator: operator.to_owned(),
@@ -264,8 +285,15 @@ impl Issuer {
     /// verifier unread. Whether a missing, malformed or expired receipt is refused is the
     /// verifier's rule (see [`CnsReceiptVerifier`](crate::CnsReceiptVerifier)); the receipt is
     /// not an input to anything else the issuer derives, and it is not part of the log record.
-    pub fn issue_with_receipt(&self, req: &IssuanceRequest, receipt: Option<&[u8]>) -> Result<Issued, IssueError> {
-        if req.requester.is_empty() || req.requester.len() > 128 || req.requester.chars().any(char::is_control) {
+    pub fn issue_with_receipt(
+        &self,
+        req: &IssuanceRequest,
+        receipt: Option<&[u8]>,
+    ) -> Result<Issued, IssueError> {
+        if req.requester.is_empty()
+            || req.requester.len() > 128
+            || req.requester.chars().any(char::is_control)
+        {
             return Err(IssueError::Text("requester"));
         }
         if req.resources.is_empty() {
@@ -274,7 +302,11 @@ impl Issuer {
         if req.resources.len() > MAX_RESOURCES_PER_CAPABILITY {
             return Err(IssueError::TooManyResources);
         }
-        if req.resources.iter().any(|r| r.kind() == ScopeKind::Prefix && r.path() == "/") {
+        if req
+            .resources
+            .iter()
+            .any(|r| r.kind() == ScopeKind::Prefix && r.path() == "/")
+        {
             return Err(IssueError::WildcardScope);
         }
         for r in &req.resources {
@@ -288,7 +320,10 @@ impl Issuer {
             .get(&req.operation)
             .ok_or_else(|| IssueError::UnknownOperation(req.operation.clone()))?;
         if req.lifetime_ms == 0 || req.lifetime_ms > self.config.max_lifetime_ms {
-            return Err(IssueError::Lifetime { requested: req.lifetime_ms, max: self.config.max_lifetime_ms });
+            return Err(IssueError::Lifetime {
+                requested: req.lifetime_ms,
+                max: self.config.max_lifetime_ms,
+            });
         }
 
         // The shape checks the kernel's payload parser makes, so the issuer does not
@@ -300,7 +335,9 @@ impl Issuer {
             return Err(IssueError::DecisionShape("too many seats or verdicts"));
         }
         if req.decision.seats.iter().any(|s| !text_ok(s, MAX_ID_BYTES)) {
-            return Err(IssueError::DecisionShape("a seat name is empty, too long or holds a control character"));
+            return Err(IssueError::DecisionShape(
+                "a seat name is empty, too long or holds a control character",
+            ));
         }
         if req.decision.verdicts.iter().any(|v| v.validate().is_err()) {
             return Err(IssueError::DecisionShape("a verdict does not validate"));
@@ -328,7 +365,11 @@ impl Issuer {
         // the agreement verdict to: it is what a CNS decision receipt names for such a decision.
         // For every other decision it is the subject digest. The capability, the authorizer and
         // the caps use the subject digest in both cases.
-        let decided_about = if binding::same_subject_applies(&req.decision, &self.config.roster, self.config.recompute_same_subject) {
+        let decided_about = if binding::same_subject_applies(
+            &req.decision,
+            &self.config.roster,
+            self.config.recompute_same_subject,
+        ) {
             binding::agreed_subject(&req.subject)
                 .and_then(|(_, digest)| stack_authority::Digest32::from_hex(digest))
                 .ok_or_else(|| IssueError::Subject("not an identity and a digest".to_owned()))?
@@ -359,7 +400,10 @@ impl Issuer {
         // The binding check is the log's `append`.
         let root_hex = decision_root.to_hex();
         let subject_hex = subject_digest.to_hex();
-        let used = self.log.usage(&root_hex, &subject_hex).map_err(IssueError::Log)?;
+        let used = self
+            .log
+            .usage(&root_hex, &subject_hex)
+            .map_err(IssueError::Log)?;
         if used.decision >= self.config.caps.per_decision {
             return Err(IssueError::DecisionLimit);
         }
@@ -380,17 +424,24 @@ impl Issuer {
         // completed issuance advances the guard: a refused or failed request, or one wild
         // reading, must not block the issuer afterwards.
         let now = {
-            let last = self.last_ms.lock().map_err(|_| IssueError::Clock("the clock guard is poisoned"))?;
+            let last = self
+                .last_ms
+                .lock()
+                .map_err(|_| IssueError::Clock("the clock guard is poisoned"))?;
             let now = self.clock.now_unix_ms();
             if now == 0 {
                 return Err(IssueError::Clock("the clock reads zero"));
             }
             if now < *last {
-                return Err(IssueError::Clock("the clock went backwards since the last issuance"));
+                return Err(IssueError::Clock(
+                    "the clock went backwards since the last issuance",
+                ));
             }
             now
         };
-        let expires = now.checked_add(req.lifetime_ms).ok_or(IssueError::Clock("the window would overflow"))?;
+        let expires = now
+            .checked_add(req.lifetime_ms)
+            .ok_or(IssueError::Clock("the window would overflow"))?;
 
         let mut cap = Capability {
             cap_id: cap_id.clone(),
@@ -411,9 +462,13 @@ impl Issuer {
 
         let public = self.signer.public_key();
         let key_id = public.key_id();
-        let region = cap.encode_signed_region(key_id.as_bytes()).map_err(IssueError::Encode)?;
+        let region = cap
+            .encode_signed_region(key_id.as_bytes())
+            .map_err(IssueError::Encode)?;
         let signature = self.signer.sign(&region).map_err(IssueError::Signer)?;
-        public.verify_strict(&region, &signature).map_err(|_| IssueError::SignerMisbehaved)?;
+        public
+            .verify_strict(&region, &signature)
+            .map_err(|_| IssueError::SignerMisbehaved)?;
         let mut wire = region;
         wire.extend_from_slice(&signature);
         // The wire must parse as the verifier will read it, and fit the verifier's default size.
@@ -432,7 +487,11 @@ impl Issuer {
             args_digest: binding_for_record.args_digest.to_hex(),
             worker: binding_for_record.worker.clone(),
             limits_digest: binding_for_record.limits_digest.to_hex(),
-            resources: cap.resources.iter().map(|r| format!("{}:{}", kind_label(r.kind()), r.path())).collect(),
+            resources: cap
+                .resources
+                .iter()
+                .map(|r| format!("{}:{}", kind_label(r.kind()), r.path()))
+                .collect(),
             not_before_ms: now,
             expires_at_ms: expires,
             issued_at_ms: now,
@@ -455,6 +514,10 @@ impl Issuer {
                 *last = now;
             }
         }
-        Ok(Issued { wire, cap_id, digest })
+        Ok(Issued {
+            wire,
+            cap_id,
+            digest,
+        })
     }
 }
