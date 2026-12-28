@@ -43,7 +43,10 @@ fn a_real_admission_run_writes_a_v2_terminal_with_exit_and_frame() {
         v.to_json()
     );
     let checked: Vec<&str> = v.scope.checked.iter().map(|c| c.as_str()).collect();
-    assert!(checked.contains(&"observed_facts_consistent_with_outcome"), "{checked:?}");
+    assert!(
+        checked.contains(&"observed_facts_consistent_with_outcome"),
+        "{checked:?}"
+    );
 }
 
 #[test]
@@ -53,8 +56,16 @@ fn every_real_ending_records_the_facts_the_supervisor_saw() {
     let case = all_pass();
     // (operation, expected outcome, expected exit observation)
     let table = [
-        ("exit", OutcomeKind::ExitedNonZero, ExitObserved::Exited { code: 3 }),
-        ("crash", OutcomeKind::Crashed, ExitObserved::Signaled { signal: 11 }),
+        (
+            "exit",
+            OutcomeKind::ExitedNonZero,
+            ExitObserved::Exited { code: 3 },
+        ),
+        (
+            "crash",
+            OutcomeKind::Crashed,
+            ExitObserved::Signaled { signal: 11 },
+        ),
     ];
     for (op, kind, exit) in table {
         let r = h.process(honest_payload(&case, op));
@@ -67,7 +78,12 @@ fn every_real_ending_records_the_facts_the_supervisor_saw() {
             other => panic!("{op}: expected a version 2 terminal, got {other:?}"),
         }
         let v = h.verify_full(&case, None);
-        assert_eq!(v.state, State::VerifiedWithLimitations, "{op}: {}", v.to_json());
+        assert_eq!(
+            v.state,
+            State::VerifiedWithLimitations,
+            "{op}: {}",
+            v.to_json()
+        );
         assert!(v.findings.is_empty(), "{op}: {}", v.to_json());
     }
 }
@@ -89,7 +105,10 @@ fn an_executor_that_observes_nothing_still_writes_v1_and_the_old_limitation_stan
     let case = all_pass();
     let r = h.process(honest_payload(&case, "echo"));
     assert!(r.is_success(), "{r:?}");
-    assert!(matches!(terminal_event(&h), Event::Terminal(_)), "a v1 terminal");
+    assert!(
+        matches!(terminal_event(&h), Event::Terminal(_)),
+        "a v1 terminal"
+    );
     let v = h.verify_full(&case, Some(b"ok"));
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
     assert!(

@@ -185,8 +185,8 @@ pub mod verdict;
 pub mod verify;
 
 pub use anchor::{
-    check_anchor_file_with, check_head_anchor, check_head_anchor_with, parse_head_anchor, read_anchor_file,
-    verify_anchor_file, verify_head_anchor, AnchorError, AnchorFile, HeadAnchor,
+    check_anchor_file_with, check_head_anchor, check_head_anchor_with, parse_head_anchor,
+    read_anchor_file, verify_anchor_file, verify_head_anchor, AnchorError, AnchorFile, HeadAnchor,
 };
 pub use attest::{key_fingerprint, parse_key_file, AttestationStatus, KeyError, KeySet, SecretKey};
 pub use canonical::{canonical_form, hashed_columns, recompute_current_hash, RecomputeError};
@@ -196,6 +196,6 @@ pub use error::VerifyError;
 pub use scope::{KindScope, Limitation, Scope, ScopedReport};
 pub use verdict::{AnchorSummary, Finding, GateOutcome, Reason, Report, Resolution, Verdict};
 pub use verify::{
-    deep_verify_row, deep_verify_row_with, parse_export, verify_rows, verify_rows_with, ChainWalk, LedgerRow, Verifier,
-    EXPORT_FORMAT,
+    deep_verify_row, deep_verify_row_with, parse_export, verify_rows, verify_rows_with, ChainWalk,
+    LedgerRow, Verifier, EXPORT_FORMAT,
 };

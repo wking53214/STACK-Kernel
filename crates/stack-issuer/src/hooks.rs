@@ -52,7 +52,12 @@ pub trait DecisionVerifier: Send + Sync + fmt::Debug {
     /// issuer held the recomputed agreement verdict to. That is the digest CNS recorded for the
     /// decision and the one its decision receipt names. For every other decision it is the
     /// digest of the subject.
-    fn verify(&self, subject_digest: &Digest32, decision: &DecisionClaim, decision_root: &Digest32) -> Result<(), Refusal>;
+    fn verify(
+        &self,
+        subject_digest: &Digest32,
+        decision: &DecisionClaim,
+        decision_root: &Digest32,
+    ) -> Result<(), Refusal>;
 
     /// The same question, with the receipt the requester supplied, if any (see
     /// [`CnsReceiptVerifier`](crate::CnsReceiptVerifier)). The issuer calls this, not `verify`.
@@ -108,7 +113,9 @@ pub struct RefuseAllDecisions;
 
 impl DecisionVerifier for RefuseAllDecisions {
     fn verify(&self, _: &Digest32, _: &DecisionClaim, _: &Digest32) -> Result<(), Refusal> {
-        Err(Refusal("no verification channel to CNS is configured".into()))
+        Err(Refusal(
+            "no verification channel to CNS is configured".into(),
+        ))
     }
 }
 

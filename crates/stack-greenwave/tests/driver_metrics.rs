@@ -55,9 +55,18 @@ fn driver_keeps_default_grid_and_counts_polls_globally() {
     }
     eprintln!("default config, 60 phases: polls {polls}, phases missed {missed}, served {served:?}, worst wait {worst} ns");
     assert_eq!(served, [1, 1, 1, 1]);
-    assert_eq!(polls, 60, "the driver's polls were not seen by the global recorder");
+    assert_eq!(
+        polls, 60,
+        "the driver's polls were not seen by the global recorder"
+    );
     // A loaded CI machine can deschedule the driver thread for a whole 1 ms
     // phase; allow a small number, far below the 70 the async timer lost.
-    assert!(missed <= 3, "the driver missed {missed} of 60 phases on an idle runtime");
-    assert!(worst <= 8_000_000, "a request waited {worst} ns, past one epoch");
+    assert!(
+        missed <= 3,
+        "the driver missed {missed} of 60 phases on an idle runtime"
+    );
+    assert!(
+        worst <= 8_000_000,
+        "a request waited {worst} ns, past one epoch"
+    );
 }

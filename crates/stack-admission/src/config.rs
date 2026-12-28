@@ -9,7 +9,10 @@
 use std::collections::BTreeMap;
 
 use stack_receipt::record::check_text;
-use stack_receipt::{GatePosition, Provenance, RosterPolicy, ValidationError, MAX_ID_BYTES, MAX_OPERATION_BYTES, MAX_SEATS};
+use stack_receipt::{
+    GatePosition, Provenance, RosterPolicy, ValidationError, MAX_ID_BYTES, MAX_OPERATION_BYTES,
+    MAX_SEATS,
+};
 
 use crate::executor::{ExecutionLimits, LimitsError, WorkerKind};
 
@@ -147,20 +150,29 @@ impl KernelPolicy {
                 return Err(ConfigError::SeatPositions(seat.clone()));
             }
         }
-        if let Some(extra) = self.seat_positions.keys().find(|k| !self.required_seats.contains(k)) {
+        if let Some(extra) = self
+            .seat_positions
+            .keys()
+            .find(|k| !self.required_seats.contains(k))
+        {
             return Err(ConfigError::SeatPositions(extra.clone()));
         }
-        if self.recompute_same_subject && !self.required_seats.iter().any(|s| s == SAME_SUBJECT_SEAT) {
+        if self.recompute_same_subject
+            && !self.required_seats.iter().any(|s| s == SAME_SUBJECT_SEAT)
+        {
             return Err(ConfigError::SameSubjectNotRequired);
         }
         if self.operations.is_empty() {
             return Err(ConfigError::NoOperations);
         }
         for name in self.operations.keys() {
-            check_text("operation", name, 1, MAX_OPERATION_BYTES).map_err(ConfigError::Operation)?;
+            check_text("operation", name, 1, MAX_OPERATION_BYTES)
+                .map_err(ConfigError::Operation)?;
         }
         self.limits.validate().map_err(ConfigError::Limits)?;
-        self.provenance.validate().map_err(ConfigError::Provenance)?;
+        self.provenance
+            .validate()
+            .map_err(ConfigError::Provenance)?;
         Ok(())
     }
 
@@ -219,22 +231,36 @@ mod tests {
     #[test]
     fn the_same_subject_switch_is_refused_unless_the_seat_is_required() {
         let mut p = policy();
-        assert!(!p.recompute_same_subject, "the test policy leaves the switch off");
+        assert!(
+            !p.recompute_same_subject,
+            "the test policy leaves the switch off"
+        );
         p.recompute_same_subject = true;
         assert_eq!(p.validate(), Err(ConfigError::SameSubjectNotRequired));
         p.required_seats.push(SAME_SUBJECT_SEAT.to_owned());
-        p.seat_positions.insert(SAME_SUBJECT_SEAT.to_owned(), GatePosition::Alpha);
+        p.seat_positions
+            .insert(SAME_SUBJECT_SEAT.to_owned(), GatePosition::Alpha);
         assert_eq!(p.validate(), Ok(()));
         p.recompute_same_subject = false;
-        assert_eq!(p.validate(), Ok(()), "requiring the seat with the switch off is allowed: such decisions are refused");
+        assert_eq!(
+            p.validate(),
+            Ok(()),
+            "requiring the seat with the switch off is allowed: such decisions are refused"
+        );
     }
 
     #[test]
     fn a_policy_that_leaves_the_address_space_inherited_is_refused() {
         let mut p = policy();
-        assert_eq!(p.limits.address_space_bytes, ExecutionLimits::DEFAULT_ADDRESS_SPACE_BYTES);
+        assert_eq!(
+            p.limits.address_space_bytes,
+            ExecutionLimits::DEFAULT_ADDRESS_SPACE_BYTES
+        );
         p.limits.address_space_bytes = 0;
-        assert_eq!(p.validate(), Err(ConfigError::Limits(LimitsError::AddressSpace)));
+        assert_eq!(
+            p.validate(),
+            Err(ConfigError::Limits(LimitsError::AddressSpace))
+        );
     }
 
     #[test]
@@ -256,12 +282,16 @@ mod tests {
         assert!(matches!(p.validate(), Err(ConfigError::Seat(_))));
         let mut p = policy();
         p.required_seats.push("DIT:judge".into());
-        assert_eq!(p.validate(), Err(ConfigError::DuplicateSeat("DIT:judge".into())));
+        assert_eq!(
+            p.validate(),
+            Err(ConfigError::DuplicateSeat("DIT:judge".into()))
+        );
         let mut p = policy();
         p.operations.clear();
         assert_eq!(p.validate(), Err(ConfigError::NoOperations));
         let mut p = policy();
-        p.operations.insert("x".repeat(MAX_OPERATION_BYTES + 1), WorkerKind::ReturnBytes);
+        p.operations
+            .insert("x".repeat(MAX_OPERATION_BYTES + 1), WorkerKind::ReturnBytes);
         assert!(matches!(p.validate(), Err(ConfigError::Operation(_))));
         let mut p = policy();
         p.limits.wall_clock_deadline_ns = 0;

@@ -32,10 +32,22 @@ pub const VERIFY_DURATION_SECONDS: &str = "stack_sentinel_verify_duration_second
 
 /// Register descriptions with the installed recorder. Optional.
 pub fn describe_metrics() {
-    metrics::describe_counter!(VERIFICATIONS_TOTAL, "Ledger exports that reached a verdict, by verdict and CNS outcome.");
-    metrics::describe_counter!(TRIPS_TOTAL, "Findings in verification reports, by verdict, reason, CNS outcome and resolution.");
-    metrics::describe_counter!(INPUT_REJECTED_TOTAL, "Exports or key inputs refused before a verdict, by reason.");
-    metrics::describe_counter!(ROWS_CHECKED_TOTAL, "Ledger rows examined by the chain walk.");
+    metrics::describe_counter!(
+        VERIFICATIONS_TOTAL,
+        "Ledger exports that reached a verdict, by verdict and CNS outcome."
+    );
+    metrics::describe_counter!(
+        TRIPS_TOTAL,
+        "Findings in verification reports, by verdict, reason, CNS outcome and resolution."
+    );
+    metrics::describe_counter!(
+        INPUT_REJECTED_TOTAL,
+        "Exports or key inputs refused before a verdict, by reason."
+    );
+    metrics::describe_counter!(
+        ROWS_CHECKED_TOTAL,
+        "Ledger rows examined by the chain walk."
+    );
     metrics::describe_histogram!(
         VERIFY_DURATION_SECONDS,
         metrics::Unit::Seconds,
@@ -69,7 +81,8 @@ pub(crate) fn record_report(report: &Report, elapsed: Duration) {
         record_trip(f);
     }
     metrics::counter!(ROWS_CHECKED_TOTAL).increment(report.rows_checked as u64);
-    metrics::histogram!(VERIFY_DURATION_SECONDS, "outcome" => outcome.as_str()).record(elapsed.as_secs_f64());
+    metrics::histogram!(VERIFY_DURATION_SECONDS, "outcome" => outcome.as_str())
+        .record(elapsed.as_secs_f64());
 }
 
 pub(crate) fn record_rejected(err: &VerifyError, elapsed: Option<Duration>) {

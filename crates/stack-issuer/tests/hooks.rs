@@ -12,8 +12,8 @@ use serde_json::{json, Value};
 use stack_admission::execution_binding;
 use stack_authority::{ManualClock, ResourceScope, ScopeKind};
 use stack_issuer::{
-    ConfigError, DenyAllRequests, FileIssuanceLog, IssuanceCaps, IssuanceLog, IssuanceRecord, IssuanceRequest, IssueError,
-    Issuer, IssuerConfig, RefuseAllDecisions, MAX_RECORD_LINE_BYTES,
+    ConfigError, DenyAllRequests, FileIssuanceLog, IssuanceCaps, IssuanceLog, IssuanceRecord,
+    IssuanceRequest, IssueError, Issuer, IssuerConfig, RefuseAllDecisions, MAX_RECORD_LINE_BYTES,
 };
 use stack_trident::canonical::to_canonical_bytes;
 
@@ -35,7 +35,13 @@ fn with_hooks(
     authorizer: FixtureAuthorizer,
     config: IssuerConfig,
 ) -> Issuer {
-    with_signer(FixtureSigner::honest(ISSUER), log, verifier, authorizer, config)
+    with_signer(
+        FixtureSigner::honest(ISSUER),
+        log,
+        verifier,
+        authorizer,
+        config,
+    )
 }
 
 fn with_signer(
@@ -85,10 +91,21 @@ fn record_for(root: &str) -> IssuanceRecord {
 fn a_verifier_that_refuses_means_no_capability_no_record_and_its_reason_is_kept() {
     let case = case("all_pass");
     let log = SharedLog::default();
-    let v = FixtureAllowAllVerifier { refuse: true, ..Default::default() };
-    let issuer = with_hooks(log.clone(), v, FixtureAuthorizer::default(), issuer_config());
+    let v = FixtureAllowAllVerifier {
+        refuse: true,
+        ..Default::default()
+    };
+    let issuer = with_hooks(
+        log.clone(),
+        v,
+        FixtureAuthorizer::default(),
+        issuer_config(),
+    );
     let err = issuer.issue(&request(&case)).unwrap_err();
-    assert!(matches!(err, IssueError::DecisionNotVerified(ref r) if r == "fixture verifier refuses"), "{err:?}");
+    assert!(
+        matches!(err, IssueError::DecisionNotVerified(ref r) if r == "fixture verifier refuses"),
+        "{err:?}"
+    );
     assert_eq!(log.count(), 0);
 }
 
@@ -106,8 +123,18 @@ fn the_verifier_is_given_the_subject_digest_root_and_decision_the_issuer_checked
     assert_eq!(calls[0].0, case["subject_digest"].as_str().unwrap());
     assert_eq!(calls[0].1, case["root"].as_str().unwrap());
     let decisions = decisions.lock().unwrap();
-    assert_eq!(decisions[0], (req.decision.seats.clone(), req.decision.verdicts.len(), req.decision.root.to_hex()));
-    assert!(!decisions[0].0.is_empty() && decisions[0].1 > 0, "the claim was not emptied");
+    assert_eq!(
+        decisions[0],
+        (
+            req.decision.seats.clone(),
+            req.decision.verdicts.len(),
+            req.decision.root.to_hex()
+        )
+    );
+    assert!(
+        !decisions[0].0.is_empty() && decisions[0].1 > 0,
+        "the claim was not emptied"
+    );
 }
 
 #[test]
@@ -139,7 +166,10 @@ fn the_placeholder_verifier_refuses_every_decision() {
         Box::new(FixtureAuthorizer::default()),
     )
     .unwrap();
-    assert!(matches!(issuer.issue(&request(&case)), Err(IssueError::DecisionNotVerified(_))));
+    assert!(matches!(
+        issuer.issue(&request(&case)),
+        Err(IssueError::DecisionNotVerified(_))
+    ));
     assert_eq!(log.count(), 0);
 }
 
@@ -150,7 +180,12 @@ fn the_authorizer_sees_everything_that_will_be_bound() {
     let case = case("all_pass");
     let a = FixtureAuthorizer::default();
     let seen = a.seen.clone();
-    let issuer = with_hooks(SharedLog::default(), FixtureAllowAllVerifier::default(), a, issuer_config());
+    let issuer = with_hooks(
+        SharedLog::default(),
+        FixtureAllowAllVerifier::default(),
+        a,
+        issuer_config(),
+    );
     let mut req = request(&case);
     req.resources = vec![
         ResourceScope::new(ScopeKind::Exact, "/data/a").unwrap(),
@@ -161,13 +196,24 @@ fn the_authorizer_sees_everything_that_will_be_bound() {
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 1);
     let canonical = to_canonical_bytes(&json!({"target": "a"}), &canonical_limits()).unwrap();
-    let expected = execution_binding(&canonical, stack_admission::WorkerKind::ReturnBytes, &kernel_policy().limits);
+    let expected = execution_binding(
+        &canonical,
+        stack_admission::WorkerKind::ReturnBytes,
+        &kernel_policy().limits,
+    );
     assert_eq!(seen[0].requester, "requester-1");
     assert_eq!(seen[0].operation, "echo");
-    assert_eq!(seen[0].resources, vec!["/data/a", "/data/tree", "/data/z"], "every scope, in the order requested");
+    assert_eq!(
+        seen[0].resources,
+        vec!["/data/a", "/data/tree", "/data/z"],
+        "every scope, in the order requested"
+    );
     assert_eq!(seen[0].lifetime_ms, 60_000);
     assert_eq!(seen[0].args_digest, expected.args_digest.to_hex());
-    assert_eq!(seen[0].subject_digest, case["subject_digest"].as_str().unwrap());
+    assert_eq!(
+        seen[0].subject_digest,
+        case["subject_digest"].as_str().unwrap()
+    );
     assert_eq!(seen[0].decision_root, case["root"].as_str().unwrap());
 }
 
@@ -175,16 +221,30 @@ fn the_authorizer_sees_everything_that_will_be_bound() {
 fn an_authorizer_that_denies_means_no_capability_and_no_record() {
     let case = case("all_pass");
     let log = SharedLog::default();
-    let a = FixtureAuthorizer { allow: Some(vec![("requester-1".into(), "echo".into())]), ..Default::default() };
-    let issuer = with_hooks(log.clone(), FixtureAllowAllVerifier::default(), a, issuer_config());
+    let a = FixtureAuthorizer {
+        allow: Some(vec![("requester-1".into(), "echo".into())]),
+        ..Default::default()
+    };
+    let issuer = with_hooks(
+        log.clone(),
+        FixtureAllowAllVerifier::default(),
+        a,
+        issuer_config(),
+    );
     assert!(issuer.issue(&request(&case)).is_ok());
     let mut other_requester = request(&case);
     other_requester.requester = "requester-2".into();
     let err = issuer.issue(&other_requester).unwrap_err();
-    assert!(matches!(err, IssueError::NotAuthorized(ref r) if r == "fixture authorizer denies"), "{err:?}");
+    assert!(
+        matches!(err, IssueError::NotAuthorized(ref r) if r == "fixture authorizer denies"),
+        "{err:?}"
+    );
     let mut other_operation = request(&case);
     other_operation.operation = "spin".into();
-    assert!(matches!(issuer.issue(&other_operation), Err(IssueError::NotAuthorized(_))));
+    assert!(matches!(
+        issuer.issue(&other_operation),
+        Err(IssueError::NotAuthorized(_))
+    ));
     assert_eq!(log.count(), 1, "only the allowed one was logged");
 }
 
@@ -193,10 +253,19 @@ fn the_verifier_is_not_asked_when_the_authorizer_has_already_denied() {
     let case = case("all_pass");
     let v = FixtureAllowAllVerifier::default();
     let calls = v.calls.clone();
-    let a = FixtureAuthorizer { allow: Some(vec![]), ..Default::default() };
+    let a = FixtureAuthorizer {
+        allow: Some(vec![]),
+        ..Default::default()
+    };
     let issuer = with_hooks(SharedLog::default(), v, a, issuer_config());
-    assert!(matches!(issuer.issue(&request(&case)), Err(IssueError::NotAuthorized(_))));
-    assert!(calls.lock().unwrap().is_empty(), "a requester the policy refuses costs no lookup");
+    assert!(matches!(
+        issuer.issue(&request(&case)),
+        Err(IssueError::NotAuthorized(_))
+    ));
+    assert!(
+        calls.lock().unwrap().is_empty(),
+        "a requester the policy refuses costs no lookup"
+    );
 }
 
 #[test]
@@ -213,7 +282,10 @@ fn the_placeholder_authorizer_denies_every_request() {
         Box::new(DenyAllRequests),
     )
     .unwrap();
-    assert!(matches!(issuer.issue(&request(&case)), Err(IssueError::NotAuthorized(_))));
+    assert!(matches!(
+        issuer.issue(&request(&case)),
+        Err(IssueError::NotAuthorized(_))
+    ));
     assert_eq!(log.count(), 0);
 }
 
@@ -223,11 +295,21 @@ fn a_refusal_from_either_hook_never_reaches_the_signer() {
     for (refuse_verifier, deny) in [(true, false), (false, true)] {
         let signer = FixtureSigner::honest(ISSUER);
         let signs = signer.signs.clone();
-        let v = FixtureAllowAllVerifier { refuse: refuse_verifier, ..Default::default() };
-        let a = FixtureAuthorizer { allow: if deny { Some(vec![]) } else { None }, ..Default::default() };
+        let v = FixtureAllowAllVerifier {
+            refuse: refuse_verifier,
+            ..Default::default()
+        };
+        let a = FixtureAuthorizer {
+            allow: if deny { Some(vec![]) } else { None },
+            ..Default::default()
+        };
         let issuer = with_signer(signer, SharedLog::default(), v, a, issuer_config());
         assert!(issuer.issue(&request(&case)).is_err());
-        assert_eq!(signs.load(Ordering::SeqCst), 0, "verifier refuses: {refuse_verifier}, authorizer denies: {deny}");
+        assert_eq!(
+            signs.load(Ordering::SeqCst),
+            0,
+            "verifier refuses: {refuse_verifier}, authorizer denies: {deny}"
+        );
     }
 }
 
@@ -238,11 +320,22 @@ fn one_decision_produces_at_most_the_configured_number_of_capabilities() {
     let first = case("all_pass");
     let other = case("other_subject_all_pass");
     let log = SharedLog::default();
-    let issuer = with_hooks(log.clone(), FixtureAllowAllVerifier::default(), FixtureAuthorizer::default(), config_with_limit(2));
+    let issuer = with_hooks(
+        log.clone(),
+        FixtureAllowAllVerifier::default(),
+        FixtureAuthorizer::default(),
+        config_with_limit(2),
+    );
     assert!(issuer.issue(&request(&first)).is_ok());
     assert!(issuer.issue(&request(&first)).is_ok());
-    assert!(matches!(issuer.issue(&request(&first)), Err(IssueError::DecisionLimit)));
-    assert!(issuer.issue(&request(&other)).is_ok(), "a different decision has its own count");
+    assert!(matches!(
+        issuer.issue(&request(&first)),
+        Err(IssueError::DecisionLimit)
+    ));
+    assert!(
+        issuer.issue(&request(&other)).is_ok(),
+        "a different decision has its own count"
+    );
     assert_eq!(log.count(), 3);
 }
 
@@ -251,31 +344,66 @@ fn an_exhausted_decision_costs_no_signature() {
     let case = case("all_pass");
     let signer = FixtureSigner::honest(ISSUER);
     let signs = signer.signs.clone();
-    let issuer = with_signer(signer, SharedLog::default(), FixtureAllowAllVerifier::default(), FixtureAuthorizer::default(), config_with_limit(1));
+    let issuer = with_signer(
+        signer,
+        SharedLog::default(),
+        FixtureAllowAllVerifier::default(),
+        FixtureAuthorizer::default(),
+        config_with_limit(1),
+    );
     assert!(issuer.issue(&request(&case)).is_ok());
     assert_eq!(signs.load(Ordering::SeqCst), 1);
     for _ in 0..5 {
-        assert!(matches!(issuer.issue(&request(&case)), Err(IssueError::DecisionLimit)));
+        assert!(matches!(
+            issuer.issue(&request(&case)),
+            Err(IssueError::DecisionLimit)
+        ));
     }
-    assert_eq!(signs.load(Ordering::SeqCst), 1, "the refusals did not reach the signer");
+    assert_eq!(
+        signs.load(Ordering::SeqCst),
+        1,
+        "the refusals did not reach the signer"
+    );
 }
 
 #[test]
 fn a_refusal_does_not_use_up_a_decisions_allowance() {
     let case = case("all_pass");
-    let a = FixtureAuthorizer { allow: Some(vec![("requester-1".into(), "echo".into())]), ..Default::default() };
-    let issuer = with_hooks(SharedLog::default(), FixtureAllowAllVerifier::default(), a, config_with_limit(1));
+    let a = FixtureAuthorizer {
+        allow: Some(vec![("requester-1".into(), "echo".into())]),
+        ..Default::default()
+    };
+    let issuer = with_hooks(
+        SharedLog::default(),
+        FixtureAllowAllVerifier::default(),
+        a,
+        config_with_limit(1),
+    );
     let mut denied = request(&case);
     denied.requester = "intruder".into();
     for _ in 0..5 {
         assert!(issuer.issue(&denied).is_err());
     }
-    assert!(issuer.issue(&request(&case)).is_ok(), "the denied attempts took no slot");
+    assert!(
+        issuer.issue(&request(&case)).is_ok(),
+        "the denied attempts took no slot"
+    );
 }
 
 #[test]
 fn a_limit_of_zero_is_a_configuration_error() {
-    let r = IssuerConfig::from_kernel_policy(&kernel_policy(), ISSUER, POLICY_REF, canonical_limits(), MAX_LIFETIME_MS, ROOTS, IssuanceCaps { per_decision: 0, ..default_caps() });
+    let r = IssuerConfig::from_kernel_policy(
+        &kernel_policy(),
+        ISSUER,
+        POLICY_REF,
+        canonical_limits(),
+        MAX_LIFETIME_MS,
+        ROOTS,
+        IssuanceCaps {
+            per_decision: 0,
+            ..default_caps()
+        },
+    );
     assert!(matches!(r, Err(ConfigError::DecisionLimit)));
 }
 
@@ -298,13 +426,31 @@ fn the_file_log_counts_each_decision_separately_and_remembers_them_across_a_rest
         let issuer = make();
         assert!(issuer.issue(&request(&first)).is_ok());
         assert!(issuer.issue(&request(&first)).is_ok());
-        assert!(matches!(issuer.issue(&request(&first)), Err(IssueError::DecisionLimit)));
-        assert!(issuer.issue(&request(&other)).is_ok(), "the other decision is not limited by the first");
+        assert!(matches!(
+            issuer.issue(&request(&first)),
+            Err(IssueError::DecisionLimit)
+        ));
+        assert!(
+            issuer.issue(&request(&other)).is_ok(),
+            "the other decision is not limited by the first"
+        );
     }
     let issuer = make();
-    assert!(matches!(issuer.issue(&request(&first)), Err(IssueError::DecisionLimit)), "the first is still spent");
-    assert!(issuer.issue(&request(&other)).is_ok(), "the other has one left");
-    assert!(matches!(issuer.issue(&request(&other)), Err(IssueError::DecisionLimit)));
+    assert!(
+        matches!(
+            issuer.issue(&request(&first)),
+            Err(IssueError::DecisionLimit)
+        ),
+        "the first is still spent"
+    );
+    assert!(
+        issuer.issue(&request(&other)).is_ok(),
+        "the other has one left"
+    );
+    assert!(matches!(
+        issuer.issue(&request(&other)),
+        Err(IssueError::DecisionLimit)
+    ));
 }
 
 #[test]
@@ -313,13 +459,26 @@ fn rotating_the_log_resets_the_counts_unless_the_history_is_carried() {
     let (old, new) = (dir.file("issuance.1.jsonl"), dir.file("issuance.2.jsonl"));
     let case = case("all_pass");
     {
-        let issuer = with_hooks(FileIssuanceLog::open(&old).unwrap(), FixtureAllowAllVerifier::default(), FixtureAuthorizer::default(), config_with_limit(1));
+        let issuer = with_hooks(
+            FileIssuanceLog::open(&old).unwrap(),
+            FixtureAllowAllVerifier::default(),
+            FixtureAuthorizer::default(),
+            config_with_limit(1),
+        );
         assert!(issuer.issue(&request(&case)).is_ok());
     }
     // Without history the fresh file knows nothing: the spent decision is issued again.
     {
-        let issuer = with_hooks(FileIssuanceLog::open(&new).unwrap(), FixtureAllowAllVerifier::default(), FixtureAuthorizer::default(), config_with_limit(1));
-        assert!(issuer.issue(&request(&case)).is_ok(), "rotation without history re-arms the decision");
+        let issuer = with_hooks(
+            FileIssuanceLog::open(&new).unwrap(),
+            FixtureAllowAllVerifier::default(),
+            FixtureAuthorizer::default(),
+            config_with_limit(1),
+        );
+        assert!(
+            issuer.issue(&request(&case)).is_ok(),
+            "rotation without history re-arms the decision"
+        );
     }
     std::fs::remove_file(&new).unwrap();
     // With the old segment carried, it stays spent.
@@ -329,7 +488,10 @@ fn rotating_the_log_resets_the_counts_unless_the_history_is_carried() {
         FixtureAuthorizer::default(),
         config_with_limit(1),
     );
-    assert!(matches!(issuer.issue(&request(&case)), Err(IssueError::DecisionLimit)));
+    assert!(matches!(
+        issuer.issue(&request(&case)),
+        Err(IssueError::DecisionLimit)
+    ));
 }
 
 #[test]
@@ -338,7 +500,9 @@ fn a_history_segment_that_is_damaged_is_refused() {
     let (old, new) = (dir.file("old.jsonl"), dir.file("new.jsonl"));
     std::fs::write(&old, b"garbage\n").unwrap();
     assert!(FileIssuanceLog::open_with_history(&new, &[old.as_path()]).is_err());
-    assert!(FileIssuanceLog::open_with_history(&new, &[dir.file("missing.jsonl").as_path()]).is_err());
+    assert!(
+        FileIssuanceLog::open_with_history(&new, &[dir.file("missing.jsonl").as_path()]).is_err()
+    );
 }
 
 #[test]
@@ -368,9 +532,19 @@ fn the_limit_is_exact_under_concurrent_appends_to_the_real_file_log() {
                 })
             })
             .collect();
-        let ok = handles.into_iter().map(|h| h.join().unwrap()).filter(|b| *b).count();
+        let ok = handles
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .filter(|b| *b)
+            .count();
         assert_eq!(ok, 3, "round {round}");
-        assert_eq!(std::fs::read_to_string(dir.file("issuance.jsonl")).unwrap().lines().count(), 3);
+        assert_eq!(
+            std::fs::read_to_string(dir.file("issuance.jsonl"))
+                .unwrap()
+                .lines()
+                .count(),
+            3
+        );
     }
 }
 
@@ -393,21 +567,33 @@ fn the_limit_is_exact_under_concurrent_issuance_through_the_real_file_log() {
         .collect();
     let ok: usize = handles.into_iter().map(|h| h.join().unwrap()).sum();
     assert_eq!(ok, 5);
-    assert_eq!(std::fs::read_to_string(dir.file("issuance.jsonl")).unwrap().lines().count(), 5);
+    assert_eq!(
+        std::fs::read_to_string(dir.file("issuance.jsonl"))
+            .unwrap()
+            .lines()
+            .count(),
+        5
+    );
 }
 
 #[test]
 fn a_log_line_is_accepted_up_to_the_line_limit_and_refused_one_byte_past_it() {
     let dir = TempDir::new("linelimit");
     let path = dir.file("issuance.jsonl");
-    let head = format!("{{\"cap_id\":\"c\",\"decision_root\":\"{0}\",\"subject_digest\":\"{0}\",\"pad\":\"", "ab".repeat(32));
+    let head = format!(
+        "{{\"cap_id\":\"c\",\"decision_root\":\"{0}\",\"subject_digest\":\"{0}\",\"pad\":\"",
+        "ab".repeat(32)
+    );
     let tail = "\"}";
     let make = |len: usize| {
         let pad = len - head.len() - tail.len();
         format!("{head}{}{tail}\n", "x".repeat(pad))
     };
     std::fs::write(&path, make(MAX_RECORD_LINE_BYTES)).unwrap();
-    assert!(FileIssuanceLog::open(&path).is_ok(), "a line of exactly the limit opens");
+    assert!(
+        FileIssuanceLog::open(&path).is_ok(),
+        "a line of exactly the limit opens"
+    );
     std::fs::write(&path, make(MAX_RECORD_LINE_BYTES + 1)).unwrap();
     let e = FileIssuanceLog::open(&path).unwrap_err().to_string();
     assert!(e.contains("longer than"), "{e}");
@@ -426,7 +612,15 @@ fn a_log_far_larger_than_one_line_opens_by_streaming() {
     let log = FileIssuanceLog::open(&path).unwrap();
     let (seven, eight) = (hex::encode([7u8; 32]), hex::encode([8u8; 32]));
     let u = log.usage(&seven, &seven).unwrap();
-    assert_eq!((u.decision, u.subject, u.distinct_decisions, u.decision_known), (3000, 3000, 1, true));
+    assert_eq!(
+        (
+            u.decision,
+            u.subject,
+            u.distinct_decisions,
+            u.decision_known
+        ),
+        (3000, 3000, 1, true)
+    );
     let u = log.usage(&eight, &eight).unwrap();
     assert_eq!((u.decision, u.subject, u.decision_known), (0, 0, false));
 }

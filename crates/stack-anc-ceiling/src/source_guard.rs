@@ -121,7 +121,8 @@ impl SourceGuard {
             None => b.tokens = self.config.failure_burst,
             Some(last) => {
                 let elapsed = now.saturating_duration_since(last).as_secs_f64();
-                b.tokens = (b.tokens + elapsed * self.config.failures_per_second).min(self.config.failure_burst);
+                b.tokens = (b.tokens + elapsed * self.config.failures_per_second)
+                    .min(self.config.failure_burst);
             }
         }
         b.last = Some(now);

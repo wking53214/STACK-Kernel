@@ -2,8 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use stack_admission::{ExecutionLimits, KernelPolicy, WorkerKind};
 use sha2::{Digest, Sha256};
+use stack_admission::{ExecutionLimits, KernelPolicy, WorkerKind};
 use stack_authority::{validate_path, Digest32};
 use stack_receipt::RosterPolicy;
 use stack_trident::canonical::Limits;
@@ -120,14 +120,20 @@ impl IssuerConfig {
         resource_roots: &[&str],
         caps: IssuanceCaps,
     ) -> Result<Self, ConfigError> {
-        policy.validate().map_err(|e| ConfigError::Policy(e.to_string()))?;
+        policy
+            .validate()
+            .map_err(|e| ConfigError::Policy(e.to_string()))?;
         if !policy.refuse_arguments && !policy.require_execution_binding {
             return Err(ConfigError::UnsafePolicyPair);
         }
         if caps.per_decision == 0 || caps.per_subject == 0 || caps.distinct_decisions == 0 {
             return Err(ConfigError::DecisionLimit);
         }
-        if resource_roots.is_empty() || resource_roots.iter().any(|r| *r == "/" || validate_path(r).is_err()) {
+        if resource_roots.is_empty()
+            || resource_roots
+                .iter()
+                .any(|r| *r == "/" || validate_path(r).is_err())
+        {
             return Err(ConfigError::Roots);
         }
         text("issuer_id", issuer_id)?;
@@ -177,12 +183,20 @@ fn policy_digest(policy: &KernelPolicy) -> Digest32 {
     for seat in seats {
         put(&mut h, seat);
     }
-    h.update(u32::try_from(policy.seat_positions.len()).unwrap_or(u32::MAX).to_be_bytes());
+    h.update(
+        u32::try_from(policy.seat_positions.len())
+            .unwrap_or(u32::MAX)
+            .to_be_bytes(),
+    );
     for (seat, position) in &policy.seat_positions {
         put(&mut h, seat);
         put(&mut h, position.as_str());
     }
-    h.update(u32::try_from(policy.operations.len()).unwrap_or(u32::MAX).to_be_bytes());
+    h.update(
+        u32::try_from(policy.operations.len())
+            .unwrap_or(u32::MAX)
+            .to_be_bytes(),
+    );
     for (name, kind) in &policy.operations {
         put(&mut h, name);
         put(&mut h, kind.as_str());

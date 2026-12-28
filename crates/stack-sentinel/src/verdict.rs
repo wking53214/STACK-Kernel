@@ -264,8 +264,9 @@ impl Reason {
             | SignatureUnknownKeyAfterPolicy
             | SignatureRetiredKey
             | SignatureUnverifiable => Verdict::Unattested,
-            AnchorMissing | AnchorUnreadable | AnchorInvalid | AnchorUnknownKey | AnchorUnverifiable
-            | AnchorRetiredKey | AnchorMakesNoClaim | TailMissing | HeadMismatch => Verdict::Truncated,
+            AnchorMissing | AnchorUnreadable | AnchorInvalid | AnchorUnknownKey
+            | AnchorUnverifiable | AnchorRetiredKey | AnchorMakesNoClaim | TailMissing
+            | HeadMismatch => Verdict::Truncated,
         }
     }
 
@@ -273,10 +274,15 @@ impl Reason {
     pub fn gate_outcome(self) -> GateOutcome {
         use Reason::*;
         match self {
-            AnchorMissing | AnchorUnreadable | AnchorUnknownKey | AnchorUnverifiable | AnchorRetiredKey
-            | AnchorMakesNoClaim | SignatureUnknownKey | SignatureUnverifiable | SeedUnverifiable => {
-                GateOutcome::Retry
-            }
+            AnchorMissing
+            | AnchorUnreadable
+            | AnchorUnknownKey
+            | AnchorUnverifiable
+            | AnchorRetiredKey
+            | AnchorMakesNoClaim
+            | SignatureUnknownKey
+            | SignatureUnverifiable
+            | SeedUnverifiable => GateOutcome::Retry,
             _ => GateOutcome::TerminalBreach,
         }
     }
@@ -449,13 +455,18 @@ impl Report {
     /// The verdict word, from the first finding, as the Python tool prints
     /// it. It covers the hashed columns only (see the type documentation).
     pub fn verdict(&self) -> Verdict {
-        self.finding.as_ref().map_or(Verdict::Verified, Finding::verdict)
+        self.finding
+            .as_ref()
+            .map_or(Verdict::Verified, Finding::verdict)
     }
 
     /// Every finding in the report: the first, the anchor note, and the
     /// escalation.
     pub fn findings(&self) -> impl Iterator<Item = &Finding> {
-        self.finding.iter().chain(self.also.iter()).chain(self.escalation.iter())
+        self.finding
+            .iter()
+            .chain(self.also.iter())
+            .chain(self.escalation.iter())
     }
 
     /// The CNS outcome: the most severe across every finding, so a RETRY
@@ -505,8 +516,14 @@ mod tests {
         for r in Reason::ALL {
             assert_ne!(r.gate_outcome(), GateOutcome::Pass, "{r:?}");
             assert_ne!(r.verdict(), Verdict::Verified, "{r:?}");
-            assert!(matches!(r.resolution(), Resolution::Reject | Resolution::Quarantine));
-            assert_eq!(r.resolution() == Resolution::Reject, r.gate_outcome() == GateOutcome::Retry);
+            assert!(matches!(
+                r.resolution(),
+                Resolution::Reject | Resolution::Quarantine
+            ));
+            assert_eq!(
+                r.resolution() == Resolution::Reject,
+                r.gate_outcome() == GateOutcome::Retry
+            );
         }
     }
 
@@ -536,7 +553,11 @@ mod tests {
         r.also = None;
         r.escalation = Some(f(Reason::HashMismatch));
         assert_eq!(r.gate_outcome(), GateOutcome::TerminalBreach);
-        assert_eq!(r.verdict(), Verdict::Unattested, "the verdict word stays the first finding's");
+        assert_eq!(
+            r.verdict(),
+            Verdict::Unattested,
+            "the verdict word stays the first finding's"
+        );
     }
 
     #[test]

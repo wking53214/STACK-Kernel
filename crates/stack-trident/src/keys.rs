@@ -129,7 +129,9 @@ impl KeyMeta {
             return Err(KeyError::EmptyIssuer);
         }
         if issuer_id.len() > MAX_ISSUER_ID_BYTES {
-            return Err(KeyError::IssuerTooLong { len: issuer_id.len() });
+            return Err(KeyError::IssuerTooLong {
+                len: issuer_id.len(),
+            });
         }
         if not_after_ms.is_some_and(|after| after <= not_before_ms) {
             return Err(KeyError::InvalidWindow {
@@ -222,7 +224,9 @@ pub enum KeyError {
         len: usize,
     },
     /// `not_after_ms` is at or before `not_before_ms`.
-    #[error("key validity window ends ({not_after_ms:?}) at or before it starts ({not_before_ms})")]
+    #[error(
+        "key validity window ends ({not_after_ms:?}) at or before it starts ({not_before_ms})"
+    )]
     InvalidWindow {
         /// Offered start.
         not_before_ms: u64,
@@ -363,11 +367,19 @@ impl KeyRing {
     }
 
     /// Adds `key` with its issuance metadata and returns its fingerprint.
-    pub fn insert_with_meta(&mut self, key: SecretKey, meta: KeyMeta) -> Result<Fingerprint, KeyError> {
+    pub fn insert_with_meta(
+        &mut self,
+        key: SecretKey,
+        meta: KeyMeta,
+    ) -> Result<Fingerprint, KeyError> {
         self.insert_entry(key, Some(meta))
     }
 
-    fn insert_entry(&mut self, key: SecretKey, meta: Option<KeyMeta>) -> Result<Fingerprint, KeyError> {
+    fn insert_entry(
+        &mut self,
+        key: SecretKey,
+        meta: Option<KeyMeta>,
+    ) -> Result<Fingerprint, KeyError> {
         let fp = key.fingerprint();
         if self.keys.contains_key(&fp) {
             return Err(KeyError::Duplicate);
@@ -407,9 +419,11 @@ impl KeyRing {
     /// receiver time `now_ms`. `None` when it is not in the ring. A legacy
     /// entry is always [`KeyCheck::Usable`].
     pub fn check(&self, fp: &Fingerprint, now_ms: u64) -> Option<KeyCheck> {
-        self.keys
-            .get(fp)
-            .map(|e| e.meta.as_ref().map_or(KeyCheck::Usable, |m| m.check(now_ms)))
+        self.keys.get(fp).map(|e| {
+            e.meta
+                .as_ref()
+                .map_or(KeyCheck::Usable, |m| m.check(now_ms))
+        })
     }
 
     /// Removes the key with this fingerprint. Returns whether one was there.
@@ -464,9 +478,18 @@ mod tests {
 
     #[test]
     fn keys_are_checked() {
-        assert_eq!(SecretKey::from_bytes(vec![1; 31]).unwrap_err(), KeyError::TooShort { len: 31 });
-        assert_eq!(SecretKey::from_bytes(vec![1; 129]).unwrap_err(), KeyError::TooLong { len: 129 });
-        assert_eq!(SecretKey::from_bytes(vec![0; 32]).unwrap_err(), KeyError::AllZero);
+        assert_eq!(
+            SecretKey::from_bytes(vec![1; 31]).unwrap_err(),
+            KeyError::TooShort { len: 31 }
+        );
+        assert_eq!(
+            SecretKey::from_bytes(vec![1; 129]).unwrap_err(),
+            KeyError::TooLong { len: 129 }
+        );
+        assert_eq!(
+            SecretKey::from_bytes(vec![0; 32]).unwrap_err(),
+            KeyError::AllZero
+        );
     }
 
     #[test]
@@ -486,7 +509,10 @@ mod tests {
         let a = ring.insert(fixture(1)).unwrap();
         assert_eq!(ring.insert(fixture(1)).unwrap_err(), KeyError::Duplicate);
         ring.insert(fixture(2)).unwrap();
-        assert_eq!(ring.insert(fixture(3)).unwrap_err(), KeyError::RingFull { max: 2 });
+        assert_eq!(
+            ring.insert(fixture(3)).unwrap_err(),
+            KeyError::RingFull { max: 2 }
+        );
         assert!(ring.contains(&a));
         assert!(ring.remove(&a));
         assert!(!ring.remove(&a));
@@ -500,8 +526,16 @@ mod tests {
             KeyError::EmptyIssuer
         );
         assert_eq!(
-            KeyMeta::new("i".repeat(MAX_ISSUER_ID_BYTES + 1), KeyPurpose::Handoff, 0, None).unwrap_err(),
-            KeyError::IssuerTooLong { len: MAX_ISSUER_ID_BYTES + 1 }
+            KeyMeta::new(
+                "i".repeat(MAX_ISSUER_ID_BYTES + 1),
+                KeyPurpose::Handoff,
+                0,
+                None
+            )
+            .unwrap_err(),
+            KeyError::IssuerTooLong {
+                len: MAX_ISSUER_ID_BYTES + 1
+            }
         );
         assert_eq!(
             KeyMeta::new("issuer", KeyPurpose::Handoff, 10, Some(10)).unwrap_err(),
@@ -515,8 +549,14 @@ mod tests {
         assert_eq!(meta.check(10), KeyCheck::Usable);
         assert_eq!(meta.check(19), KeyCheck::Usable);
         assert_eq!(meta.check(20), KeyCheck::Expired);
-        assert_eq!(meta.clone().with_status(KeyStatus::Retired).check(15), KeyCheck::Retired);
-        assert_eq!(meta.clone().with_status(KeyStatus::Revoked).check(15), KeyCheck::Revoked);
+        assert_eq!(
+            meta.clone().with_status(KeyStatus::Retired).check(15),
+            KeyCheck::Retired
+        );
+        assert_eq!(
+            meta.clone().with_status(KeyStatus::Revoked).check(15),
+            KeyCheck::Revoked
+        );
 
         let mut ring = KeyRing::new(4);
         let legacy = ring.insert(fixture(1)).unwrap();
@@ -528,7 +568,10 @@ mod tests {
         assert!(!ring.set_status(&legacy, KeyStatus::Revoked));
         assert!(ring.set_status(&managed, KeyStatus::Revoked));
         assert_eq!(ring.check(&managed, 15), Some(KeyCheck::Revoked));
-        assert_eq!(ring.meta(&managed).map(|m| m.issuer_id.as_str()), Some("issuer"));
+        assert_eq!(
+            ring.meta(&managed).map(|m| m.issuer_id.as_str()),
+            Some("issuer")
+        );
     }
 
     #[test]

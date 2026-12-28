@@ -164,7 +164,9 @@ pub enum StoreError {
     },
     /// The file is shorter than its acknowledged length: records that were
     /// acknowledged are gone.
-    #[error("replay store was truncated: header commits {committed_len} bytes, file holds {actual_len}")]
+    #[error(
+        "replay store was truncated: header commits {committed_len} bytes, file holds {actual_len}"
+    )]
     Truncated {
         /// Length the header acknowledges.
         committed_len: u64,
@@ -231,7 +233,11 @@ pub trait ReplayStore: Send + Sync + fmt::Debug {
     /// Records that `sender` was quarantined at `since_unix_ms`. Best
     /// effort: the in-memory quarantine stands whether or not this
     /// succeeds. The default keeps nothing.
-    fn record_quarantine(&mut self, sender: &Fingerprint, since_unix_ms: u64) -> Result<(), StoreError> {
+    fn record_quarantine(
+        &mut self,
+        sender: &Fingerprint,
+        since_unix_ms: u64,
+    ) -> Result<(), StoreError> {
         let _ = (sender, since_unix_ms);
         Ok(())
     }
@@ -699,11 +705,13 @@ impl Fold {
         let mut senders: Vec<RestoredSender> = self
             .senders
             .into_iter()
-            .map(|(sender, (last_sequence, last_accepted_at_unix_ms))| RestoredSender {
-                sender,
-                last_sequence,
-                last_accepted_at_unix_ms,
-            })
+            .map(
+                |(sender, (last_sequence, last_accepted_at_unix_ms))| RestoredSender {
+                    sender,
+                    last_sequence,
+                    last_accepted_at_unix_ms,
+                },
+            )
             .collect();
         senders.sort_by_key(|s| s.sender);
         let mut nonces: Vec<RestoredNonce> = self
@@ -782,7 +790,10 @@ impl FileStore {
     }
 
     /// [`FileStore::open`] with explicit options.
-    pub fn open_with(path: impl AsRef<Path>, options: FileStoreOptions) -> Result<Self, StoreError> {
+    pub fn open_with(
+        path: impl AsRef<Path>,
+        options: FileStoreOptions,
+    ) -> Result<Self, StoreError> {
         let path = path.as_ref().to_path_buf();
         let file = OpenOptions::new()
             .read(true)
@@ -792,7 +803,10 @@ impl FileStore {
             .open(&path)
             .map_err(|e| StoreError::io("open", &e))?;
         lock_exclusive(&file, &path)?;
-        let len = file.metadata().map_err(|e| StoreError::io("stat", &e))?.len();
+        let len = file
+            .metadata()
+            .map_err(|e| StoreError::io("stat", &e))?
+            .len();
         let mut store = Self {
             path,
             file,
@@ -838,9 +852,15 @@ impl FileStore {
         header.extend_from_slice(MAGIC);
         header.extend_from_slice(&slot.encode());
         header.extend_from_slice(&[0u8; SLOT_LEN as usize]);
-        self.file.seek(SeekFrom::Start(0)).map_err(|e| StoreError::io("seek", &e))?;
-        self.file.write_all(&header).map_err(|e| StoreError::io("write header", &e))?;
-        self.file.sync_all().map_err(|e| StoreError::io("sync header", &e))?;
+        self.file
+            .seek(SeekFrom::Start(0))
+            .map_err(|e| StoreError::io("seek", &e))?;
+        self.file
+            .write_all(&header)
+            .map_err(|e| StoreError::io("write header", &e))?;
+        self.file
+            .sync_all()
+            .map_err(|e| StoreError::io("sync header", &e))?;
         sync_parent(&self.path)?;
         Ok(())
     }
@@ -852,7 +872,10 @@ impl FileStore {
     /// torn slot write, which leaves a complete record in the tail;
     /// `load` refuses it otherwise.
     fn read_header(file: &mut File) -> Result<(Slot, u64, bool), StoreError> {
-        let len = file.metadata().map_err(|e| StoreError::io("stat", &e))?.len();
+        let len = file
+            .metadata()
+            .map_err(|e| StoreError::io("stat", &e))?
+            .len();
         if len < HEADER_LEN {
             return Err(StoreError::Corrupt {
                 offset: len,
@@ -860,8 +883,10 @@ impl FileStore {
             });
         }
         let mut header = vec![0u8; HEADER_LEN as usize];
-        file.seek(SeekFrom::Start(0)).map_err(|e| StoreError::io("seek", &e))?;
-        file.read_exact(&mut header).map_err(|e| StoreError::io("read header", &e))?;
+        file.seek(SeekFrom::Start(0))
+            .map_err(|e| StoreError::io("seek", &e))?;
+        file.read_exact(&mut header)
+            .map_err(|e| StoreError::io("read header", &e))?;
         if header.get(..32) != Some(&MAGIC[..]) {
             return Err(StoreError::Corrupt {
                 offset: 0,
@@ -894,14 +919,22 @@ impl FileStore {
 
     /// Reads and verifies the chain from the end of the header to
     /// `committed_len`, whose head must be `expected_head`.
-    fn read_chain(file: &mut File, committed_len: u64, expected_head: &[u8; 32]) -> Result<Vec<Record>, StoreError> {
-        let body_len = usize::try_from(committed_len.saturating_sub(HEADER_LEN)).map_err(|_| StoreError::Corrupt {
-            offset: HEADER_LEN,
-            detail: "committed length does not fit in memory",
+    fn read_chain(
+        file: &mut File,
+        committed_len: u64,
+        expected_head: &[u8; 32],
+    ) -> Result<Vec<Record>, StoreError> {
+        let body_len = usize::try_from(committed_len.saturating_sub(HEADER_LEN)).map_err(|_| {
+            StoreError::Corrupt {
+                offset: HEADER_LEN,
+                detail: "committed length does not fit in memory",
+            }
         })?;
         let mut bytes = vec![0u8; body_len];
-        file.seek(SeekFrom::Start(HEADER_LEN)).map_err(|e| StoreError::io("seek", &e))?;
-        file.read_exact(&mut bytes).map_err(|e| StoreError::io("read records", &e))?;
+        file.seek(SeekFrom::Start(HEADER_LEN))
+            .map_err(|e| StoreError::io("seek", &e))?;
+        file.read_exact(&mut bytes)
+            .map_err(|e| StoreError::io("read records", &e))?;
         let mut records = Vec::new();
         let mut running = genesis_head();
         let mut pos = 0usize;
@@ -931,11 +964,14 @@ impl FileStore {
         base: u64,
     ) -> Result<(Record, [u8; 32], usize), StoreError> {
         let at = base.saturating_add(u64::try_from(pos).unwrap_or(u64::MAX));
-        let len_bytes = bytes.get(pos..pos.saturating_add(4)).ok_or(StoreError::Corrupt {
-            offset: at,
-            detail: "record length cut off",
-        })?;
-        let len = usize::try_from(u32::from_be_bytes(len_bytes.try_into().unwrap_or([0; 4]))).unwrap_or(usize::MAX);
+        let len_bytes = bytes
+            .get(pos..pos.saturating_add(4))
+            .ok_or(StoreError::Corrupt {
+                offset: at,
+                detail: "record length cut off",
+            })?;
+        let len = usize::try_from(u32::from_be_bytes(len_bytes.try_into().unwrap_or([0; 4])))
+            .unwrap_or(usize::MAX);
         if len == 0 || len > MAX_BODY_LEN {
             return Err(StoreError::Corrupt {
                 offset: at,
@@ -1004,8 +1040,10 @@ impl FileStore {
             });
         }
         let mut tail = vec![0u8; usize::try_from(tail_len).unwrap_or(0)];
-        file.seek(SeekFrom::Start(committed_len)).map_err(|e| StoreError::io("seek", &e))?;
-        file.read_exact(&mut tail).map_err(|e| StoreError::io("read tail", &e))?;
+        file.seek(SeekFrom::Start(committed_len))
+            .map_err(|e| StoreError::io("seek", &e))?;
+        file.read_exact(&mut tail)
+            .map_err(|e| StoreError::io("read tail", &e))?;
         match Self::parse_record(&tail, 0, head, committed_len) {
             Ok((record, hash, next)) if next == tail.len() => {
                 tracing::warn!(
@@ -1054,17 +1092,33 @@ impl FileStore {
         self.file
             .seek(SeekFrom::Start(self.committed_len))
             .map_err(|e| StoreError::io("seek", &e))?;
-        self.file.write_all(&bytes).map_err(|e| StoreError::io("write record", &e))?;
-        self.file.sync_data().map_err(|e| StoreError::io("sync record", &e))?;
+        self.file
+            .write_all(&bytes)
+            .map_err(|e| StoreError::io("write record", &e))?;
+        self.file
+            .sync_data()
+            .map_err(|e| StoreError::io("sync record", &e))?;
         let slot = Slot {
             generation: self.generation.saturating_add(1),
-            committed_len: self.committed_len.saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX)),
+            committed_len: self
+                .committed_len
+                .saturating_add(u64::try_from(bytes.len()).unwrap_or(u64::MAX)),
             head,
         };
-        let offset = if slot.generation.is_multiple_of(2) { SLOT_A } else { SLOT_B };
-        self.file.seek(SeekFrom::Start(offset)).map_err(|e| StoreError::io("seek", &e))?;
-        self.file.write_all(&slot.encode()).map_err(|e| StoreError::io("write header slot", &e))?;
-        self.file.sync_data().map_err(|e| StoreError::io("sync header slot", &e))?;
+        let offset = if slot.generation.is_multiple_of(2) {
+            SLOT_A
+        } else {
+            SLOT_B
+        };
+        self.file
+            .seek(SeekFrom::Start(offset))
+            .map_err(|e| StoreError::io("seek", &e))?;
+        self.file
+            .write_all(&slot.encode())
+            .map_err(|e| StoreError::io("write header slot", &e))?;
+        self.file
+            .sync_data()
+            .map_err(|e| StoreError::io("sync header slot", &e))?;
         self.generation = slot.generation;
         self.committed_len = slot.committed_len;
         self.head = head;
@@ -1105,7 +1159,12 @@ impl FileStore {
                     })
                 }),
         );
-        out.extend(state.quarantined.iter().map(|(fp, since)| Record::Quarantine(*fp, *since)));
+        out.extend(
+            state
+                .quarantined
+                .iter()
+                .map(|(fp, since)| Record::Quarantine(*fp, *since)),
+        );
         if state.epoch_floor_ms > 0 {
             out.push(Record::EpochFloor(state.epoch_floor_ms));
         }
@@ -1156,7 +1215,10 @@ impl FileStore {
     }
 
     /// Writes a complete, locked, synced log holding `records` at `path`.
-    fn write_fresh(path: &Path, records: &[Record]) -> Result<(File, u64, u64, [u8; 32]), StoreError> {
+    fn write_fresh(
+        path: &Path,
+        records: &[Record],
+    ) -> Result<(File, u64, u64, [u8; 32]), StoreError> {
         let file = OpenOptions::new()
             .read(true)
             .write(true)
@@ -1198,8 +1260,10 @@ impl FileStore {
             }
         }
         let mut f = &file;
-        f.write_all(&bytes).map_err(|e| StoreError::io("write compacted log", &e))?;
-        f.sync_all().map_err(|e| StoreError::io("sync compacted log", &e))?;
+        f.write_all(&bytes)
+            .map_err(|e| StoreError::io("write compacted log", &e))?;
+        f.sync_all()
+            .map_err(|e| StoreError::io("sync compacted log", &e))?;
         Ok((file, generation, committed_len, head))
     }
 }
@@ -1273,7 +1337,11 @@ impl ReplayStore for FileStore {
         true
     }
 
-    fn record_quarantine(&mut self, sender: &Fingerprint, since_unix_ms: u64) -> Result<(), StoreError> {
+    fn record_quarantine(
+        &mut self,
+        sender: &Fingerprint,
+        since_unix_ms: u64,
+    ) -> Result<(), StoreError> {
         self.append(&Record::Quarantine(*sender, since_unix_ms))
     }
 
@@ -1349,7 +1417,8 @@ mod tests {
     }
 
     fn temp(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("stack-trident-store-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("stack-trident-store-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("replay.log")
     }
@@ -1359,7 +1428,10 @@ mod tests {
         let path = temp("roundtrip");
         let _ = std::fs::remove_file(&path);
         let mut s = FileStore::open(&path).unwrap();
-        assert!(s.commit(&accept(1, 1, 10)).is_err(), "commit before load must fail");
+        assert!(
+            s.commit(&accept(1, 1, 10)).is_err(),
+            "commit before load must fail"
+        );
         assert_eq!(s.load().unwrap(), RestoredState::default());
         s.commit(&accept(1, 1, 10)).unwrap();
         s.commit(&accept(1, 2, 20)).unwrap();

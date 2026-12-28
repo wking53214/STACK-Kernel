@@ -73,9 +73,17 @@ impl Outcome {
         let first = lines.first().copied().unwrap_or("");
         let mut words = first.split(' ');
         let verdict = words.next().filter(|w| !w.is_empty()).map(str::to_owned);
-        let row = words.next().and_then(|w| w.strip_prefix("row=")).map(str::to_owned);
+        let row = words
+            .next()
+            .and_then(|w| w.strip_prefix("row="))
+            .map(str::to_owned);
         let also = lines.iter().any(|l| l.starts_with("  also: "));
-        Self { exit, verdict, row, also }
+        Self {
+            exit,
+            verdict,
+            row,
+            also,
+        }
     }
 }
 
@@ -222,7 +230,9 @@ fn run(program: &str, leading: &[&str], args: &[&str], extra_env: &[(&str, &str)
     for (k, v) in extra_env {
         cmd.env(k, v);
     }
-    let out = cmd.output().unwrap_or_else(|e| panic!("could not start {program}: {e}"));
+    let out = cmd
+        .output()
+        .unwrap_or_else(|e| panic!("could not start {program}: {e}"));
     let code = i64::from(out.status.code().unwrap_or(-1));
     Outcome::from_output(code, &String::from_utf8_lossy(&out.stdout))
 }
@@ -236,21 +246,34 @@ fn run(program: &str, leading: &[&str], args: &[&str], extra_env: &[(&str, &str)
 /// through the command line: the CLI takes keys from `--key-file` alone and
 /// treats them all as current, so a key can never be "retired" there.
 fn known_differences() -> Vec<KnownDifference> {
-    let python_accepts = Outcome { exit: 0, verdict: Some("VERIFIED".to_owned()), row: None, also: false };
-    let rust_refuses = Outcome { exit: 1, verdict: Some("TRUNCATED".to_owned()), row: Some("-".to_owned()), also: false };
+    let python_accepts = Outcome {
+        exit: 0,
+        verdict: Some("VERIFIED".to_owned()),
+        row: None,
+        also: false,
+    };
+    let rust_refuses = Outcome {
+        exit: 1,
+        verdict: Some("TRUNCATED".to_owned()),
+        row: Some("-".to_owned()),
+        also: false,
+    };
     vec![KnownDifference {
         // Two cases carry this name, one per base export.
         case: "anchor_zero_entries",
         python: python_accepts,
         rust: rust_refuses,
-        why: "min_anchor_entries defaults to 1: an anchor that seals no rows makes no claim about a \
+        why:
+            "min_anchor_entries defaults to 1: an anchor that seals no rows makes no claim about a \
               non-empty chain, so Rust reports TRUNCATED where Python reports VERIFIED \
               (a deliberate departure, see the manual)",
     }]
 }
 
 fn matches_case(pattern: &str, name: &str) -> bool {
-    pattern.strip_suffix('*').map_or(pattern == name, |prefix| name.starts_with(prefix))
+    pattern
+        .strip_suffix('*')
+        .map_or(pattern == name, |prefix| name.starts_with(prefix))
 }
 
 #[test]
@@ -260,12 +283,20 @@ fn live_python_and_rust_binaries_agree_on_every_case() {
         .expect("set SENTINEL_OS_DIR to a sentinel_os checkout (see the header of this file)");
     let python = std::env::var("PYTHON").unwrap_or_else(|_| "python3".to_owned());
     let tool = Path::new(&os_dir).join("tools").join("verify_receipts.py");
-    assert!(tool.is_file(), "{} does not exist; is SENTINEL_OS_DIR a sentinel_os checkout?", tool.display());
+    assert!(
+        tool.is_file(),
+        "{} does not exist; is SENTINEL_OS_DIR a sentinel_os checkout?",
+        tool.display()
+    );
     let tool = tool.to_str().unwrap().to_owned();
     let rust = env!("CARGO_BIN_EXE_stack-sentinel-verify");
 
     let cases = load_cases();
-    assert!(cases.len() >= 200, "expected at least 200 cases, found {}", cases.len());
+    assert!(
+        cases.len() >= 200,
+        "expected at least 200 cases, found {}",
+        cases.len()
+    );
 
     let scratch = Scratch::new();
     let export = scratch.path("export.json");
@@ -305,11 +336,18 @@ fn live_python_and_rust_binaries_agree_on_every_case() {
         let py = run(&python, &[tool.as_str()], &args, &[]);
         let rs = run(rust, &[], &args, &[]);
         *tally
-            .entry(py.verdict.clone().unwrap_or_else(|| format!("exit {}", py.exit)))
+            .entry(
+                py.verdict
+                    .clone()
+                    .unwrap_or_else(|| format!("exit {}", py.exit)),
+            )
             .or_default() += 1;
 
         if py != c.recorded_python {
-            drift.push(format!("{}: recorded {:?}, live {:?}", c.name, c.recorded_python, py));
+            drift.push(format!(
+                "{}: recorded {:?}, live {:?}",
+                c.name, c.recorded_python, py
+            ));
         }
         let listed = known.iter().position(|k| matches_case(k.case, &c.name));
         match listed {
@@ -322,13 +360,18 @@ fn live_python_and_rust_binaries_agree_on_every_case() {
                     ));
                 }
             }
-            None if py != rs => disagreements.push(format!("{}: python={:?} rust={:?}", c.name, py, rs)),
+            None if py != rs => {
+                disagreements.push(format!("{}: python={:?} rust={:?}", c.name, py, rs))
+            }
             None => {}
         }
     }
     for (i, k) in known.iter().enumerate() {
         if !seen_known[i] {
-            disagreements.push(format!("known difference `{}` ({}) matched no case; remove or fix it", k.case, k.why));
+            disagreements.push(format!(
+                "known difference `{}` ({}) matched no case; remove or fix it",
+                k.case, k.why
+            ));
         }
     }
 
@@ -346,11 +389,21 @@ fn live_python_and_rust_binaries_agree_on_every_case() {
     );
     // Every verdict word and the refusal must have been exercised, or the
     // agreement above says nothing about it.
-    for word in ["VERIFIED", "TAMPERED", "TRANSPLANTED", "SEED_FORGED", "TRUNCATED", "UNATTESTED", "exit 2"] {
-        assert!(tally.contains_key(word), "no case produced {word}: {tally:?}");
+    for word in [
+        "VERIFIED",
+        "TAMPERED",
+        "TRANSPLANTED",
+        "SEED_FORGED",
+        "TRUNCATED",
+        "UNATTESTED",
+        "exit 2",
+    ] {
+        assert!(
+            tally.contains_key(word),
+            "no case produced {word}: {tally:?}"
+        );
     }
 }
-
 
 /// One hand-built input aimed at a place where the two programs are known or
 /// suspected to differ.
@@ -368,7 +421,9 @@ struct Edge {
 /// Byte range of the first `"key": "..."` string value, quotes included.
 fn string_value_span(text: &str, key: &str) -> (usize, usize) {
     let pattern = format!("\"{key}\": \"");
-    let at = text.find(&pattern).unwrap_or_else(|| panic!("no string value for {key}"));
+    let at = text
+        .find(&pattern)
+        .unwrap_or_else(|| panic!("no string value for {key}"));
     let open = at + pattern.len() - 1;
     let close = open + 1 + text[open + 1..].find('"').expect("unterminated string");
     (open, close + 1)
@@ -413,7 +468,9 @@ fn edge_cases() -> Vec<Edge> {
         sixty_five_keys.push_str(&format!("padding-key-{i:02}-not-a-real-secret\n"));
     }
     let mut env_only = edge("env_key_only", text.clone(), None);
-    env_only.env.push(("ICEBERG_LEDGER_ATTESTATION_KEY", one_key.trim().to_owned()));
+    env_only
+        .env
+        .push(("ICEBERG_LEDGER_ATTESTATION_KEY", one_key.trim().to_owned()));
     let mut edges = vec![
         edge("control_verified", text.clone(), Some(one_key.clone())),
         edge(
@@ -421,21 +478,41 @@ fn edge_cases() -> Vec<Edge> {
             text.replacen('{', "{\"format\": \"sentinel_os.ledger_export.v1\", ", 1),
             Some(one_key.clone()),
         ),
-        edge("duplicate_row_key", duplicate_first_pair(&text, "current_hash"), Some(one_key.clone())),
+        edge(
+            "duplicate_row_key",
+            duplicate_first_pair(&text, "current_hash"),
+            Some(one_key.clone()),
+        ),
         edge(
             "lone_surrogate_escape",
             replace_first_value(&text, "current_hash", "\"\\ud800\""),
             Some(one_key.clone()),
         ),
-        edge("nesting_300_deep", replace_first_value(&text, "current_hash", &nested(300)), Some(one_key.clone())),
-        edge("nesting_5000_deep", replace_first_value(&text, "current_hash", &nested(5000)), Some(one_key.clone())),
+        edge(
+            "nesting_300_deep",
+            replace_first_value(&text, "current_hash", &nested(300)),
+            Some(one_key.clone()),
+        ),
+        edge(
+            "nesting_5000_deep",
+            replace_first_value(&text, "current_hash", &nested(5000)),
+            Some(one_key.clone()),
+        ),
         edge(
             "integer_5000_digits",
             replace_first_value(&text, "current_hash", &"1".repeat(5000)),
             Some(one_key.clone()),
         ),
-        edge("nan_literal", replace_first_value(&text, "current_hash", "NaN"), Some(one_key.clone())),
-        edge("utf8_bom_prefix", format!("\u{feff}{text}"), Some(one_key.clone())),
+        edge(
+            "nan_literal",
+            replace_first_value(&text, "current_hash", "NaN"),
+            Some(one_key.clone()),
+        ),
+        edge(
+            "utf8_bom_prefix",
+            format!("\u{feff}{text}"),
+            Some(one_key.clone()),
+        ),
         edge("key_file_over_1_mib", text.clone(), Some(padded_over_cap)),
         edge("sixty_five_keys", text.clone(), Some(sixty_five_keys)),
         env_only,
@@ -499,7 +576,11 @@ fn live_edge_cases_differ_only_as_documented() {
         .expect("set SENTINEL_OS_DIR to a sentinel_os checkout (see the header of this file)");
     let python = std::env::var("PYTHON").unwrap_or_else(|_| "python3".to_owned());
     let tool = Path::new(&os_dir).join("tools").join("verify_receipts.py");
-    assert!(tool.is_file(), "{} does not exist; is SENTINEL_OS_DIR a sentinel_os checkout?", tool.display());
+    assert!(
+        tool.is_file(),
+        "{} does not exist; is SENTINEL_OS_DIR a sentinel_os checkout?",
+        tool.display()
+    );
     let tool = tool.to_str().unwrap().to_owned();
     let rust = env!("CARGO_BIN_EXE_stack-sentinel-verify");
 
@@ -538,8 +619,13 @@ fn live_edge_cases_differ_only_as_documented() {
         let env: Vec<(&str, &str)> = e.env.iter().map(|(k, v)| (*k, v.as_str())).collect();
         let py = run(&python, &[tool.as_str()], &args, &env);
         let rs = run(rust, &[], &args, &env);
-        if e.name == "control_verified" && (py.verdict.as_deref() != Some("VERIFIED") || rs.verdict.as_deref() != Some("VERIFIED")) {
-            problems.push(format!("control_verified is not VERIFIED in both: python={py:?} rust={rs:?}"));
+        if e.name == "control_verified"
+            && (py.verdict.as_deref() != Some("VERIFIED")
+                || rs.verdict.as_deref() != Some("VERIFIED"))
+        {
+            problems.push(format!(
+                "control_verified is not VERIFIED in both: python={py:?} rust={rs:?}"
+            ));
         }
         match &e.expected {
             None if py != rs => problems.push(format!("{}: python={:?} rust={:?}", e.name, py, rs)),
@@ -551,5 +637,10 @@ fn live_edge_cases_differ_only_as_documented() {
             Some(_) => {}
         }
     }
-    assert!(problems.is_empty(), "{} unexplained edge-case difference(s):\n{}", problems.len(), problems.join("\n"));
+    assert!(
+        problems.is_empty(),
+        "{} unexplained edge-case difference(s):\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
 }

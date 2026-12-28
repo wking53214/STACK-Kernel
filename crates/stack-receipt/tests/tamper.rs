@@ -8,9 +8,10 @@ mod common;
 
 use common::*;
 use stack_receipt::{
-    verify_log, verify_log_bytes, verify_receipt_chain, DecisionFinding, Digest32, Event, Expectations, FindingCode,
-    GateOutcome, Limitation, LogError, MemoryReceiptLog, Outcome, OutcomeKind, ReceiptKeyAnchor, ReceiptLog, Record,
-    RosterPolicy, SignedRecord, State, Terminal, TrustedReceiptKeys, Verification,
+    verify_log, verify_log_bytes, verify_receipt_chain, DecisionFinding, Digest32, Event,
+    Expectations, FindingCode, GateOutcome, Limitation, LogError, MemoryReceiptLog, Outcome,
+    OutcomeKind, ReceiptKeyAnchor, ReceiptLog, Record, RosterPolicy, SignedRecord, State, Terminal,
+    TrustedReceiptKeys, Verification,
 };
 
 fn policy() -> RosterPolicy {
@@ -37,7 +38,12 @@ fn insider(edit: impl FnOnce(&mut Vec<Record>)) -> Vec<SignedRecord> {
 }
 
 fn verify(chain: &[SignedRecord]) -> Verification {
-    verify_receipt_chain(chain, exec_id(), &baseline_trust(), &Expectations::default())
+    verify_receipt_chain(
+        chain,
+        exec_id(),
+        &baseline_trust(),
+        &Expectations::default(),
+    )
 }
 
 fn verify_full(chain: &[SignedRecord]) -> Verification {
@@ -126,7 +132,12 @@ fn every_byte_of_every_record_flipped_and_rehashed_is_rejected() {
             let mut tampered = chain.clone();
             tampered[idx] = forged;
             let v = verify(&tampered);
-            assert_eq!(v.state, State::Rejected, "record {idx} byte {i}: {}", v.to_json());
+            assert_eq!(
+                v.state,
+                State::Rejected,
+                "record {idx} byte {i}: {}",
+                v.to_json()
+            );
             // A flip in the kernel id, key id or recorded time is caught
             // before the signature (the key no longer resolves); any
             // other flip by the signature or the chain.
@@ -155,7 +166,9 @@ fn every_byte_of_a_log_file_flipped_is_rejected_or_identical() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("receipts.log");
     let _ = std::fs::remove_file(&path);
-    let mut log = stack_receipt::FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")]).unwrap();
+    let mut log =
+        stack_receipt::FileReceiptLog::open(&path, "kernel-1", &[fixture_public_key("kernel-1")])
+            .unwrap();
     for s in sign_chain(honest_events()) {
         log.append(&s).unwrap();
     }
@@ -194,7 +207,11 @@ fn a_record_removed_reordered_or_duplicated_is_rejected() {
     let mut removed_last = chain.clone();
     removed_last.pop();
     let v = verify(&removed_last);
-    assert_eq!(v.state, State::Incomplete, "dropping the last record is the rollback case: never success");
+    assert_eq!(
+        v.state,
+        State::Incomplete,
+        "dropping the last record is the rollback case: never success"
+    );
     assert_eq!(v.execution.outcome, Some(OutcomeKind::Unknown));
 
     let mut reordered = chain.clone();
@@ -212,7 +229,12 @@ fn a_record_removed_reordered_or_duplicated_is_rejected() {
 #[test]
 fn a_swapped_signature_is_rejected() {
     let chain = sign_chain(honest_events());
-    let swapped = SignedRecord::from_parts(chain[3].canonical().to_vec(), *chain[2].signature(), *chain[3].hash()).unwrap();
+    let swapped = SignedRecord::from_parts(
+        chain[3].canonical().to_vec(),
+        *chain[2].signature(),
+        *chain[3].hash(),
+    )
+    .unwrap();
     let mut tampered = chain.clone();
     tampered[3] = swapped;
     assert_rejected(&verify(&tampered), &FindingCode::BadSignature);
@@ -228,7 +250,9 @@ fn a_wrong_receipt_key_is_rejected_even_when_trusted_for_another_kernel() {
     let v = verify(&chain);
     assert_rejected(&v, &FindingCode::ReceiptKeyUntrusted);
     let mut trust = baseline_trust();
-    trust.insert(fixture_anchor("kernel-2", "kernel-2")).unwrap();
+    trust
+        .insert(fixture_anchor("kernel-2", "kernel-2"))
+        .unwrap();
     let v = verify_receipt_chain(&chain, exec_id(), &trust, &Expectations::default());
     assert_rejected(&v, &FindingCode::ReceiptKeyUntrusted);
 }
@@ -238,7 +262,10 @@ fn an_expired_not_yet_valid_or_revoked_receipt_key_is_rejected() {
     let chain = sign_chain(honest_events());
     let mut expired = TrustedReceiptKeys::new(4);
     expired
-        .insert(ReceiptKeyAnchor::new("kernel-1", fixture_public_key("kernel-1"), T0 - DAY, T0 - 1).unwrap())
+        .insert(
+            ReceiptKeyAnchor::new("kernel-1", fixture_public_key("kernel-1"), T0 - DAY, T0 - 1)
+                .unwrap(),
+        )
         .unwrap();
     assert_rejected(
         &verify_receipt_chain(&chain, exec_id(), &expired, &Expectations::default()),
@@ -246,7 +273,15 @@ fn an_expired_not_yet_valid_or_revoked_receipt_key_is_rejected() {
     );
     let mut future = TrustedReceiptKeys::new(4);
     future
-        .insert(ReceiptKeyAnchor::new("kernel-1", fixture_public_key("kernel-1"), T0 + DAY, T0 + 2 * DAY).unwrap())
+        .insert(
+            ReceiptKeyAnchor::new(
+                "kernel-1",
+                fixture_public_key("kernel-1"),
+                T0 + DAY,
+                T0 + 2 * DAY,
+            )
+            .unwrap(),
+        )
         .unwrap();
     assert_rejected(
         &verify_receipt_chain(&chain, exec_id(), &future, &Expectations::default()),
@@ -278,8 +313,15 @@ fn an_insider_tampered_result_digest_is_caught_only_with_the_result_bytes() {
     });
     assert_rejected(&verify_full(&chain), &FindingCode::ResultDigestMismatch);
     let v = verify(&chain);
-    assert_eq!(v.state, State::VerifiedWithLimitations, "without the bytes the digest is a claim");
-    assert!(v.scope.not_checked.contains(&Limitation::ResultBytesNotSupplied));
+    assert_eq!(
+        v.state,
+        State::VerifiedWithLimitations,
+        "without the bytes the digest is a claim"
+    );
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::ResultBytesNotSupplied));
 }
 
 #[test]
@@ -295,7 +337,10 @@ fn a_transplanted_subject_digest_is_caught_only_with_the_content() {
     assert_rejected(&verify_full(&chain), &FindingCode::SubjectDigestMismatch);
     let v = verify(&chain);
     assert_eq!(v.state, State::VerifiedWithLimitations);
-    assert!(v.scope.not_checked.contains(&Limitation::SubjectContentNotSupplied));
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::SubjectContentNotSupplied));
 }
 
 #[test]
@@ -317,7 +362,10 @@ fn a_decision_changed_after_authorization_is_rejected() {
             p.decision.root = p.decision.recomputed_root();
         })
     });
-    assert_rejected(&verify(&chain), &FindingCode::CapabilityDecisionRootMismatch);
+    assert_rejected(
+        &verify(&chain),
+        &FindingCode::CapabilityDecisionRootMismatch,
+    );
     // Capability root edited to match: the capability binding itself is
     // then a different capability, which this verifier cannot recheck,
     // and says so.
@@ -332,7 +380,10 @@ fn a_decision_changed_after_authorization_is_rejected() {
     });
     let v = verify(&chain);
     assert_eq!(v.state, State::VerifiedWithLimitations);
-    assert!(v.scope.not_checked.contains(&Limitation::CapabilitySignatureNotRechecked));
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::CapabilitySignatureNotRechecked));
 }
 
 #[test]
@@ -346,7 +397,10 @@ fn an_empty_roster_is_rejected() {
         let root = decision_root_of(&r[0]);
         edit_authorized(r, |a| a.capability.decision_root = root);
     });
-    assert_rejected(&verify(&chain), &FindingCode::Decision(DecisionFinding::EmptyRoster));
+    assert_rejected(
+        &verify(&chain),
+        &FindingCode::Decision(DecisionFinding::EmptyRoster),
+    );
 }
 
 fn decision_root_of(r: &Record) -> Digest32 {
@@ -372,8 +426,15 @@ fn a_missing_policy_required_seat_is_rejected_only_when_the_policy_is_supplied()
         &FindingCode::Decision(DecisionFinding::RequiredSeatMissing("DIT:judge".into())),
     );
     let v = verify(&chain);
-    assert_eq!(v.state, State::VerifiedWithLimitations, "a one-seat roster is complete without a policy");
-    assert!(v.scope.not_checked.contains(&Limitation::RosterPolicyNotSupplied));
+    assert_eq!(
+        v.state,
+        State::VerifiedWithLimitations,
+        "a one-seat roster is complete without a policy"
+    );
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::RosterPolicyNotSupplied));
 }
 
 #[test]
@@ -441,7 +502,10 @@ fn an_unbound_pass_and_an_unseated_verdict_are_rejected() {
     );
     assert!(has(
         &v,
-        &FindingCode::Decision(DecisionFinding::VerdictCountMismatch { seats: 2, verdicts: 3 })
+        &FindingCode::Decision(DecisionFinding::VerdictCountMismatch {
+            seats: 2,
+            verdicts: 3
+        })
     ));
 }
 
@@ -468,14 +532,21 @@ fn completed_without_attempted_or_without_authorized_is_rejected() {
 
 #[test]
 fn an_actual_action_that_differs_from_the_authorized_one_is_rejected() {
-    for (op, res) in [("write", "/data/a"), ("read", "/data/b"), ("read", "/data/a/b")] {
+    for (op, res) in [
+        ("write", "/data/a"),
+        ("read", "/data/b"),
+        ("read", "/data/a/b"),
+    ] {
         let chain = insider(|r| {
             if let Event::Attempted(a) = &mut r[2].event {
                 a.action.operation = op.into();
                 a.action.resource = res.into();
             }
         });
-        assert_rejected(&verify(&chain), &FindingCode::ActualActionDiffersFromAuthorized);
+        assert_rejected(
+            &verify(&chain),
+            &FindingCode::ActualActionDiffersFromAuthorized,
+        );
     }
     // And an authorized action that is not the proposed one.
     let chain = insider(|r| edit_authorized(r, |a| a.action.resource = "/data/b".into()));
@@ -492,7 +563,11 @@ fn completed_after_a_timeout_or_any_second_terminal_is_rejected() {
     });
     let v = verify(&chain);
     assert_rejected(&v, &FindingCode::DuplicateTerminal);
-    assert_eq!(v.execution.outcome, Some(OutcomeKind::TimedOut), "the first terminal stands in the summary");
+    assert_eq!(
+        v.execution.outcome,
+        Some(OutcomeKind::TimedOut),
+        "the first terminal stands in the summary"
+    );
     let chain = insider(|r| {
         r.push(record(5, [0; 32], attempted()));
     });
@@ -525,7 +600,10 @@ fn a_wrong_audience_or_kernel_is_rejected_when_expected() {
     assert_rejected(&verify_full(&chain), &FindingCode::AudienceMismatch);
     let v = verify(&chain);
     assert_eq!(v.state, State::VerifiedWithLimitations);
-    assert!(v.scope.not_checked.contains(&Limitation::AudienceNotSupplied));
+    assert!(v
+        .scope
+        .not_checked
+        .contains(&Limitation::AudienceNotSupplied));
 
     let chain = sign_chain(honest_events());
     let v = verify_receipt_chain(
@@ -540,7 +618,9 @@ fn a_wrong_audience_or_kernel_is_rejected_when_expected() {
     assert_rejected(&v, &FindingCode::KernelIdMismatch);
     // A record of another kernel spliced in (its key is trusted for it).
     let mut trust = baseline_trust();
-    trust.insert(fixture_anchor("kernel-2", "kernel-2")).unwrap();
+    trust
+        .insert(fixture_anchor("kernel-2", "kernel-2"))
+        .unwrap();
     let mut mixed = honest_records();
     mixed[2].kernel_id = "kernel-2".into();
     let signer1 = fixture_signer("kernel-1");
@@ -550,7 +630,11 @@ fn a_wrong_audience_or_kernel_is_rejected_when_expected() {
         .into_iter()
         .map(|mut r| {
             r.prev_hash = prev;
-            let signer = if r.kernel_id == "kernel-2" { &signer2 } else { &signer1 };
+            let signer = if r.kernel_id == "kernel-2" {
+                &signer2
+            } else {
+                &signer1
+            };
             r.key_id = *signer.key_id();
             let s = signer.sign(r).unwrap();
             prev = *s.hash();
@@ -611,7 +695,10 @@ fn a_receipt_generation_failure_leaves_an_incomplete_unknown_execution() {
             self.0.lock().map_err(|_| LogError::Poisoned)?.head()
         }
         fn append(&mut self, record: &SignedRecord) -> Result<(), LogError> {
-            self.0.lock().map_err(|_| LogError::Poisoned)?.append(record)
+            self.0
+                .lock()
+                .map_err(|_| LogError::Poisoned)?
+                .append(record)
         }
         fn is_durable(&self) -> bool {
             false
@@ -628,9 +715,15 @@ fn a_receipt_generation_failure_leaves_an_incomplete_unknown_execution() {
         Box::new(stack_receipt::ManualClock::new(T0)),
     )
     .unwrap();
-    let Event::Proposed(p) = proposed() else { panic!() };
-    let Event::Authorized(a) = authorized() else { panic!() };
-    let Event::Attempted(at) = attempted() else { panic!() };
+    let Event::Proposed(p) = proposed() else {
+        panic!()
+    };
+    let Event::Authorized(a) = authorized() else {
+        panic!()
+    };
+    let Event::Attempted(at) = attempted() else {
+        panic!()
+    };
     let running = recorder
         .propose(exec_id(), p)
         .unwrap()
@@ -649,6 +742,12 @@ fn a_receipt_generation_failure_leaves_an_incomplete_unknown_execution() {
     let records = shared.lock().unwrap().inner.records().to_vec();
     let v = verify_log(&records, &baseline_trust(), &Expectations::default());
     assert_eq!(v.state, State::Incomplete);
-    assert_eq!(v.executions[0].execution.outcome, Some(OutcomeKind::Unknown));
-    assert_ne!(v.executions[0].execution.outcome, Some(OutcomeKind::Completed));
+    assert_eq!(
+        v.executions[0].execution.outcome,
+        Some(OutcomeKind::Unknown)
+    );
+    assert_ne!(
+        v.executions[0].execution.outcome,
+        Some(OutcomeKind::Completed)
+    );
 }

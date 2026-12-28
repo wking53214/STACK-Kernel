@@ -13,8 +13,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 
 use stack_admission::{
-    ExecutionLimits, Executor, ExecutorError, RunOutcome, SupervisedExecutor, WorkerConfig, WorkerKind,
-    RETURN_BYTES_RESULT,
+    ExecutionLimits, Executor, ExecutorError, RunOutcome, SupervisedExecutor, WorkerConfig,
+    WorkerKind, RETURN_BYTES_RESULT,
 };
 
 /// The digest the configuration pins for `path`; an unreadable path gets an
@@ -46,9 +46,18 @@ fn limits() -> ExecutionLimits {
 #[test]
 fn the_executor_is_fail_closed_and_governed_before_spawn() {
     // Unset, relative, missing, not executable, world-writable: no executor.
-    for bad in ["", "stack_worker", "/nonexistent/stack_worker", "/etc/hostname", "/tmp"] {
+    for bad in [
+        "",
+        "stack_worker",
+        "/nonexistent/stack_worker",
+        "/etc/hostname",
+        "/tmp",
+    ] {
         assert!(
-            matches!(SupervisedExecutor::new(config(PathBuf::from(bad))), Err(ExecutorError::WorkerUnavailable(_))),
+            matches!(
+                SupervisedExecutor::new(config(PathBuf::from(bad))),
+                Err(ExecutorError::WorkerUnavailable(_))
+            ),
             "{bad:?}"
         );
     }
@@ -65,18 +74,29 @@ fn the_executor_is_fail_closed_and_governed_before_spawn() {
     // The image digest is required: unset, or not the image's, is no executor.
     let mut unpinned = config(worker());
     unpinned.worker_sha256 = None;
-    assert!(matches!(SupervisedExecutor::new(unpinned), Err(ExecutorError::WorkerUnavailable(m)) if m.contains("pinned")));
+    assert!(
+        matches!(SupervisedExecutor::new(unpinned), Err(ExecutorError::WorkerUnavailable(m)) if m.contains("pinned"))
+    );
     let mut wrong = config(worker());
     wrong.worker_sha256 = Some([0x5a; 32]);
-    assert!(matches!(SupervisedExecutor::new(wrong), Err(ExecutorError::WorkerUnavailable(_))));
+    assert!(matches!(
+        SupervisedExecutor::new(wrong),
+        Err(ExecutorError::WorkerUnavailable(_))
+    ));
     // A request that names no capability, and a cost of zero or above 100.
     let mut cfg = config(worker());
     cfg.required_capabilities = 0;
-    assert!(matches!(SupervisedExecutor::new(cfg), Err(ExecutorError::WorkerUnavailable(_))));
+    assert!(matches!(
+        SupervisedExecutor::new(cfg),
+        Err(ExecutorError::WorkerUnavailable(_))
+    ));
     for tokens in [0, 101] {
         let mut cfg = config(worker());
         cfg.tokens_per_run = tokens;
-        assert!(matches!(SupervisedExecutor::new(cfg), Err(ExecutorError::WorkerUnavailable(_))));
+        assert!(matches!(
+            SupervisedExecutor::new(cfg),
+            Err(ExecutorError::WorkerUnavailable(_))
+        ));
     }
 
     let executor = SupervisedExecutor::new(config(worker())).expect("the build's worker is usable");
@@ -90,9 +110,19 @@ fn the_executor_is_fail_closed_and_governed_before_spawn() {
 
     // Granted: the run completes, and its bytes are what the worker said.
     stack_ffi::host_set_capabilities(0x01, 0, 0, 0).expect("grant");
-    let report = executor.run_authorized(&common::authorization(), WorkerKind::ReturnBytes, &limits(), b"").expect("report");
+    let report = executor
+        .run_authorized(
+            &common::authorization(),
+            WorkerKind::ReturnBytes,
+            &limits(),
+            b"",
+        )
+        .expect("report");
     match report.outcome {
-        RunOutcome::Completed { exit_code: 0, ref result } => assert_eq!(result.as_slice(), RETURN_BYTES_RESULT),
+        RunOutcome::Completed {
+            exit_code: 0,
+            ref result,
+        } => assert_eq!(result.as_slice(), RETURN_BYTES_RESULT),
         ref other => panic!("expected Completed, got {other:?}"),
     }
 
@@ -112,7 +142,12 @@ fn the_executor_is_fail_closed_and_governed_before_spawn() {
     let t0 = std::time::Instant::now();
     let mut served = 0u32;
     loop {
-        match pricey.run_authorized(&common::authorization(), WorkerKind::ReturnBytes, &limits(), b"") {
+        match pricey.run_authorized(
+            &common::authorization(),
+            WorkerKind::ReturnBytes,
+            &limits(),
+            b"",
+        ) {
             Ok(r) => {
                 assert!(matches!(r.outcome, RunOutcome::Completed { .. }));
                 served += 1;
@@ -135,9 +170,18 @@ fn the_executor_is_fail_closed_and_governed_before_spawn() {
     let swapped = swap_dir.join("worker");
     std::fs::copy(worker(), &swapped).unwrap();
     std::fs::set_permissions(&swapped, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let pinned = SupervisedExecutor::new(config(swapped.clone())).expect("a copy of the worker, pinned");
+    let pinned =
+        SupervisedExecutor::new(config(swapped.clone())).expect("a copy of the worker, pinned");
     assert!(matches!(
-        pinned.run_authorized(&common::authorization(), WorkerKind::ReturnBytes, &limits(), b"").expect("report").outcome,
+        pinned
+            .run_authorized(
+                &common::authorization(),
+                WorkerKind::ReturnBytes,
+                &limits(),
+                b""
+            )
+            .expect("report")
+            .outcome,
         RunOutcome::Completed { .. }
     ));
     // Another real program, not the worker: this test binary (no host binary).
@@ -158,16 +202,30 @@ fn the_executor_is_fail_closed_and_governed_before_spawn() {
         std::thread::spawn(move || {
             let mut slow = ExecutionLimits::with_deadline_ns(3_000_000_000);
             slow.max_output_bytes = 64;
-            spinner.run_authorized(&common::authorization(), WorkerKind::SpinForever, &slow, b"")
+            spinner.run_authorized(
+                &common::authorization(),
+                WorkerKind::SpinForever,
+                &slow,
+                b"",
+            )
         })
     };
     std::thread::sleep(std::time::Duration::from_millis(200));
     let t0 = std::time::Instant::now();
-    stack_ffi::host_set_capabilities(0x04, 0, 0, 0).expect("the revocation applies while a worker is in flight");
-    assert!(t0.elapsed() < std::time::Duration::from_secs(1), "applied after {:?}", t0.elapsed());
+    stack_ffi::host_set_capabilities(0x04, 0, 0, 0)
+        .expect("the revocation applies while a worker is in flight");
+    assert!(
+        t0.elapsed() < std::time::Duration::from_secs(1),
+        "applied after {:?}",
+        t0.elapsed()
+    );
     let ended = in_flight.join().unwrap().expect("report");
     assert_eq!(ended.outcome, RunOutcome::Terminated { signal: 9 });
-    assert!(ended.elapsed_ns < 1_000_000_000, "terminated, not run to its deadline: {}", ended.elapsed_ns);
+    assert!(
+        ended.elapsed_ns < 1_000_000_000,
+        "terminated, not run to its deadline: {}",
+        ended.elapsed_ns
+    );
     assert!(matches!(
         spinner.run_authorized(&common::authorization(), WorkerKind::ReturnBytes, &limits(), b""),
         Err(ExecutorError::Refused(m)) if m.contains("CapabilityDenied")
@@ -177,7 +235,14 @@ fn the_executor_is_fail_closed_and_governed_before_spawn() {
     // A timeout is a timeout, not a completion and not an error.
     let mut quick = ExecutionLimits::with_deadline_ns(150_000_000);
     quick.max_output_bytes = 64;
-    let report = executor.run_authorized(&common::authorization(), WorkerKind::SpinForever, &quick, b"").expect("report");
+    let report = executor
+        .run_authorized(
+            &common::authorization(),
+            WorkerKind::SpinForever,
+            &quick,
+            b"",
+        )
+        .expect("report");
     assert_eq!(report.outcome, RunOutcome::TimedOut);
     assert!(report.elapsed_ns >= 150_000_000 && report.elapsed_ns <= 150_000_000 + 1_000_000_000);
     assert_eq!(stack_ffi::supervised_unconfirmed_count(), 0);

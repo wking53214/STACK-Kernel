@@ -397,7 +397,11 @@ pub fn parse(bytes: &[u8], limits: ParseLimits) -> Result<Value, JsonError> {
 /// duplicates among skipped keys, or inside skipped values, are not
 /// detected, because the skipped values are never used (Python keeps the
 /// last of any duplicates silently).
-pub fn parse_object_keeping(bytes: &[u8], limits: ParseLimits, keep: &[&str]) -> Result<Option<Object>, JsonError> {
+pub fn parse_object_keeping(
+    bytes: &[u8],
+    limits: ParseLimits,
+    keep: &[&str],
+) -> Result<Option<Object>, JsonError> {
     let mut p = Parser::new(bytes, limits)?;
     p.skip_ws();
     let out = if p.peek() == Some(b'{') {
@@ -499,7 +503,10 @@ impl<'a> Parser<'a> {
             b'[' => self.array(depth + 1),
             b'-' | b'0'..=b'9' => {
                 let v = self.number()?;
-                if let Value::Int(PyInt { repr: IntRepr::Big(b) }) = &v {
+                if let Value::Int(PyInt {
+                    repr: IntRepr::Big(b),
+                }) = &v
+                {
                     self.charge(BIG_INT_BYTES.saturating_add(chunk(b.digits.len())))?;
                 }
                 Ok(v)
@@ -521,7 +528,11 @@ impl<'a> Parser<'a> {
                 if depth > self.limits.max_depth {
                     return Err(JsonError::TooDeep(self.limits.max_depth));
                 }
-                let (close, is_object) = if c == b'{' { (b'}', true) } else { (b']', false) };
+                let (close, is_object) = if c == b'{' {
+                    (b'}', true)
+                } else {
+                    (b']', false)
+                };
                 self.pos += 1;
                 self.skip_ws();
                 if self.peek() == Some(close) {
@@ -607,7 +618,8 @@ impl<'a> Parser<'a> {
                 is_float = true;
             }
         }
-        let text = std::str::from_utf8(&self.b[start..self.pos]).map_err(|_| JsonError::InvalidUtf8)?;
+        let text =
+            std::str::from_utf8(&self.b[start..self.pos]).map_err(|_| JsonError::InvalidUtf8)?;
         if is_float {
             // Rust's parser rounds correctly, as Python's float() does, and
             // overflows to an infinity the same way.
@@ -616,7 +628,8 @@ impl<'a> Parser<'a> {
                 .map_err(|_| JsonError::UnexpectedByte(start))?;
             return Ok(Value::Float(f));
         }
-        let digits = std::str::from_utf8(&self.b[int_start..int_end]).map_err(|_| JsonError::InvalidUtf8)?;
+        let digits =
+            std::str::from_utf8(&self.b[int_start..int_end]).map_err(|_| JsonError::InvalidUtf8)?;
         if digits.len() > self.limits.max_int_digits {
             return Err(JsonError::IntegerTooLong(self.limits.max_int_digits));
         }
@@ -625,7 +638,10 @@ impl<'a> Parser<'a> {
 
     fn hex4(&mut self) -> Result<u32, JsonError> {
         let at = self.pos;
-        let chunk = self.b.get(self.pos..self.pos + 4).ok_or(JsonError::InvalidEscape(at))?;
+        let chunk = self
+            .b
+            .get(self.pos..self.pos + 4)
+            .ok_or(JsonError::InvalidEscape(at))?;
         let mut v: u32 = 0;
         for &c in chunk {
             let d = match c {
@@ -674,7 +690,8 @@ impl<'a> Parser<'a> {
             if let Some(o) = out.as_deref_mut() {
                 // The run ends on an ASCII byte or at the end, never inside a
                 // multi-byte character, so it is valid UTF-8 on its own.
-                let run = std::str::from_utf8(&self.b[run_start..self.pos]).map_err(|_| JsonError::InvalidUtf8)?;
+                let run = std::str::from_utf8(&self.b[run_start..self.pos])
+                    .map_err(|_| JsonError::InvalidUtf8)?;
                 o.push_str(run);
             }
             let c = self.peek().ok_or(JsonError::UnexpectedEnd(self.pos))?;
@@ -1026,7 +1043,11 @@ pub fn float_repr(v: f64) -> String {
         return "nan".to_owned();
     }
     if v.is_infinite() {
-        return if v > 0.0 { "inf".to_owned() } else { "-inf".to_owned() };
+        return if v > 0.0 {
+            "inf".to_owned()
+        } else {
+            "-inf".to_owned()
+        };
     }
     let sci = format!("{:e}", v.abs());
     let mut digits = String::new();
@@ -1161,17 +1182,35 @@ mod tests {
     #[test]
     fn strict_reader_refuses_what_it_should() {
         let lim = ParseLimits::default();
-        assert_eq!(parse(br#"{"a":1,"a":2}"#, lim), Err(JsonError::DuplicateKey(7)));
-        assert!(matches!(parse(br#""\ud800""#, lim), Err(JsonError::LoneSurrogate(_))));
-        assert!(matches!(parse(b"\"a\nb\"", lim), Err(JsonError::ControlCharacter(_))));
-        assert!(matches!(parse(b"[1,]", lim), Err(JsonError::UnexpectedByte(_))));
+        assert_eq!(
+            parse(br#"{"a":1,"a":2}"#, lim),
+            Err(JsonError::DuplicateKey(7))
+        );
+        assert!(matches!(
+            parse(br#""\ud800""#, lim),
+            Err(JsonError::LoneSurrogate(_))
+        ));
+        assert!(matches!(
+            parse(b"\"a\nb\"", lim),
+            Err(JsonError::ControlCharacter(_))
+        ));
+        assert!(matches!(
+            parse(b"[1,]", lim),
+            Err(JsonError::UnexpectedByte(_))
+        ));
         assert!(matches!(parse(b"1.", lim), Err(JsonError::TrailingData(_))));
         assert!(matches!(parse(b"01", lim), Err(JsonError::TrailingData(_))));
-        assert!(matches!(parse("\u{feff}1".as_bytes(), lim), Err(JsonError::ByteOrderMark)));
+        assert!(matches!(
+            parse("\u{feff}1".as_bytes(), lim),
+            Err(JsonError::ByteOrderMark)
+        ));
         let deep = "[".repeat(300) + &"]".repeat(300);
         assert_eq!(parse(deep.as_bytes(), lim), Err(JsonError::TooDeep(256)));
         let long = "9".repeat(4301);
-        assert_eq!(parse(long.as_bytes(), lim), Err(JsonError::IntegerTooLong(4300)));
+        assert_eq!(
+            parse(long.as_bytes(), lim),
+            Err(JsonError::IntegerTooLong(4300))
+        );
     }
 
     #[test]

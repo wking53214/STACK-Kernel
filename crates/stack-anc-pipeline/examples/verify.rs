@@ -35,12 +35,6 @@
 
 use metrics_util::debugging::{DebugValue, DebuggingRecorder, Snapshotter};
 use serde_json::{json, Value};
-use std::hint::black_box;
-use std::io::{BufRead, BufReader};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 use stack_anc_harness::cpu::{process_cpu_time, thread_cpu_time};
 use stack_anc_harness::stats::percentile_sorted;
 use stack_anc_harness::victim::{ct_validate, leaky_validate};
@@ -53,6 +47,12 @@ use stack_anc_pipeline::{
     balanced_dummy, constant_time, early_exit, PipelineConfig, PipelineGate, TokenSecret, Trip,
     Validator, MAX_DUMMY_STEPS, TOKEN_LEN,
 };
+use std::hint::black_box;
+use std::io::{BufRead, BufReader};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const BATCH: usize = 1_024;
 const WARMUP: usize = 5_000;
@@ -106,7 +106,12 @@ impl Settings {
     fn from_env() -> Result<Self, String> {
         Ok(Self {
             per_class: to_usize(env_u64("STACK_ANC_PIPELINE_N", 100_000, 10_000, 5_000_000)?)?,
-            seed: env_u64("STACK_ANC_PIPELINE_SEED", 0x7ac4_a1c0_5eed_0003, 0, u64::MAX)?,
+            seed: env_u64(
+                "STACK_ANC_PIPELINE_SEED",
+                0x7ac4_a1c0_5eed_0003,
+                0,
+                u64::MAX,
+            )?,
             cpu_reqs: to_usize(env_u64(
                 "STACK_ANC_PIPELINE_CPU_REQS",
                 1_000_000,

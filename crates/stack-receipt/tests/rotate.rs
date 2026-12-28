@@ -8,13 +8,18 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::*;
-use stack_receipt::rotate::{check_archive, retire, size_status, ArchiveError, HandoverNote, WARN_PERCENT};
+use stack_receipt::rotate::{
+    check_archive, retire, size_status, ArchiveError, HandoverNote, WARN_PERCENT,
+};
 use stack_receipt::{FileReceiptLog, LogError, ReceiptLog, MAX_LOG_BYTES};
 
 const KERNEL: &str = "kernel-1";
 
 fn dirs(name: &str) -> (PathBuf, PathBuf) {
-    let root = std::env::temp_dir().join(format!("stack-receipt-rotate-{}-{name}", std::process::id()));
+    let root = std::env::temp_dir().join(format!(
+        "stack-receipt-rotate-{}-{name}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&root);
     let archive = root.join("archive");
     std::fs::create_dir_all(&archive).unwrap();
@@ -51,7 +56,10 @@ fn retiring_archives_the_log_removes_it_and_leaves_a_fresh_one_to_open() {
     let note = retire(&log, &archive, KERNEL, &keys(), 1_000).unwrap();
     assert_eq!(note.segment, 1);
     assert_eq!(note.records, n as u64);
-    assert!(!log.exists(), "the live log is removed only after the archive is on disk");
+    assert!(
+        !log.exists(),
+        "the live log is removed only after the archive is on disk"
+    );
     let report = check_archive(&archive, KERNEL, &keys(), Some(&note.note_hash())).unwrap();
     assert_eq!((report.segments, report.records), (1, n as u64));
     // The kernel's next open starts a fresh log that accepts records again.
@@ -90,10 +98,20 @@ fn it_refuses_while_the_kernel_holds_the_log() {
 fn it_refuses_an_empty_log_a_wrong_kernel_and_a_wrong_key() {
     let (log, archive) = dirs("refusals");
     drop(FileReceiptLog::open(&log, KERNEL, &keys()).unwrap());
-    assert_eq!(retire(&log, &archive, KERNEL, &keys(), 1), Err(ArchiveError::EmptyLog));
+    assert_eq!(
+        retire(&log, &archive, KERNEL, &keys(), 1),
+        Err(ArchiveError::EmptyLog)
+    );
     fill(&log);
     assert!(retire(&log, &archive, "kernel-2", &keys(), 1).is_err());
-    assert!(retire(&log, &archive, KERNEL, &[fixture_public_key("someone-else")], 1).is_err());
+    assert!(retire(
+        &log,
+        &archive,
+        KERNEL,
+        &[fixture_public_key("someone-else")],
+        1
+    )
+    .is_err());
     assert!(log.exists(), "a refusal leaves the live log in place");
 }
 
@@ -105,9 +123,17 @@ fn a_run_that_stopped_before_removing_the_live_log_finishes_without_a_duplicate(
     let note = retire(&log, &archive, KERNEL, &keys(), 1).unwrap();
     std::fs::write(&log, &live).unwrap(); // the crash: archive written, live file still there
     let again = retire(&log, &archive, KERNEL, &keys(), 9).unwrap();
-    assert_eq!(again, note, "the same note comes back; retired_at is not rewritten");
+    assert_eq!(
+        again, note,
+        "the same note comes back; retired_at is not rewritten"
+    );
     assert!(!log.exists());
-    assert_eq!(check_archive(&archive, KERNEL, &keys(), None).unwrap().segments, 1);
+    assert_eq!(
+        check_archive(&archive, KERNEL, &keys(), None)
+            .unwrap()
+            .segments,
+        1
+    );
 }
 
 #[test]
@@ -117,7 +143,10 @@ fn an_altered_archived_log_or_note_is_caught() {
     retire(&log, &archive, KERNEL, &keys(), 1).unwrap();
     let seg = archive.join("segment-000001.log");
     let note = archive.join("segment-000001.note");
-    let (seg_bytes, note_text) = (std::fs::read(&seg).unwrap(), std::fs::read_to_string(&note).unwrap());
+    let (seg_bytes, note_text) = (
+        std::fs::read(&seg).unwrap(),
+        std::fs::read_to_string(&note).unwrap(),
+    );
 
     let mut bad = seg_bytes.clone();
     let last = bad.len() - 1;
@@ -139,10 +168,19 @@ fn a_missing_middle_segment_or_a_swapped_one_is_caught() {
         fill_first(&log, t);
         retire(&log, &archive, KERNEL, &keys(), t as u64).unwrap();
     }
-    let two = (archive.join("segment-000002.log"), archive.join("segment-000002.note"));
-    let three = (archive.join("segment-000003.log"), archive.join("segment-000003.note"));
+    let two = (
+        archive.join("segment-000002.log"),
+        archive.join("segment-000002.note"),
+    );
+    let three = (
+        archive.join("segment-000003.log"),
+        archive.join("segment-000003.note"),
+    );
     // Swapping two segments' files breaks the note chain and the numbering.
-    let (a, b) = (std::fs::read(&two.1).unwrap(), std::fs::read(&three.1).unwrap());
+    let (a, b) = (
+        std::fs::read(&two.1).unwrap(),
+        std::fs::read(&three.1).unwrap(),
+    );
     std::fs::write(&two.1, &b).unwrap();
     std::fs::write(&three.1, &a).unwrap();
     assert!(check_archive(&archive, KERNEL, &keys(), None).is_err());
@@ -202,7 +240,11 @@ fn the_command_line_tool_retires_checks_and_reports_size() {
     let (log, archive) = dirs("cli");
     let keyfile = log.parent().unwrap().join("keys.txt");
     let key = fixture_public_key(KERNEL);
-    std::fs::write(&keyfile, format!("# receipt key\n{}\n", hex::encode(key.as_bytes()))).unwrap();
+    std::fs::write(
+        &keyfile,
+        format!("# receipt key\n{}\n", hex::encode(key.as_bytes())),
+    )
+    .unwrap();
     fill(&log);
     let run = |args: &[&str]| Command::new(exe).args(args).output().unwrap();
     let p = |x: &Path| x.to_str().unwrap().to_owned();
@@ -210,15 +252,50 @@ fn the_command_line_tool_retires_checks_and_reports_size() {
 
     let status = run(&["status", "--log", &l]);
     assert_eq!(status.status.code(), Some(0));
-    let out = run(&["retire", "--log", &l, "--archive", &a, "--kernel-id", KERNEL, "--key-file", &k]);
-    assert_eq!(out.status.code(), Some(0), "{}", String::from_utf8_lossy(&out.stderr));
+    let out = run(&[
+        "retire",
+        "--log",
+        &l,
+        "--archive",
+        &a,
+        "--kernel-id",
+        KERNEL,
+        "--key-file",
+        &k,
+    ]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let text = String::from_utf8(out.stdout).unwrap();
     let published = text.rsplit(": ").next().unwrap().trim().to_owned();
     assert_eq!(published.len(), 64);
-    let ok = run(&["check", "--archive", &a, "--kernel-id", KERNEL, "--key-file", &k, "--expect-last-note", &published]);
+    let ok = run(&[
+        "check",
+        "--archive",
+        &a,
+        "--kernel-id",
+        KERNEL,
+        "--key-file",
+        &k,
+        "--expect-last-note",
+        &published,
+    ]);
     assert_eq!(ok.status.code(), Some(0));
     let wrong = "0".repeat(64);
-    let bad = run(&["check", "--archive", &a, "--kernel-id", KERNEL, "--key-file", &k, "--expect-last-note", &wrong]);
+    let bad = run(&[
+        "check",
+        "--archive",
+        &a,
+        "--kernel-id",
+        KERNEL,
+        "--key-file",
+        &k,
+        "--expect-last-note",
+        &wrong,
+    ]);
     assert_eq!(bad.status.code(), Some(1));
     assert_eq!(run(&["check", "--archive", &a]).status.code(), Some(2));
     assert_eq!(run(&["nonsense"]).status.code(), Some(2));

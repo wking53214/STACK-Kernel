@@ -20,9 +20,9 @@ use std::sync::{Arc, Mutex};
 use common::*;
 use stack_trident::store::{ACCEPT_RECORD_LEN, HEADER_LEN};
 use stack_trident::{
-    seal, AcceptRecord, Clock, EnvelopeDraft, FileStore, FileStoreOptions, Fingerprint, GateOutcome, GatePosition,
-    HandoffEnvelope, KeyRing, ManualClock, ReasonCode, ReplayStore, Resolution, RestoredState, SecretKey,
-    StartError, StoreError, Trident, TridentConfig, Verdict,
+    seal, AcceptRecord, Clock, EnvelopeDraft, FileStore, FileStoreOptions, Fingerprint,
+    GateOutcome, GatePosition, HandoffEnvelope, KeyRing, ManualClock, ReasonCode, ReplayStore,
+    Resolution, RestoredState, SecretKey, StartError, StoreError, Trident, TridentConfig, Verdict,
 };
 
 // ---------------------------------------------------------------------------
@@ -31,7 +31,10 @@ use stack_trident::{
 
 /// A fresh directory for one test, under the system temp dir.
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("stack-trident-replay-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "stack-trident-replay-{}-{name}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -48,9 +51,18 @@ fn cfg() -> TridentConfig {
     TridentConfig::unbound_audience()
 }
 
-fn open_with(path: &Path, clock: &Arc<ManualClock>, cfg: TridentConfig) -> Result<Trident, StartError> {
+fn open_with(
+    path: &Path,
+    clock: &Arc<ManualClock>,
+    cfg: TridentConfig,
+) -> Result<Trident, StartError> {
     let store = FileStore::open(path)?;
-    Trident::new_with_store(cfg, ring(), Arc::clone(clock) as Arc<dyn Clock>, Box::new(store))
+    Trident::new_with_store(
+        cfg,
+        ring(),
+        Arc::clone(clock) as Arc<dyn Clock>,
+        Box::new(store),
+    )
 }
 
 fn open(path: &Path, clock: &Arc<ManualClock>) -> Result<Trident, StartError> {
@@ -133,7 +145,11 @@ impl ReplayStore for Flaky {
     fn is_durable(&self) -> bool {
         self.inner.is_durable()
     }
-    fn record_quarantine(&mut self, sender: &Fingerprint, since_unix_ms: u64) -> Result<(), StoreError> {
+    fn record_quarantine(
+        &mut self,
+        sender: &Fingerprint,
+        since_unix_ms: u64,
+    ) -> Result<(), StoreError> {
         self.inner.record_quarantine(sender, since_unix_ms)
     }
     fn record_release(&mut self, sender: &Fingerprint) -> Result<(), StoreError> {
@@ -152,19 +168,29 @@ fn replay_after_restart_is_refused() {
     let (clock, trident) = boot(&path);
     let env = sealed(1, &clock);
     assert!(trident.verify(&env).is_accepted());
-    assert!(trident.verify(&env).refusal().unwrap().has(ReasonCode::Replay));
+    assert!(trident
+        .verify(&env)
+        .refusal()
+        .unwrap()
+        .has(ReasonCode::Replay));
     drop(trident);
 
     // Restart one second later: a fresh process, nothing in memory.
     clock.advance(1_000);
     let restarted = open(&path, &clock).unwrap();
     let v = restarted.verify(&env);
-    assert!(refused_with(&v, ReasonCode::Replay), "replayed after restart: {v:?}");
+    assert!(
+        refused_with(&v, ReasonCode::Replay),
+        "replayed after restart: {v:?}"
+    );
     assert!(refused_with(&v, ReasonCode::SequenceNotIncreasing), "{v:?}");
     assert_eq!(v.outcome(), GateOutcome::TerminalBreach);
     // Same bytes on the wire path.
     let wire = env.to_wire_bytes(&cfg().limits()).unwrap();
-    assert!(refused_with(&restarted.verify_wire(&wire), ReasonCode::Replay));
+    assert!(refused_with(
+        &restarted.verify_wire(&wire),
+        ReasonCode::Replay
+    ));
     // New work is still accepted once the start-up floor has passed.
     clock.advance(cfg().max_future_skew_ms + 1);
     assert!(restarted.verify(&sealed(2, &clock)).is_accepted());
@@ -183,7 +209,10 @@ fn replay_after_restart_with_the_clock_moved_back_hours_is_refused() {
     // The clock is three hours behind what it was at acceptance.
     clock.set(accepted_at - 3 * 3_600_000);
     match open(&path, &clock) {
-        Err(StartError::ClockBehindStore { high_water_ms, now_ms }) => {
+        Err(StartError::ClockBehindStore {
+            high_water_ms,
+            now_ms,
+        }) => {
             assert_eq!(high_water_ms, accepted_at);
             assert_eq!(now_ms, clock.now_unix_ms());
         }
@@ -197,12 +226,18 @@ fn replay_after_restart_with_the_clock_moved_back_hours_is_refused() {
     };
     let restarted = open_with(&path, &clock, override_cfg).unwrap();
     let v = restarted.verify(&env);
-    assert!(!v.is_accepted(), "replayed into a clock-rolled-back restart: {v:?}");
+    assert!(
+        !v.is_accepted(),
+        "replayed into a clock-rolled-back restart: {v:?}"
+    );
     assert!(refused_with(&v, ReasonCode::Replay), "{v:?}");
     clock.set(accepted_at + 1_000);
     let v = restarted.verify(&env);
     assert!(!v.is_accepted(), "replayed once the clock caught up: {v:?}");
-    assert!(refused_with(&v, ReasonCode::Replay) && refused_with(&v, ReasonCode::IssuedBeforeEpoch), "{v:?}");
+    assert!(
+        refused_with(&v, ReasonCode::Replay) && refused_with(&v, ReasonCode::IssuedBeforeEpoch),
+        "{v:?}"
+    );
 }
 
 #[test]
@@ -253,18 +288,31 @@ fn a_quarantine_survives_a_restart() {
     let mut transplanted = sealed(1, &clock);
     transplanted.payload = serde_json::json!({"moved": true});
     remac(&mut transplanted, "a");
-    assert_eq!(trident.verify(&transplanted).refusal().unwrap().resolution, Resolution::Quarantine);
+    assert_eq!(
+        trident.verify(&transplanted).refusal().unwrap().resolution,
+        Resolution::Quarantine
+    );
     let fp_a = fixture_key("a").fingerprint();
     assert_eq!(trident.quarantined().unwrap(), vec![fp_a]);
     drop(trident);
     let restarted = open_with(&path, &clock, cfg.clone()).unwrap();
-    assert_eq!(restarted.quarantined().unwrap(), vec![fp_a], "quarantine lost on restart");
+    assert_eq!(
+        restarted.quarantined().unwrap(),
+        vec![fp_a],
+        "quarantine lost on restart"
+    );
     clock.advance(cfg.max_future_skew_ms + 1);
-    assert!(refused_with(&restarted.verify(&sealed(2, &clock)), ReasonCode::Quarantined));
+    assert!(refused_with(
+        &restarted.verify(&sealed(2, &clock)),
+        ReasonCode::Quarantined
+    ));
     assert!(restarted.release(&fp_a).unwrap());
     drop(restarted);
     let again = open_with(&path, &clock, cfg).unwrap();
-    assert!(again.quarantined().unwrap().is_empty(), "release lost on restart");
+    assert!(
+        again.quarantined().unwrap().is_empty(),
+        "release lost on restart"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -272,7 +320,8 @@ fn a_quarantine_survives_a_restart() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn a_second_verifier_on_the_same_store_fails_to_start_and_sees_all_prior_accepts_after_the_first_is_dropped() {
+fn a_second_verifier_on_the_same_store_fails_to_start_and_sees_all_prior_accepts_after_the_first_is_dropped(
+) {
     let dir = scratch("two-verifiers");
     let path = dir.join("replay.log");
     let (clock, first) = boot(&path);
@@ -284,7 +333,10 @@ fn a_second_verifier_on_the_same_store_fails_to_start_and_sees_all_prior_accepts
         Err(StoreError::Locked { path: p }) => assert_eq!(p, path),
         other => panic!("second open must fail with Locked: {other:?}"),
     }
-    assert!(matches!(open(&path, &clock), Err(StartError::Store(StoreError::Locked { .. }))));
+    assert!(matches!(
+        open(&path, &clock),
+        Err(StartError::Store(StoreError::Locked { .. }))
+    ));
     // The first keeps working meanwhile.
     assert!(first.verify(&sealed(4, &clock)).is_accepted());
     drop(first);
@@ -293,7 +345,11 @@ fn a_second_verifier_on_the_same_store_fails_to_start_and_sees_all_prior_accepts
     let second = open(&path, &clock).unwrap();
     for e in &envs {
         let v = second.verify(e);
-        assert!(refused_with(&v, ReasonCode::Replay), "seq {}: {v:?}", e.sequence);
+        assert!(
+            refused_with(&v, ReasonCode::Replay),
+            "seq {}: {v:?}",
+            e.sequence
+        );
     }
     clock.advance(cfg().max_future_skew_ms + 1);
     // Sequence 4 was accepted by the first verifier after the lock test.
@@ -316,7 +372,11 @@ fn concurrent_acceptance_of_the_same_envelope_is_accepted_exactly_once_across_th
     let accepted = Arc::new(Mutex::new(Vec::new()));
     let handles: Vec<_> = (0..16)
         .map(|_| {
-            let (tr, env, accepted) = (Arc::clone(&trident), Arc::clone(&env), Arc::clone(&accepted));
+            let (tr, env, accepted) = (
+                Arc::clone(&trident),
+                Arc::clone(&env),
+                Arc::clone(&accepted),
+            );
             std::thread::spawn(move || {
                 if let Verdict::Accepted(h) = tr.verify(&env) {
                     accepted.lock().unwrap().push(h.nonce);
@@ -356,26 +416,44 @@ fn a_storage_write_failure_refuses_and_leaves_state_unchanged_so_a_later_retry_i
         fail: Arc::clone(&fail),
         commits: Arc::clone(&commits),
     };
-    let trident = Trident::new_with_store(cfg(), ring(), Arc::clone(&clock) as Arc<dyn Clock>, Box::new(store)).unwrap();
+    let trident = Trident::new_with_store(
+        cfg(),
+        ring(),
+        Arc::clone(&clock) as Arc<dyn Clock>,
+        Box::new(store),
+    )
+    .unwrap();
     clock.advance(cfg().max_future_skew_ms + 1);
     let env = sealed(1, &clock);
     for _ in 0..3 {
         let v = trident.verify(&env);
-        let r = v.refusal().expect("a refused commit must refuse the envelope");
+        let r = v
+            .refusal()
+            .expect("a refused commit must refuse the envelope");
         assert_eq!(r.reasons, vec![ReasonCode::StateUnavailable], "{v:?}");
         assert_eq!(r.outcome, GateOutcome::Retry);
         assert_eq!(r.resolution, Resolution::Reject);
-        assert_eq!(trident.high_water_ms().unwrap(), 0, "high-water moved on a failed commit");
+        assert_eq!(
+            trident.high_water_ms().unwrap(),
+            0,
+            "high-water moved on a failed commit"
+        );
     }
     assert!(!trident.is_halted());
     assert!(trident.quarantined().unwrap().is_empty());
 
     fail.store(false, Ordering::SeqCst);
-    assert!(trident.verify(&env).is_accepted(), "the retry after recovery must be accepted");
+    assert!(
+        trident.verify(&env).is_accepted(),
+        "the retry after recovery must be accepted"
+    );
     assert_eq!(commits.load(Ordering::SeqCst), 1);
     assert_eq!(trident.high_water_ms().unwrap(), env.issued_at_unix_ms);
     let v = trident.verify(&env);
-    assert!(refused_with(&v, ReasonCode::Replay), "accepted twice: {v:?}");
+    assert!(
+        refused_with(&v, ReasonCode::Replay),
+        "accepted twice: {v:?}"
+    );
     drop(trident);
 
     // The one acceptance is durable.
@@ -427,7 +505,10 @@ fn a_truncation_in_the_middle_fails_closed_at_startup() {
     // Cut inside the third record.
     std::fs::write(&path, &bytes[..record_start(2) + 50]).unwrap();
     match open(&path, &clock) {
-        Err(StartError::Store(StoreError::Truncated { committed_len, actual_len })) => {
+        Err(StartError::Store(StoreError::Truncated {
+            committed_len,
+            actual_len,
+        })) => {
             assert_eq!(committed_len, bytes.len() as u64);
             assert_eq!(actual_len, (record_start(2) + 50) as u64);
         }
@@ -476,7 +557,10 @@ fn an_older_copy_of_the_store_is_refused_when_an_external_mark_is_supplied() {
         ..cfg()
     };
     match open_with(&path, &clock, with_mark) {
-        Err(StartError::StoreBehindExternalMark { store_ms, external_ms }) => {
+        Err(StartError::StoreBehindExternalMark {
+            store_ms,
+            external_ms,
+        }) => {
             assert_eq!(external_ms, high_water);
             assert!(store_ms < external_ms);
         }
@@ -491,7 +575,13 @@ fn an_older_copy_of_the_store_is_refused_when_an_external_mark_is_supplied() {
     }
 }
 
-fn accept_n_from(trident: &Trident, clock: &ManualClock, from: u64, to: u64, step_ms: u64) -> Vec<HandoffEnvelope> {
+fn accept_n_from(
+    trident: &Trident,
+    clock: &ManualClock,
+    from: u64,
+    to: u64,
+    step_ms: u64,
+) -> Vec<HandoffEnvelope> {
     (from..=to)
         .map(|seq| {
             let e = sealed(seq, clock);
@@ -512,15 +602,26 @@ fn a_torn_tail_is_tolerated_and_cut_off_by_the_next_commit() {
     std::fs::write(&path, &torn).unwrap();
     let restarted = open(&path, &clock).unwrap();
     for e in &envs {
-        assert!(refused_with(&restarted.verify(e), ReasonCode::Replay), "seq {}", e.sequence);
+        assert!(
+            refused_with(&restarted.verify(e), ReasonCode::Replay),
+            "seq {}",
+            e.sequence
+        );
     }
     clock.advance(cfg().max_future_skew_ms + 1);
     assert!(restarted.verify(&sealed(6, &clock)).is_accepted());
     drop(restarted);
     let after = std::fs::read(&path).unwrap();
-    assert_eq!(after.len(), bytes.len() + ACCEPT_RECORD_LEN, "the torn tail was not cut off");
+    assert_eq!(
+        after.len(),
+        bytes.len() + ACCEPT_RECORD_LEN,
+        "the torn tail was not cut off"
+    );
     // The records are untouched; only the header slots moved on.
-    assert_eq!(&after[HEADER_LEN as usize..bytes.len()], &bytes[HEADER_LEN as usize..]);
+    assert_eq!(
+        &after[HEADER_LEN as usize..bytes.len()],
+        &bytes[HEADER_LEN as usize..]
+    );
 }
 
 #[test]
@@ -558,13 +659,23 @@ fn unavailable_storage_at_startup_fails_closed() {
         Err(StoreError::Io { op: "open", .. }) => {}
         other => panic!("a directory must not open as a store: {other:?}"),
     }
-    assert!(matches!(open(&dir, &clock), Err(StartError::Store(StoreError::Io { .. }))));
+    assert!(matches!(
+        open(&dir, &clock),
+        Err(StartError::Store(StoreError::Io { .. }))
+    ));
     // A path whose parent does not exist.
     let missing = dir.join("no-such-dir").join("replay.log");
-    assert!(matches!(open(&missing, &clock), Err(StartError::Store(StoreError::Io { .. }))));
+    assert!(matches!(
+        open(&missing, &clock),
+        Err(StartError::Store(StoreError::Io { .. }))
+    ));
     // A file that is not a store.
     let junk = dir.join("junk.log");
-    std::fs::write(&junk, b"this is not a replay log, it is just long enough to look like one. ".repeat(4)).unwrap();
+    std::fs::write(
+        &junk,
+        b"this is not a replay log, it is just long enough to look like one. ".repeat(4),
+    )
+    .unwrap();
     expect_corrupt(&junk, &clock, "not a store");
 }
 
@@ -582,7 +693,13 @@ fn compaction_keeps_sequences_live_nonces_and_quarantines() {
         compact_after_bytes: HEADER_LEN + 4 * ACCEPT_RECORD_LEN as u64,
     };
     let store = FileStore::open_with(&path, options).unwrap();
-    let trident = Trident::new_with_store(cfg.clone(), ring(), Arc::clone(&clock) as Arc<dyn Clock>, Box::new(store)).unwrap();
+    let trident = Trident::new_with_store(
+        cfg.clone(),
+        ring(),
+        Arc::clone(&clock) as Arc<dyn Clock>,
+        Box::new(store),
+    )
+    .unwrap();
     clock.advance(cfg.max_future_skew_ms + 1);
     // Three old acceptances, then a quarantine of B, then time passes so
     // the old nonces expire, then two fresh ones.
@@ -590,7 +707,10 @@ fn compaction_keeps_sequences_live_nonces_and_quarantines() {
     let mut transplanted = sealed_at(&fixture_key("b"), 1, clock.now_unix_ms());
     transplanted.payload = serde_json::json!({"moved": true});
     remac(&mut transplanted, "b");
-    assert_eq!(trident.verify(&transplanted).refusal().unwrap().resolution, Resolution::Quarantine);
+    assert_eq!(
+        trident.verify(&transplanted).refusal().unwrap().resolution,
+        Resolution::Quarantine
+    );
     clock.advance(retention + 1);
     let fresh = accept_n_from(&trident, &clock, 4, 5, 10);
     drop(trident);
@@ -601,10 +721,23 @@ fn compaction_keeps_sequences_live_nonces_and_quarantines() {
     );
 
     let store = FileStore::open_with(&path, options).unwrap();
-    let restarted = Trident::new_with_store(cfg.clone(), ring(), Arc::clone(&clock) as Arc<dyn Clock>, Box::new(store)).unwrap();
-    assert_eq!(restarted.quarantined().unwrap(), vec![fixture_key("b").fingerprint()]);
+    let restarted = Trident::new_with_store(
+        cfg.clone(),
+        ring(),
+        Arc::clone(&clock) as Arc<dyn Clock>,
+        Box::new(store),
+    )
+    .unwrap();
+    assert_eq!(
+        restarted.quarantined().unwrap(),
+        vec![fixture_key("b").fingerprint()]
+    );
     for e in &fresh {
-        assert!(refused_with(&restarted.verify(e), ReasonCode::Replay), "seq {}", e.sequence);
+        assert!(
+            refused_with(&restarted.verify(e), ReasonCode::Replay),
+            "seq {}",
+            e.sequence
+        );
     }
     clock.advance(cfg.max_future_skew_ms + 1);
     // The old nonces are gone from the log, but their sequences are not.
@@ -613,7 +746,11 @@ fn compaction_keeps_sequences_live_nonces_and_quarantines() {
         again.nonce = e.nonce.clone();
         remac(&mut again, "a");
         let v = restarted.verify(&again);
-        assert!(refused_with(&v, ReasonCode::SequenceNotIncreasing), "seq {}: {v:?}", e.sequence);
+        assert!(
+            refused_with(&v, ReasonCode::SequenceNotIncreasing),
+            "seq {}: {v:?}",
+            e.sequence
+        );
     }
     assert!(restarted.verify(&sealed(6, &clock)).is_accepted());
 }
@@ -666,7 +803,10 @@ fn random_damage_to_the_store_never_yields_a_trident_that_accepts_an_accepted_en
                 2 => {
                     let (i, j) = (rng.below(5), rng.below(5));
                     let (a, b) = (record_start(i), record_start(j));
-                    if i != j && b + ACCEPT_RECORD_LEN <= bytes.len() && a + ACCEPT_RECORD_LEN <= bytes.len() {
+                    if i != j
+                        && b + ACCEPT_RECORD_LEN <= bytes.len()
+                        && a + ACCEPT_RECORD_LEN <= bytes.len()
+                    {
                         let first: Vec<u8> = bytes[a..a + ACCEPT_RECORD_LEN].to_vec();
                         let second: Vec<u8> = bytes[b..b + ACCEPT_RECORD_LEN].to_vec();
                         bytes[a..a + ACCEPT_RECORD_LEN].copy_from_slice(&second);
@@ -708,5 +848,8 @@ fn random_damage_to_the_store_never_yields_a_trident_that_accepts_an_accepted_en
     }
     assert!(outcomes.contains("corrupt"), "{outcomes:?}");
     assert!(outcomes.contains("truncated"), "{outcomes:?}");
-    assert!(outcomes.contains("started"), "no damaged store ever started: {outcomes:?}");
+    assert!(
+        outcomes.contains("started"),
+        "no damaged store ever started: {outcomes:?}"
+    );
 }

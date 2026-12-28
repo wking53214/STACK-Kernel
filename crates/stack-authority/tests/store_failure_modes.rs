@@ -16,11 +16,12 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use common::{
-    authority_with, baseline_capability, baseline_request, fixture_nonce, issue, production_config, TempDir, T0,
+    authority_with, baseline_capability, baseline_request, fixture_nonce, issue, production_config,
+    TempDir, T0,
 };
 use stack_authority::{
-    AuthzError, Capability, CapabilityDigest, FileUseStore, ManualClock, UseError, UseKey, UseStore, LOG_HEADER,
-    RECORD_BYTES,
+    AuthzError, Capability, CapabilityDigest, FileUseStore, ManualClock, UseError, UseKey,
+    UseStore, LOG_HEADER, RECORD_BYTES,
 };
 
 /// Tests in this file run one at a time. A child spawned by one test holds
@@ -29,7 +30,9 @@ use stack_authority::{
 /// milliseconds past its store being dropped.
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     static SERIAL: std::sync::Mutex<()> = std::sync::Mutex::new(());
-    SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    SERIAL
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 fn one_time_wire(id: &str, nonce: &str) -> Vec<u8> {
@@ -61,7 +64,11 @@ const ID: &str = "STACK_AUTHORITY_R8_ID";
 
 fn child_env() -> Option<(String, PathBuf, String)> {
     let role = std::env::var(ROLE).ok()?;
-    Some((role, PathBuf::from(std::env::var(DIR).ok()?), std::env::var(ID).unwrap_or_default()))
+    Some((
+        role,
+        PathBuf::from(std::env::var(DIR).ok()?),
+        std::env::var(ID).unwrap_or_default(),
+    ))
 }
 
 fn spawn_child(test: &str, role: &str, dir: &Path, id: &str) -> std::process::Child {
@@ -81,7 +88,10 @@ fn rendezvous(dir: &Path, id: &str) {
     std::fs::write(dir.join(format!("ready-{id}")), b"1").unwrap();
     let begun = Instant::now();
     while !(dir.join("ready-a").exists() && dir.join("ready-b").exists()) {
-        assert!(begun.elapsed() < Duration::from_secs(30), "the other child never arrived");
+        assert!(
+            begun.elapsed() < Duration::from_secs(30),
+            "the other child never arrived"
+        );
         std::thread::sleep(Duration::from_millis(2));
     }
 }
@@ -110,7 +120,12 @@ fn lost_ack_in_process_the_use_is_committed_and_the_retry_is_a_replay() {
         let store = FileUseStore::open(&path, 64).unwrap();
         // The caller asks, the store commits, and the caller never looks:
         // the result is dropped as if the caller died right after the call.
-        let granted = authority_with(production_config()).authorize(&wire, &baseline_request(), &clock(), &store);
+        let granted = authority_with(production_config()).authorize(
+            &wire,
+            &baseline_request(),
+            &clock(),
+            &store,
+        );
         drop(granted);
     }
     // The retry (a new process life: the store is reopened from disk).
@@ -120,7 +135,11 @@ fn lost_ack_in_process_the_use_is_committed_and_the_retry_is_a_replay() {
         }
         Err(e) => assert_eq!(e, AuthzError::Replay),
     }
-    assert_eq!(executions.load(Ordering::SeqCst), 0, "a lost acknowledgment must never allow a second execution");
+    assert_eq!(
+        executions.load(Ordering::SeqCst),
+        0,
+        "a lost acknowledgment must never allow a second execution"
+    );
     assert_eq!(try_authorize(&path, &wire), Err(AuthzError::Replay));
     assert_eq!(FileUseStore::open(&path, 64).unwrap().records(), Some(1));
 }
@@ -138,7 +157,9 @@ fn lost_ack_real_process_aborts_after_the_commit_and_the_retry_is_a_replay() {
         std::process::abort();
     }
     let dir = TempDir::new("lostack-proc");
-    let status = spawn_child(TEST, "consume_then_abort", dir.path(), "x").wait().unwrap();
+    let status = spawn_child(TEST, "consume_then_abort", dir.path(), "x")
+        .wait()
+        .unwrap();
     assert!(!status.success(), "the child must have died: {status}");
     let path = dir.file("uses.log");
     assert_eq!(try_authorize(&path, &wire), Err(AuthzError::Replay));
@@ -153,7 +174,15 @@ fn log_with_two_records(path: &Path) -> Vec<u8> {
     let store = FileUseStore::open(path, 16).unwrap();
     for id in ["one", "two"] {
         store
-            .record_use(&UseKey { cap_id: id, digest: &CapabilityDigest::of_wire(id.as_bytes()) }, true, T0 + 10, T0)
+            .record_use(
+                &UseKey {
+                    cap_id: id,
+                    digest: &CapabilityDigest::of_wire(id.as_bytes()),
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
             .unwrap();
     }
     drop(store);
@@ -170,7 +199,10 @@ fn a_record_appended_twice_byte_for_byte_fails_closed_on_open() {
     let mut dup = bytes.clone();
     dup.extend_from_slice(last);
     std::fs::write(&path, &dup).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
 }
 
 #[test]
@@ -186,7 +218,10 @@ fn a_record_replacing_its_neighbour_byte_for_byte_fails_closed_on_open() {
     dup[b..b + RECORD_BYTES].copy_from_slice(&copy);
     assert_ne!(dup, bytes);
     std::fs::write(&path, &dup).unwrap();
-    assert_eq!(FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(&path, 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
     // The intact file still opens.
     std::fs::write(&path, &bytes).unwrap();
     assert_eq!(FileUseStore::open(&path, 16).unwrap().records(), Some(2));
@@ -197,17 +232,41 @@ fn a_record_replacing_its_neighbour_byte_for_byte_fails_closed_on_open() {
 // ---------------------------------------------------------------------------
 
 #[test]
-fn rollback_to_a_prior_state_is_not_detected_from_the_file_and_is_detected_against_an_external_head() {
+fn rollback_to_a_prior_state_is_not_detected_from_the_file_and_is_detected_against_an_external_head(
+) {
     let _serial = serial();
     let dir = TempDir::new("rollback-r8");
     let path = dir.file("uses.log");
-    let (cap1, cap2) = (CapabilityDigest::of_wire(b"one"), CapabilityDigest::of_wire(b"two"));
+    let (cap1, cap2) = (
+        CapabilityDigest::of_wire(b"one"),
+        CapabilityDigest::of_wire(b"two"),
+    );
     let (older_bytes, anchored_head);
     {
         let store = FileUseStore::open(&path, 16).unwrap();
-        store.record_use(&UseKey { cap_id: "one", digest: &cap1 }, true, T0 + 10, T0).unwrap();
+        store
+            .record_use(
+                &UseKey {
+                    cap_id: "one",
+                    digest: &cap1,
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
+            .unwrap();
         older_bytes = std::fs::read(&path).unwrap(); // a backup taken after use one
-        store.record_use(&UseKey { cap_id: "two", digest: &cap2 }, true, T0 + 10, T0).unwrap();
+        store
+            .record_use(
+                &UseKey {
+                    cap_id: "two",
+                    digest: &cap2,
+                },
+                true,
+                T0 + 10,
+                T0,
+            )
+            .unwrap();
         anchored_head = store.head().unwrap(); // what the operator recorded elsewhere
     }
     std::fs::write(&path, &older_bytes).unwrap(); // the restore
@@ -216,10 +275,29 @@ fn rollback_to_a_prior_state_is_not_detected_from_the_file_and_is_detected_again
     let store = FileUseStore::open(&path, 16).unwrap();
     assert_eq!(store.records(), Some(1));
     // and the forgotten use can be consumed again. This is the cost of the limitation.
-    assert_eq!(store.record_use(&UseKey { cap_id: "two", digest: &cap2 }, true, T0 + 10, T0), Ok(()));
+    assert_eq!(
+        store.record_use(
+            &UseKey {
+                cap_id: "two",
+                digest: &cap2
+            },
+            true,
+            T0 + 10,
+            T0
+        ),
+        Ok(())
+    );
     // The use that survived the rollback is still refused.
     assert_eq!(
-        store.record_use(&UseKey { cap_id: "one", digest: &cap1 }, true, T0 + 10, T0),
+        store.record_use(
+            &UseKey {
+                cap_id: "one",
+                digest: &cap1
+            },
+            true,
+            T0 + 10,
+            T0
+        ),
         Err(UseError::AlreadyUsed)
     );
     drop(store);
@@ -230,13 +308,26 @@ fn rollback_to_a_prior_state_is_not_detected_from_the_file_and_is_detected_again
     // `head()` is the anchor it provides.
     std::fs::write(&path, &older_bytes).unwrap();
     let reopened = FileUseStore::open(&path, 16).unwrap();
-    assert_ne!(reopened.head().unwrap(), anchored_head, "the external head exposes the rollback");
+    assert_ne!(
+        reopened.head().unwrap(),
+        anchored_head,
+        "the external head exposes the rollback"
+    );
     assert_eq!(reopened.records(), Some(1));
     // Control: an unrolled-back store matches its anchor.
     let intact_dir = TempDir::new("rollback-r8-intact");
     let p2 = intact_dir.file("uses.log");
     let s2 = FileUseStore::open(&p2, 16).unwrap();
-    s2.record_use(&UseKey { cap_id: "one", digest: &cap1 }, true, T0 + 10, T0).unwrap();
+    s2.record_use(
+        &UseKey {
+            cap_id: "one",
+            digest: &cap1,
+        },
+        true,
+        T0 + 10,
+        T0,
+    )
+    .unwrap();
     let h = s2.head().unwrap();
     drop(s2);
     assert_eq!(FileUseStore::open(&p2, 16).unwrap().head().unwrap(), h);
@@ -255,7 +346,13 @@ struct LosesStorage {
 }
 
 impl UseStore for LosesStorage {
-    fn record_use(&self, key: &UseKey<'_>, one_time: bool, expires_at_ms: u64, now_ms: u64) -> Result<(), UseError> {
+    fn record_use(
+        &self,
+        key: &UseKey<'_>,
+        one_time: bool,
+        expires_at_ms: u64,
+        now_ms: u64,
+    ) -> Result<(), UseError> {
         if self.lost.load(Ordering::SeqCst) {
             return Err(UseError::Unavailable);
         }
@@ -276,10 +373,18 @@ fn storage_lost_mid_run_denies_and_the_failed_attempt_consumes_nothing() {
         lost: AtomicBool::new(false),
     };
     let auth = authority_with(production_config());
-    let (first, second) = (one_time_wire("cap-first", "n1"), one_time_wire("cap-second", "n2"));
-    assert!(auth.authorize(&first, &baseline_request(), &clock(), &store).is_ok());
+    let (first, second) = (
+        one_time_wire("cap-first", "n1"),
+        one_time_wire("cap-second", "n2"),
+    );
+    assert!(auth
+        .authorize(&first, &baseline_request(), &clock(), &store)
+        .is_ok());
     store.lost.store(true, Ordering::SeqCst);
-    assert_eq!(auth.authorize(&second, &baseline_request(), &clock(), &store), Err(AuthzError::StoreUnavailable));
+    assert_eq!(
+        auth.authorize(&second, &baseline_request(), &clock(), &store),
+        Err(AuthzError::StoreUnavailable)
+    );
     assert_eq!(
         auth.authorize(&first, &baseline_request(), &clock(), &store),
         Err(AuthzError::StoreUnavailable),
@@ -287,8 +392,13 @@ fn storage_lost_mid_run_denies_and_the_failed_attempt_consumes_nothing() {
     );
     // Storage returns: the capability whose attempt failed was never consumed.
     store.lost.store(false, Ordering::SeqCst);
-    assert!(auth.authorize(&second, &baseline_request(), &clock(), &store).is_ok());
-    assert_eq!(auth.authorize(&first, &baseline_request(), &clock(), &store), Err(AuthzError::Replay));
+    assert!(auth
+        .authorize(&second, &baseline_request(), &clock(), &store)
+        .is_ok());
+    assert_eq!(
+        auth.authorize(&first, &baseline_request(), &clock(), &store),
+        Err(AuthzError::Replay)
+    );
 }
 
 #[test]
@@ -296,10 +406,15 @@ fn real_unavailable_storage_at_open_fails_closed() {
     let _serial = serial();
     let dir = TempDir::new("storage-open");
     // A directory where the file should be.
-    assert_eq!(FileUseStore::open(dir.path(), 16).map(|_| ()).unwrap_err(), UseError::Unavailable);
+    assert_eq!(
+        FileUseStore::open(dir.path(), 16).map(|_| ()).unwrap_err(),
+        UseError::Unavailable
+    );
     // A parent that does not exist.
     assert_eq!(
-        FileUseStore::open(dir.file("gone/uses.log"), 16).map(|_| ()).unwrap_err(),
+        FileUseStore::open(dir.file("gone/uses.log"), 16)
+            .map(|_| ())
+            .unwrap_err(),
         UseError::Unavailable
     );
 }
@@ -348,6 +463,14 @@ fn two_processes_race_one_one_time_capability_exactly_one_is_authorized() {
         "exactly one process may be authorized, the other denied: {words:?}"
     );
     // After both exit, a third life of the store still refuses.
-    assert_eq!(try_authorize(&dir.file("uses.log"), &wire), Err(AuthzError::Replay));
-    assert_eq!(FileUseStore::open(dir.file("uses.log"), 64).unwrap().records(), Some(1));
+    assert_eq!(
+        try_authorize(&dir.file("uses.log"), &wire),
+        Err(AuthzError::Replay)
+    );
+    assert_eq!(
+        FileUseStore::open(dir.file("uses.log"), 64)
+            .unwrap()
+            .records(),
+        Some(1)
+    );
 }

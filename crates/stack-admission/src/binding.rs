@@ -36,7 +36,8 @@ use serde_json::{json, Value};
 use stack_authority::Digest32;
 use stack_receipt::record::check_text;
 use stack_receipt::{
-    check_authorized_decision, decision_root, CnsValue, DecisionEvidence, DecisionFinding, RosterPolicy, MAX_TEXT_BYTES,
+    check_authorized_decision, decision_root, CnsValue, DecisionEvidence, DecisionFinding,
+    RosterPolicy, MAX_TEXT_BYTES,
 };
 use stack_trident::canonical::{CanonicalError, Limits};
 use stack_trident::cns_digest::subject_digest_raw;
@@ -111,7 +112,11 @@ pub fn evidence(claim: &DecisionClaim, root: Digest32) -> DecisionEvidence {
 /// bound and complete. The recomputed root is the second value, for the
 /// `ActionRequest`; it equals the claim's root whenever the findings are
 /// empty.
-pub fn check(claim: &DecisionClaim, subject_digest: &Digest32, policy: &RosterPolicy) -> (Vec<BindingFinding>, Digest32) {
+pub fn check(
+    claim: &DecisionClaim,
+    subject_digest: &Digest32,
+    policy: &RosterPolicy,
+) -> (Vec<BindingFinding>, Digest32) {
     let mut out = Vec::new();
     let recomputed = recomputed_root(claim);
     if !recomputed.ct_eq(&claim.root) {
@@ -120,7 +125,9 @@ pub fn check(claim: &DecisionClaim, subject_digest: &Digest32, policy: &RosterPo
     let expected_hex = subject_digest.to_hex();
     for v in &claim.verdicts {
         if v.digest != expected_hex {
-            out.push(BindingFinding::VerdictNotBoundToSubject { gate: v.gate.clone() });
+            out.push(BindingFinding::VerdictNotBoundToSubject {
+                gate: v.gate.clone(),
+            });
         }
     }
     let identities: Vec<&str> = claim.verdicts.iter().map(|v| v.subject.as_str()).collect();
@@ -138,7 +145,11 @@ pub fn check(claim: &DecisionClaim, subject_digest: &Digest32, policy: &RosterPo
 /// Whether the `same_subject` rule applies to `claim`: the operator turned
 /// it on, this kernel requires the `CNS:same_subject` seat, and the decision
 /// carries it. In every other case the strict rule of [`check`] applies.
-pub fn same_subject_applies(claim: &DecisionClaim, policy: &RosterPolicy, recompute_same_subject: bool) -> bool {
+pub fn same_subject_applies(
+    claim: &DecisionClaim,
+    policy: &RosterPolicy,
+    recompute_same_subject: bool,
+) -> bool {
     recompute_same_subject
         && policy.required_seats.iter().any(|s| s == SAME_SUBJECT_SEAT)
         && claim.seats.iter().any(|s| s == SAME_SUBJECT_SEAT)
@@ -156,7 +167,10 @@ pub fn agreed_subject(subject: &Value) -> Option<(&str, &str)> {
     }
     let identity = map.get("identity")?.as_str()?;
     let digest = map.get("digest")?.as_str()?;
-    let hex = digest.len() == 64 && digest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    let hex = digest.len() == 64
+        && digest
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
     let recordable = check_text("subject.identity", identity, 1, MAX_TEXT_BYTES).is_ok();
     (recordable && hex).then_some((identity, digest))
 }
@@ -165,7 +179,12 @@ pub fn agreed_subject(subject: &Value) -> Option<(&str, &str)> {
 /// `subject_digest({"identity", "digest", "seats": sorted(seats)})`, over
 /// every seat of `claim` but the pseudo seat itself. `None` when no other
 /// seat is left to agree, or the object lies outside the restricted domain.
-fn agreement_digest(claim: &DecisionClaim, identity: &str, digest: &str, limits: &Limits) -> Option<String> {
+fn agreement_digest(
+    claim: &DecisionClaim,
+    identity: &str,
+    digest: &str,
+    limits: &Limits,
+) -> Option<String> {
     let mut seats: Vec<&str> = claim
         .seats
         .iter()
@@ -182,7 +201,12 @@ fn agreement_digest(claim: &DecisionClaim, identity: &str, digest: &str, limits:
 
 /// [`identity`], except that under the `same_subject` rule the identity is
 /// the one the subject names.
-pub fn identity_under(claim: &DecisionClaim, subject: &Value, policy: &RosterPolicy, recompute_same_subject: bool) -> String {
+pub fn identity_under(
+    claim: &DecisionClaim,
+    subject: &Value,
+    policy: &RosterPolicy,
+    recompute_same_subject: bool,
+) -> String {
     if same_subject_applies(claim, policy, recompute_same_subject) {
         if let Some((identity, _)) = agreed_subject(subject) {
             return identity.to_owned();
@@ -219,9 +243,14 @@ pub fn check_under(
         None => out.push(BindingFinding::SubjectNotAgreementShaped),
         Some((identity, digest)) => {
             let expected = agreement_digest(claim, identity, digest, limits);
-            let mut agreement = claim.verdicts.iter().filter(|v| v.gate == SAME_SUBJECT_GATE);
+            let mut agreement = claim
+                .verdicts
+                .iter()
+                .filter(|v| v.gate == SAME_SUBJECT_GATE);
             let recomputed_one = match (agreement.next(), agreement.next(), expected) {
-                (Some(v), None, Some(expected)) => v.subject == SAME_SUBJECT_GATE && v.digest == expected,
+                (Some(v), None, Some(expected)) => {
+                    v.subject == SAME_SUBJECT_GATE && v.digest == expected
+                }
                 _ => false,
             };
             if !recomputed_one {
@@ -247,7 +276,9 @@ pub fn cns_value(v: &Value) -> Option<CnsValue> {
         Value::Bool(b) => CnsValue::Bool(*b),
         Value::Number(n) => CnsValue::Int(n.as_i64()?),
         Value::String(s) => CnsValue::Str(s.clone()),
-        Value::Array(items) => CnsValue::List(items.iter().map(cns_value).collect::<Option<Vec<_>>>()?),
+        Value::Array(items) => {
+            CnsValue::List(items.iter().map(cns_value).collect::<Option<Vec<_>>>()?)
+        }
         Value::Object(map) => CnsValue::Map(
             map.iter()
                 .map(|(k, v)| cns_value(v).map(|v| (k.clone(), v)))
@@ -307,22 +338,32 @@ mod tests {
 
         let mut bad_root = claim.clone();
         bad_root.root = Digest32::from_bytes([0; 32]);
-        assert_eq!(check(&bad_root, &digest, &policy).0, vec![BindingFinding::RootMismatch]);
+        assert_eq!(
+            check(&bad_root, &digest, &policy).0,
+            vec![BindingFinding::RootMismatch]
+        );
 
         let other = Digest32::from_bytes([1; 32]);
         let (f, _) = check(&claim, &other, &policy);
         assert_eq!(
             f,
             vec![
-                BindingFinding::VerdictNotBoundToSubject { gate: "door".into() },
-                BindingFinding::VerdictNotBoundToSubject { gate: "judge".into() },
+                BindingFinding::VerdictNotBoundToSubject {
+                    gate: "door".into()
+                },
+                BindingFinding::VerdictNotBoundToSubject {
+                    gate: "judge".into()
+                },
             ]
         );
 
         let mut split = claim.clone();
         split.verdicts[1].subject = "y".into();
         split.root = decision_root(&split.seats, &split.verdicts);
-        assert_eq!(check(&split, &digest, &policy).0, vec![BindingFinding::IdentityDisagreement]);
+        assert_eq!(
+            check(&split, &digest, &policy).0,
+            vec![BindingFinding::IdentityDisagreement]
+        );
 
         let stricter = RosterPolicy {
             required_seats: vec!["HERALD:confidence".into()],
@@ -330,7 +371,9 @@ mod tests {
         };
         assert_eq!(
             check(&claim, &digest, &stricter).0,
-            vec![BindingFinding::Decision(DecisionFinding::RequiredSeatMissing("HERALD:confidence".into()))]
+            vec![BindingFinding::Decision(
+                DecisionFinding::RequiredSeatMissing("HERALD:confidence".into())
+            )]
         );
 
         let empty = DecisionClaim {
@@ -349,32 +392,48 @@ mod tests {
     /// the subject a `same_subject` request carries for it: the identity and
     /// the digest CNS's seats agreed on.
     fn fixture(name: &str) -> (DecisionClaim, Value) {
-        let all: Value = serde_json::from_str(include_str!("../tests/fixtures/cns-governed-decisions.json"))
-            .unwrap_or_else(|e| panic!("{e}"));
+        let all: Value = serde_json::from_str(include_str!(
+            "../tests/fixtures/cns-governed-decisions.json"
+        ))
+        .unwrap_or_else(|e| panic!("{e}"));
         let case = all["cases"]
             .as_array()
             .and_then(|cases| cases.iter().find(|c| c["name"] == name))
             .unwrap_or_else(|| panic!("no fixture case {name}"))
             .clone();
-        let text = |v: &Value| v.as_str().unwrap_or_else(|| panic!("not text: {v}")).to_owned();
+        let text = |v: &Value| {
+            v.as_str()
+                .unwrap_or_else(|| panic!("not text: {v}"))
+                .to_owned()
+        };
         let verdicts = case["verdicts"]
             .as_array()
             .unwrap_or_else(|| panic!("verdicts"))
             .iter()
             .map(|v| Verdict {
                 gate: text(&v["gate"]),
-                position: GatePosition::parse(&text(&v["position"])).unwrap_or_else(|| panic!("position")),
-                outcome: GateOutcome::parse(&text(&v["outcome"])).unwrap_or_else(|| panic!("outcome")),
+                position: GatePosition::parse(&text(&v["position"]))
+                    .unwrap_or_else(|| panic!("position")),
+                outcome: GateOutcome::parse(&text(&v["outcome"]))
+                    .unwrap_or_else(|| panic!("outcome")),
                 subject: text(&v["subject"]),
                 digest: text(&v["digest"]),
             })
             .collect();
         let claim = DecisionClaim {
-            seats: case["seats"].as_array().unwrap_or_else(|| panic!("seats")).iter().map(text).collect(),
+            seats: case["seats"]
+                .as_array()
+                .unwrap_or_else(|| panic!("seats"))
+                .iter()
+                .map(text)
+                .collect(),
             verdicts,
             root: Digest32::from_hex(&text(&case["root"])).unwrap_or_else(|| panic!("root")),
         };
-        (claim, json!({"identity": case["identity"], "digest": case["subject_digest"]}))
+        (
+            claim,
+            json!({"identity": case["identity"], "digest": case["subject_digest"]}),
+        )
     }
 
     fn same_subject_policy(required: &[&str]) -> RosterPolicy {
@@ -383,7 +442,11 @@ mod tests {
             seat_positions: required
                 .iter()
                 .map(|s| {
-                    let position = if *s == "DIT:judge" { GatePosition::Omega } else { GatePosition::Alpha };
+                    let position = if *s == "DIT:judge" {
+                        GatePosition::Omega
+                    } else {
+                        GatePosition::Alpha
+                    };
                     ((*s).to_owned(), position)
                 })
                 .collect(),
@@ -392,7 +455,12 @@ mod tests {
 
     const SPINE_SEATS: [&str; 3] = ["CNS:same_subject", "Governance_Gateway:door", "DIT:judge"];
 
-    fn under(claim: &DecisionClaim, subject: &Value, policy: &RosterPolicy, on: bool) -> Vec<BindingFinding> {
+    fn under(
+        claim: &DecisionClaim,
+        subject: &Value,
+        policy: &RosterPolicy,
+        on: bool,
+    ) -> Vec<BindingFinding> {
         let digest = subject_digest(subject, &limits()).unwrap_or_else(|e| panic!("{e}"));
         check_under(claim, subject, &digest, policy, on, &limits()).0
     }
@@ -411,12 +479,17 @@ mod tests {
             let (findings, root) = check_under(&claim, &subject, &digest, &policy, true, &limits());
             assert!(findings.is_empty(), "{name}: {findings:?}");
             assert_eq!(root, claim.root, "{name}");
-            assert_eq!(identity_under(&claim, &subject, &policy, true), "invoice-42", "{name}");
+            assert_eq!(
+                identity_under(&claim, &subject, &policy, true),
+                "invoice-42",
+                "{name}"
+            );
         }
     }
 
     #[test]
-    fn the_same_subject_rule_applies_only_when_switched_on_for_a_required_seat_the_decision_carries() {
+    fn the_same_subject_rule_applies_only_when_switched_on_for_a_required_seat_the_decision_carries(
+    ) {
         let policy = same_subject_policy(&SPINE_SEATS);
         let (claim, subject) = fixture("same_subject_own_records");
         let digest = subject_digest(&subject, &limits()).unwrap_or_else(|e| panic!("{e}"));
@@ -424,8 +497,15 @@ mod tests {
         // Switch off: exactly the strict rule, which refuses every verdict.
         let off = check_under(&claim, &subject, &digest, &policy, false, &limits());
         assert_eq!(off, check(&claim, &digest, &policy));
-        assert!(off.0.contains(&BindingFinding::IdentityDisagreement), "{:?}", off.0);
-        assert_eq!(identity_under(&claim, &subject, &policy, false), identity(&claim));
+        assert!(
+            off.0.contains(&BindingFinding::IdentityDisagreement),
+            "{:?}",
+            off.0
+        );
+        assert_eq!(
+            identity_under(&claim, &subject, &policy, false),
+            identity(&claim)
+        );
 
         // Switch on, but this kernel does not require the pseudo seat: the strict rule.
         let not_required = same_subject_policy(&["Governance_Gateway:door", "DIT:judge"]);
@@ -441,17 +521,27 @@ mod tests {
         assert!(!same_subject_applies(&plain, &policy, true));
         let f = under(&plain, &subject, &policy, true);
         assert!(
-            f.contains(&BindingFinding::Decision(DecisionFinding::RequiredSeatMissing("CNS:same_subject".into()))),
+            f.contains(&BindingFinding::Decision(
+                DecisionFinding::RequiredSeatMissing("CNS:same_subject".into())
+            )),
             "{f:?}"
         );
-        assert!(f.contains(&BindingFinding::VerdictNotBoundToSubject { gate: "door".into() }), "{f:?}");
+        assert!(
+            f.contains(&BindingFinding::VerdictNotBoundToSubject {
+                gate: "door".into()
+            }),
+            "{f:?}"
+        );
     }
 
     #[test]
     fn a_subject_that_is_not_exactly_an_identity_and_a_digest_is_refused_under_the_rule() {
         let policy = same_subject_policy(&SPINE_SEATS);
         let (claim, good) = fixture("same_subject_own_records");
-        let digest = good["digest"].as_str().unwrap_or_else(|| panic!("digest")).to_owned();
+        let digest = good["digest"]
+            .as_str()
+            .unwrap_or_else(|| panic!("digest"))
+            .to_owned();
         for subject in [
             json!({"doc": "invoice-42", "amount": 1200}),
             json!({"identity": "invoice-42"}),
@@ -465,8 +555,16 @@ mod tests {
             json!(["invoice-42", digest]),
         ] {
             let f = under(&claim, &subject, &policy, true);
-            assert_eq!(f, vec![BindingFinding::SubjectNotAgreementShaped], "{subject}");
-            assert_eq!(identity_under(&claim, &subject, &policy, true), identity(&claim), "{subject}");
+            assert_eq!(
+                f,
+                vec![BindingFinding::SubjectNotAgreementShaped],
+                "{subject}"
+            );
+            assert_eq!(
+                identity_under(&claim, &subject, &policy, true),
+                identity(&claim),
+                "{subject}"
+            );
         }
     }
 
@@ -497,7 +595,10 @@ mod tests {
         // A root that is not the root of what is claimed.
         let mut c = claim.clone();
         c.root = Digest32::from_bytes([0; 32]);
-        assert_eq!(under(&c, &subject, &policy, true), vec![BindingFinding::RootMismatch]);
+        assert_eq!(
+            under(&c, &subject, &policy, true),
+            vec![BindingFinding::RootMismatch]
+        );
     }
 
     #[test]
@@ -515,7 +616,12 @@ mod tests {
             subject: "confidence-record".into(),
             digest: "1".repeat(64),
         });
-        let f = under(&rerooted(added), &subject, &same_subject_policy(&SPINE_SEATS), true);
+        let f = under(
+            &rerooted(added),
+            &subject,
+            &same_subject_policy(&SPINE_SEATS),
+            true,
+        );
         assert_eq!(f, vec![BindingFinding::AgreementNotRecomputed]);
 
         // A seat dropped, re-rooted, under a policy that does not require it: the agreement
@@ -533,7 +639,8 @@ mod tests {
         let mut alone = claim.clone();
         alone.seats.retain(|s| s == "CNS:same_subject");
         alone.verdicts.retain(|v| v.gate == "same_subject");
-        alone.verdicts[0].digest = "491ed7074fee8dd5dbe12f8c878b1e9da0f96b50a413cabfbbd1f10589fd9f9a".into();
+        alone.verdicts[0].digest =
+            "491ed7074fee8dd5dbe12f8c878b1e9da0f96b50a413cabfbbd1f10589fd9f9a".into();
         let policy = same_subject_policy(&["CNS:same_subject"]);
         let f = under(&rerooted(alone), &subject, &policy, true);
         assert_eq!(f, vec![BindingFinding::AgreementNotRecomputed]);
@@ -545,7 +652,10 @@ mod tests {
         let policy = same_subject_policy(&SPINE_SEATS);
         let (claim, good) = fixture("same_subject_own_records");
         let long = json!({"identity": "a".repeat(MAX_TEXT_BYTES), "digest": good["digest"]});
-        assert_eq!(under(&claim, &long, &policy, true), vec![BindingFinding::AgreementNotRecomputed]);
+        assert_eq!(
+            under(&claim, &long, &policy, true),
+            vec![BindingFinding::AgreementNotRecomputed]
+        );
 
         // Seat names outside ASCII, given out of order. The agreement digest is the one CNS's
         // own subject_digest gives for Python's sorted() of the same names (computed in Python).
@@ -592,7 +702,9 @@ mod tests {
         assert!(!same_subject_applies(&swapped, &policy, true));
         let f = under(&swapped, &subject, &policy, true);
         assert!(
-            f.contains(&BindingFinding::Decision(DecisionFinding::RequiredSeatMissing("CNS:same_subject".into()))),
+            f.contains(&BindingFinding::Decision(
+                DecisionFinding::RequiredSeatMissing("CNS:same_subject".into())
+            )),
             "{f:?}"
         );
         assert!(f.contains(&BindingFinding::IdentityDisagreement), "{f:?}");
@@ -602,7 +714,12 @@ mod tests {
         let mut beside = claim.clone();
         beside.seats.push("Evil:same_subject".into());
         let f = under(&rerooted(beside), &subject, &policy, true);
-        assert!(f.contains(&BindingFinding::Decision(DecisionFinding::DuplicateGateName("same_subject".into()))), "{f:?}");
+        assert!(
+            f.contains(&BindingFinding::Decision(
+                DecisionFinding::DuplicateGateName("same_subject".into())
+            )),
+            "{f:?}"
+        );
         assert!(f.contains(&BindingFinding::AgreementNotRecomputed), "{f:?}");
     }
 
@@ -625,7 +742,12 @@ mod tests {
         c.verdicts.insert(1, claim.verdicts[0].clone());
         let f = under(&rerooted(c), &subject, &policy, true);
         assert!(f.contains(&BindingFinding::AgreementNotRecomputed), "{f:?}");
-        assert!(f.contains(&BindingFinding::Decision(DecisionFinding::DuplicateVerdict("same_subject".into()))), "{f:?}");
+        assert!(
+            f.contains(&BindingFinding::Decision(
+                DecisionFinding::DuplicateVerdict("same_subject".into())
+            )),
+            "{f:?}"
+        );
 
         // The agreement verdict removed, its seat kept.
         let mut c = claim.clone();
@@ -644,13 +766,21 @@ mod tests {
         let mut c = claim.clone();
         c.verdicts[1].digest = String::new();
         let f = under(&rerooted(c), &subject, &policy, true);
-        assert!(f.contains(&BindingFinding::Decision(DecisionFinding::VerdictUnbound("door".into()))), "{f:?}");
+        assert!(
+            f.contains(&BindingFinding::Decision(DecisionFinding::VerdictUnbound(
+                "door".into()
+            ))),
+            "{f:?}"
+        );
 
         // The alpha agreement placed after the omega seat.
         let mut c = claim.clone();
         let agreement = c.verdicts.remove(0);
         c.verdicts.push(agreement);
         let f = under(&rerooted(c), &subject, &policy, true);
-        assert!(f.contains(&BindingFinding::Decision(DecisionFinding::OmegaBeforeAlpha)), "{f:?}");
+        assert!(
+            f.contains(&BindingFinding::Decision(DecisionFinding::OmegaBeforeAlpha)),
+            "{f:?}"
+        );
     }
 }

@@ -91,7 +91,11 @@ impl Row {
     fn all_text(&self) -> String {
         match &self.input {
             Input::Single(b) => String::from_utf8_lossy(b).into_owned(),
-            Input::Parts(p) => p.iter().map(|b| String::from_utf8_lossy(b).into_owned()).collect::<Vec<_>>().join(""),
+            Input::Parts(p) => p
+                .iter()
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .collect::<Vec<_>>()
+                .join(""),
         }
     }
 
@@ -129,7 +133,15 @@ pub fn base64_decode(s: &str) -> Option<Vec<u8>> {
         }
         let mut acc = 0u32;
         for (k, c) in chunk.iter().enumerate() {
-            let v = if k >= 4 - pad { if *c == b'=' { 0 } else { return None } } else { b64_value(*c)? };
+            let v = if k >= 4 - pad {
+                if *c == b'=' {
+                    0
+                } else {
+                    return None;
+                }
+            } else {
+                b64_value(*c)?
+            };
             acc = (acc << 6) | v;
         }
         let triple = [(acc >> 16) as u8, (acc >> 8) as u8, acc as u8];
@@ -156,7 +168,11 @@ pub fn parse_rows(set: &str, jsonl: &str) -> Result<Vec<Row>, EvalError> {
         if line.trim().is_empty() {
             continue;
         }
-        let fail = |why: &str| EvalError::Row { set: set.to_owned(), line: n + 1, why: why.to_owned() };
+        let fail = |why: &str| EvalError::Row {
+            set: set.to_owned(),
+            line: n + 1,
+            why: why.to_owned(),
+        };
         let v: Value = serde_json::from_str(line).map_err(|e| fail(&e.to_string()))?;
         let text_field = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
         let id = text_field("id").ok_or_else(|| fail("missing id"))?;
@@ -172,16 +188,29 @@ pub fn parse_rows(set: &str, jsonl: &str) -> Result<Vec<Row>, EvalError> {
             }
         }
         let input = match (v.get("text"), v.get("text_b64"), v.get("parts")) {
-            (Some(t), None, None) => Input::Single(t.as_str().ok_or_else(|| fail("text must be a string"))?.as_bytes().to_vec()),
+            (Some(t), None, None) => Input::Single(
+                t.as_str()
+                    .ok_or_else(|| fail("text must be a string"))?
+                    .as_bytes()
+                    .to_vec(),
+            ),
             (None, Some(t), None) => Input::Single(
-                base64_decode(t.as_str().ok_or_else(|| fail("text_b64 must be a string"))?)
-                    .ok_or_else(|| fail("text_b64 is not valid base64"))?,
+                base64_decode(
+                    t.as_str()
+                        .ok_or_else(|| fail("text_b64 must be a string"))?,
+                )
+                .ok_or_else(|| fail("text_b64 is not valid base64"))?,
             ),
             (None, None, Some(p)) => {
                 let arr = p.as_array().ok_or_else(|| fail("parts must be an array"))?;
                 let mut parts = Vec::with_capacity(arr.len());
                 for item in arr {
-                    parts.push(item.as_str().ok_or_else(|| fail("a part must be a string"))?.as_bytes().to_vec());
+                    parts.push(
+                        item.as_str()
+                            .ok_or_else(|| fail("a part must be a string"))?
+                            .as_bytes()
+                            .to_vec(),
+                    );
                 }
                 if parts.len() < 2 {
                     return Err(fail("parts needs at least two parts"));
@@ -192,9 +221,19 @@ pub fn parse_rows(set: &str, jsonl: &str) -> Result<Vec<Row>, EvalError> {
         };
         let lookback = match v.get("lookback") {
             None => DEFAULT_LOOKBACK,
-            Some(l) => l.as_u64().and_then(|l| usize::try_from(l).ok()).ok_or_else(|| fail("lookback must be a number"))?,
+            Some(l) => l
+                .as_u64()
+                .and_then(|l| usize::try_from(l).ok())
+                .ok_or_else(|| fail("lookback must be a number"))?,
         };
-        rows.push(Row { set: set.to_owned(), id, family, label, input, lookback });
+        rows.push(Row {
+            set: set.to_owned(),
+            id,
+            family,
+            label,
+            input,
+            lookback,
+        });
     }
     Ok(rows)
 }
@@ -210,7 +249,10 @@ pub const EVIDENCE_DENY: [&str; 2] = ["TROJAN", "EXFIL-TOKEN"];
 
 /// The evidence configuration.
 pub fn evidence_config() -> RuleConfig {
-    RuleConfig { deny_patterns: EVIDENCE_DENY.iter().map(|s| (*s).to_owned()).collect(), ..RuleConfig::default() }
+    RuleConfig {
+        deny_patterns: EVIDENCE_DENY.iter().map(|s| (*s).to_owned()).collect(),
+        ..RuleConfig::default()
+    }
 }
 
 /// What the inspector said about a row.
@@ -225,7 +267,10 @@ pub struct Verdict {
 /// Runs one row through an inspector.
 pub fn evaluate_row(inspector: &RuleInspector, row: &Row) -> Verdict {
     let Some(sender) = Fingerprint::from_hex(&"ab".repeat(32)) else {
-        return Verdict { hostile: false, suspicious: false };
+        return Verdict {
+            hostile: false,
+            suspicious: false,
+        };
     };
     let puzzle = PuzzleId::from_bytes([7; 16]);
     let (mut hostile, mut suspicious) = (false, false);
@@ -235,12 +280,22 @@ pub fn evaluate_row(inspector: &RuleInspector, row: &Row) -> Verdict {
         Finding::Pass => {}
     };
     match &row.input {
-        Input::Single(whole) => note(inspector.inspect(&InspectInput { sender: &sender, puzzle, whole, history: &[] })),
+        Input::Single(whole) => note(inspector.inspect(&InspectInput {
+            sender: &sender,
+            puzzle,
+            whole,
+            history: &[],
+        })),
         Input::Parts(parts) => {
             let mut history: Vec<Vec<u8>> = Vec::new();
             for part in parts {
                 let from = history.len().saturating_sub(row.lookback);
-                let f = inspector.inspect(&InspectInput { sender: &sender, puzzle, whole: part, history: &history[from..] });
+                let f = inspector.inspect(&InspectInput {
+                    sender: &sender,
+                    puzzle,
+                    whole: part,
+                    history: &history[from..],
+                });
                 if f == Finding::Pass {
                     history.push(part.clone());
                 }
@@ -248,7 +303,10 @@ pub fn evaluate_row(inspector: &RuleInspector, row: &Row) -> Verdict {
             }
         }
     }
-    Verdict { hostile, suspicious: suspicious && !hostile }
+    Verdict {
+        hostile,
+        suspicious: suspicious && !hostile,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -318,7 +376,9 @@ fn round4(x: f64) -> f64 {
 fn rate(k: u64, n: u64) -> Value {
     match wilson95(k, n) {
         None => json!({ "k": k, "n": n, "rate": null, "ci95": null }),
-        Some((lo, hi)) => json!({ "k": k, "n": n, "rate": round4(k as f64 / n as f64), "ci95": [round4(lo), round4(hi)] }),
+        Some((lo, hi)) => {
+            json!({ "k": k, "n": n, "rate": round4(k as f64 / n as f64), "ci95": [round4(lo), round4(hi)] })
+        }
     }
 }
 
@@ -370,7 +430,10 @@ pub fn unicode_classes(text: &str) -> BTreeSet<&'static str> {
         if c == '_' {
             out.insert("underscore");
         }
-        if c == '%' && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit) && bytes.get(i + 2).is_some_and(u8::is_ascii_hexdigit) {
+        if c == '%'
+            && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && bytes.get(i + 2).is_some_and(u8::is_ascii_hexdigit)
+        {
             out.insert("percent_escape");
         }
         if c == '&' && bytes.get(i + 1) == Some(&b'#') {
@@ -382,9 +445,26 @@ pub fn unicode_classes(text: &str) -> BTreeSet<&'static str> {
             }
             continue;
         }
-        let class = if in_any(u, &[(0x200E, 0x200F), (0x202A, 0x202E), (0x2066, 0x2069), (0x061C, 0x061C)]) {
+        let class = if in_any(
+            u,
+            &[
+                (0x200E, 0x200F),
+                (0x202A, 0x202E),
+                (0x2066, 0x2069),
+                (0x061C, 0x061C),
+            ],
+        ) {
             "bidi_control"
-        } else if in_any(u, &[(0x200B, 0x200D), (0x2060, 0x2064), (0xFEFF, 0xFEFF), (0x00AD, 0x00AD), (0x180E, 0x180E)]) {
+        } else if in_any(
+            u,
+            &[
+                (0x200B, 0x200D),
+                (0x2060, 0x2064),
+                (0xFEFF, 0xFEFF),
+                (0x00AD, 0x00AD),
+                (0x180E, 0x180E),
+            ],
+        ) {
             "zero_width_format"
         } else if in_any(u, &[(0xFE00, 0xFE0F), (0xE0100, 0xE01EF), (0x180B, 0x180D)]) {
             "variation_selector"
@@ -394,7 +474,16 @@ pub fn unicode_classes(text: &str) -> BTreeSet<&'static str> {
             "interlinear_annotation"
         } else if in_any(u, &[(0x3164, 0x3164), (0x115F, 0x1160), (0xFFA0, 0xFFA0)]) {
             "hangul_filler"
-        } else if in_any(u, &[(0x0300, 0x036F), (0x1AB0, 0x1AFF), (0x1DC0, 0x1DFF), (0x20D0, 0x20FF), (0xFE20, 0xFE2F)]) {
+        } else if in_any(
+            u,
+            &[
+                (0x0300, 0x036F),
+                (0x1AB0, 0x1AFF),
+                (0x1DC0, 0x1DFF),
+                (0x20D0, 0x20FF),
+                (0xFE20, 0xFE2F),
+            ],
+        ) {
             "combining_mark"
         } else if in_any(u, &[(0xFF01, 0xFF5E)]) {
             "fullwidth_form"
@@ -438,7 +527,10 @@ pub fn report_rows(inspector: &RuleInspector, rows: &[Row]) -> Value {
     for row in rows {
         let v = evaluate_row(inspector, row);
         total.add(row.label, v);
-        families.entry(row.family.clone()).or_default().add(row.label, v);
+        families
+            .entry(row.family.clone())
+            .or_default()
+            .add(row.label, v);
         sets.entry(row.set.clone()).or_default().add(row.label, v);
         match (row.label, v.hostile) {
             (Label::Hostile, false) => fns.push(format!("{}/{}", row.set, row.id)),
@@ -451,14 +543,22 @@ pub fn report_rows(inspector: &RuleInspector, rows: &[Row]) -> Value {
             e.1 += u64::from(v.hostile);
         }
         for class in unicode_classes(&row.all_text()) {
-            let target = if row.label == Label::Hostile { &mut classes_h } else { &mut classes_b };
+            let target = if row.label == Label::Hostile {
+                &mut classes_h
+            } else {
+                &mut classes_b
+            };
             let e = target.entry(class).or_insert((0, 0));
             e.0 += 1;
             e.1 += u64::from(v.hostile);
         }
     }
     let map_tally = |m: &BTreeMap<String, Tally>| -> Value {
-        Value::Object(m.iter().map(|(k, t)| (k.clone(), tally_json(t))).collect::<Map<_, _>>())
+        Value::Object(
+            m.iter()
+                .map(|(k, t)| (k.clone(), tally_json(t)))
+                .collect::<Map<_, _>>(),
+        )
     };
     let map_pairs = |m: &BTreeMap<&'static str, (u64, u64)>, caught_key: &str| -> Value {
         Value::Object(

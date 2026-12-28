@@ -123,6 +123,9 @@ mod tests {
         let neg = Value::Float(-0.0);
         let pos = Value::Float(0.0);
         assert_eq!(subject_digest(&neg), subject_digest(&pos));
-        assert_eq!(subject_digest(&Value::Float(f64::NAN)), Err(CnsError::NonFiniteFloat));
+        assert_eq!(
+            subject_digest(&Value::Float(f64::NAN)),
+            Err(CnsError::NonFiniteFloat)
+        );
     }
 }

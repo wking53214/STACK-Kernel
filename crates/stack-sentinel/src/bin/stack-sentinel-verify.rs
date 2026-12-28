@@ -60,12 +60,18 @@ fn parse_args() -> Result<Args, String> {
             Some("-h" | "--help") => return Err(String::new()),
             _ => return Err(format!("unrecognized argument: {} bytes", flag.len())),
         };
-        *slot = Some(it.next().ok_or_else(|| "a flag is missing its value".to_owned())?);
+        *slot = Some(
+            it.next()
+                .ok_or_else(|| "a flag is missing its value".to_owned())?,
+        );
     }
     match (export, anchor, fingerprints) {
         (Some(export), Some(anchor), Some(fingerprints)) => {
             let fingerprints = fingerprints.into_string().map_err(|raw| {
-                format!("--trusted-fingerprints is not valid UTF-8: {} bytes", raw.len())
+                format!(
+                    "--trusted-fingerprints is not valid UTF-8: {} bytes",
+                    raw.len()
+                )
             })?;
             Ok(Args {
                 export: PathBuf::from(export),
@@ -83,7 +89,9 @@ fn parse_args() -> Result<Args, String> {
 /// reading all of it.
 fn read_capped(path: &Path, max: usize) -> std::io::Result<Vec<u8>> {
     let mut buf = Vec::new();
-    File::open(path)?.take(max as u64 + 1).read_to_end(&mut buf)?;
+    File::open(path)?
+        .take(max as u64 + 1)
+        .read_to_end(&mut buf)?;
     Ok(buf)
 }
 
@@ -106,7 +114,8 @@ fn main() -> ExitCode {
             let parsed = read_capped(path, config.max_key_file_bytes)
                 .map_err(|e| format!("key file cannot be read: {}", e.kind()))
                 .and_then(|b| {
-                    parse_key_file(&b, config.max_key_file_bytes, config.max_keys).map_err(|e| e.to_string())
+                    parse_key_file(&b, config.max_key_file_bytes, config.max_keys)
+                        .map_err(|e| e.to_string())
                 });
             match parsed {
                 Ok(k) => k,

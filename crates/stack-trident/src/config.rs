@@ -294,11 +294,36 @@ impl TridentConfig {
         )?;
         // Depth 2 is the minimum that lets the envelope object hold a
         // payload array or object at all.
-        check("max_depth", as_u64(self.max_depth), 2, as_u64(MAX_DEPTH_CEILING))?;
-        check("max_nodes", as_u64(self.max_nodes), 11, as_u64(MAX_NODES_CEILING))?;
-        check("max_past_skew_ms", self.max_past_skew_ms, 1, MAX_SKEW_CEILING_MS)?;
-        check("max_future_skew_ms", self.max_future_skew_ms, 0, MAX_SKEW_CEILING_MS)?;
-        check("restored_high_water_ms", self.restored_high_water_ms, 0, MAX_SAFE_INTEGER)?;
+        check(
+            "max_depth",
+            as_u64(self.max_depth),
+            2,
+            as_u64(MAX_DEPTH_CEILING),
+        )?;
+        check(
+            "max_nodes",
+            as_u64(self.max_nodes),
+            11,
+            as_u64(MAX_NODES_CEILING),
+        )?;
+        check(
+            "max_past_skew_ms",
+            self.max_past_skew_ms,
+            1,
+            MAX_SKEW_CEILING_MS,
+        )?;
+        check(
+            "max_future_skew_ms",
+            self.max_future_skew_ms,
+            0,
+            MAX_SKEW_CEILING_MS,
+        )?;
+        check(
+            "restored_high_water_ms",
+            self.restored_high_water_ms,
+            0,
+            MAX_SAFE_INTEGER,
+        )?;
         check(
             "audience",
             as_u64(self.audience.len()),
@@ -323,7 +348,12 @@ impl TridentConfig {
             1,
             u64::from(BREAKER_THRESHOLD_CEILING),
         )?;
-        check("breaker_window_ms", self.breaker_window_ms, 1, BREAKER_WINDOW_CEILING_MS)?;
+        check(
+            "breaker_window_ms",
+            self.breaker_window_ms,
+            1,
+            BREAKER_WINDOW_CEILING_MS,
+        )?;
         if self.profile == DeploymentProfile::Production {
             check(
                 "allow_unbound_audience",
@@ -331,10 +361,30 @@ impl TridentConfig {
                 0,
                 0,
             )?;
-            check("audience", as_u64(self.audience.len()), 1, as_u64(MAX_AUDIENCE_BYTES))?;
-            check("enforce_startup_epoch", u64::from(self.enforce_startup_epoch), 1, 1)?;
-            check("max_past_skew_ms", self.max_past_skew_ms, 1, PRODUCTION_PAST_SKEW_CAP_MS)?;
-            check("max_future_skew_ms", self.max_future_skew_ms, 0, PRODUCTION_FUTURE_SKEW_CAP_MS)?;
+            check(
+                "audience",
+                as_u64(self.audience.len()),
+                1,
+                as_u64(MAX_AUDIENCE_BYTES),
+            )?;
+            check(
+                "enforce_startup_epoch",
+                u64::from(self.enforce_startup_epoch),
+                1,
+                1,
+            )?;
+            check(
+                "max_past_skew_ms",
+                self.max_past_skew_ms,
+                1,
+                PRODUCTION_PAST_SKEW_CAP_MS,
+            )?;
+            check(
+                "max_future_skew_ms",
+                self.max_future_skew_ms,
+                0,
+                PRODUCTION_FUTURE_SKEW_CAP_MS,
+            )?;
         }
         if self.audience.is_empty() {
             if !self.allow_unbound_audience {
@@ -420,7 +470,12 @@ mod tests {
         let cfg = TridentConfig::unbound_audience();
         assert!(cfg.audience.is_empty() && cfg.allow_unbound_audience);
         let warnings = warnings_from(&cfg);
-        assert!(warnings.iter().any(|w| w.contains("audience binding is off")), "{warnings:?}");
+        assert!(
+            warnings
+                .iter()
+                .any(|w| w.contains("audience binding is off")),
+            "{warnings:?}"
+        );
     }
 
     #[test]
@@ -440,7 +495,10 @@ mod tests {
             ..TridentConfig::default()
         };
         let warnings = warnings_from(&cfg);
-        assert!(!warnings.iter().any(|w| w.contains("audience")), "{warnings:?}");
+        assert!(
+            !warnings.iter().any(|w| w.contains("audience")),
+            "{warnings:?}"
+        );
     }
 
     /// A subscriber that keeps the message of every WARN event. The crate
@@ -487,8 +545,14 @@ mod tests {
     fn default_config_warns_once_per_replay_assumption() {
         let warnings = warnings_from(&TridentConfig::unbound_audience());
         assert_eq!(warnings.len(), 2, "{warnings:?}");
-        assert!(warnings[0].contains("audience binding is off"), "{warnings:?}");
-        assert!(warnings[1].contains("wall clock did not go backwards"), "{warnings:?}");
+        assert!(
+            warnings[0].contains("audience binding is off"),
+            "{warnings:?}"
+        );
+        assert!(
+            warnings[1].contains("wall clock did not go backwards"),
+            "{warnings:?}"
+        );
     }
 
     #[test]
@@ -506,7 +570,10 @@ mod tests {
         };
         let warnings = warnings_from(&epoch_off);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
-        assert!(warnings[0].contains("audience binding is off"), "{warnings:?}");
+        assert!(
+            warnings[0].contains("audience binding is off"),
+            "{warnings:?}"
+        );
     }
 
     #[test]

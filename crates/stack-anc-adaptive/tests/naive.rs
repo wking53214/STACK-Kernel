@@ -6,11 +6,11 @@
 mod common;
 
 use common::{ms, us};
-use std::time::{Duration, Instant};
 use stack_anc_adaptive::{
     AdaptivePad, Disposition, NaiveConfig, NaiveRollingTarget, PadConfig, Plan, TargetController,
     WindowStatistic,
 };
+use std::time::{Duration, Instant};
 
 /// Class A work (fast path) and class B work (slow path), microseconds.
 const A: u64 = 100;
@@ -86,7 +86,10 @@ fn leak_2_poisoning_through_a_real_pad() {
     // The same attack end to end, with sleeping operations (ms scale so
     // scheduler noise does not matter).
     let pad = AdaptivePad::naive(
-        PadConfig { allow_naive_controller: true, ..PadConfig::default() },
+        PadConfig {
+            allow_naive_controller: true,
+            ..PadConfig::default()
+        },
         NaiveConfig {
             statistic: WindowStatistic::Percentile { permille: 990 },
             window: 8,
@@ -175,7 +178,14 @@ fn cap_holds_under_slow_flood() {
     assert_eq!(c.target(), cap);
 
     // Through a pad with concurrent slow work: past the cap is a RETRY.
-    let pad = AdaptivePad::naive(PadConfig { allow_naive_controller: true, ..PadConfig::default() }, NaiveConfig::new(ms(3))).unwrap();
+    let pad = AdaptivePad::naive(
+        PadConfig {
+            allow_naive_controller: true,
+            ..PadConfig::default()
+        },
+        NaiveConfig::new(ms(3)),
+    )
+    .unwrap();
     std::thread::scope(|s| {
         for _ in 0..4 {
             s.spawn(|| {

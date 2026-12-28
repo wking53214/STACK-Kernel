@@ -60,7 +60,9 @@ use std::fmt;
 use sha2::{Digest, Sha256};
 
 use crate::digest::Digest32;
-use crate::scope::{is_control, validate_path, PathError, ResourceScope, ScopeKind, MAX_PATH_BYTES};
+use crate::scope::{
+    is_control, validate_path, PathError, ResourceScope, ScopeKind, MAX_PATH_BYTES,
+};
 
 /// The domain and version tag that opens a version 1 encoding (no execution binding).
 pub const DOMAIN_TAG: &[u8] = b"stack-capability/1\n";
@@ -280,7 +282,8 @@ impl Capability {
     /// unsorted on the wire is a parse error and the two paths should
     /// agree about what is canonical.
     pub fn normalise(&mut self) {
-        self.operations.sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
+        self.operations
+            .sort_unstable_by(|a, b| a.as_bytes().cmp(b.as_bytes()));
         self.operations.dedup();
         self.resources.sort_unstable();
         self.resources.dedup();
@@ -291,7 +294,11 @@ impl Capability {
     /// issuer signs and the verifier checks the signature over.
     pub fn encode_signed_region(&self, key_id: &[u8; KEY_ID_BYTES]) -> Result<Vec<u8>, ParseError> {
         let mut out = Vec::with_capacity(512);
-        out.extend_from_slice(if self.binding.is_some() { DOMAIN_TAG_V2 } else { DOMAIN_TAG });
+        out.extend_from_slice(if self.binding.is_some() {
+            DOMAIN_TAG_V2
+        } else {
+            DOMAIN_TAG
+        });
         put_str(&mut out, Field::CapId, &self.cap_id, 1, MAX_ID_BYTES)?;
         put_str(&mut out, Field::IssuerId, &self.issuer_id, 1, MAX_ID_BYTES)?;
         put_str(&mut out, Field::Audience, &self.audience, 1, MAX_ID_BYTES)?;
@@ -323,13 +330,23 @@ impl Capability {
             if let Some(prev) = i.checked_sub(1).and_then(|p| self.resources.get(p)) {
                 match prev.cmp(scope) {
                     std::cmp::Ordering::Less => {}
-                    std::cmp::Ordering::Equal => return Err(ParseError::DuplicateMember(Field::Resources)),
-                    std::cmp::Ordering::Greater => return Err(ParseError::UnsortedSet(Field::Resources)),
+                    std::cmp::Ordering::Equal => {
+                        return Err(ParseError::DuplicateMember(Field::Resources))
+                    }
+                    std::cmp::Ordering::Greater => {
+                        return Err(ParseError::UnsortedSet(Field::Resources))
+                    }
                 }
             }
             validate_path(scope.path()).map_err(ParseError::BadPath)?;
             out.push(scope.kind().to_wire());
-            put_str(&mut out, Field::ResourcePath, scope.path(), 1, MAX_PATH_BYTES)?;
+            put_str(
+                &mut out,
+                Field::ResourcePath,
+                scope.path(),
+                1,
+                MAX_PATH_BYTES,
+            )?;
         }
 
         if self.expires_at_ms <= self.not_before_ms {
@@ -338,7 +355,13 @@ impl Capability {
         out.extend_from_slice(&self.not_before_ms.to_be_bytes());
         out.extend_from_slice(&self.expires_at_ms.to_be_bytes());
         out.push(u8::from(self.one_time));
-        put_str(&mut out, Field::PolicyRef, &self.policy_ref, 0, MAX_POLICY_REF_BYTES)?;
+        put_str(
+            &mut out,
+            Field::PolicyRef,
+            &self.policy_ref,
+            0,
+            MAX_POLICY_REF_BYTES,
+        )?;
         out.extend_from_slice(&self.nonce);
         if let Some(b) = &self.binding {
             out.extend_from_slice(b.args_digest.as_bytes());
@@ -366,7 +389,13 @@ fn check_str(field: Field, s: &str, min: usize, max: usize) -> Result<(), ParseE
     Ok(())
 }
 
-fn put_str(out: &mut Vec<u8>, field: Field, s: &str, min: usize, max: usize) -> Result<(), ParseError> {
+fn put_str(
+    out: &mut Vec<u8>,
+    field: Field,
+    s: &str,
+    min: usize,
+    max: usize,
+) -> Result<(), ParseError> {
     check_str(field, s, min, max)?;
     put_u16(out, s.len())?;
     out.extend_from_slice(s.as_bytes());
@@ -489,8 +518,12 @@ impl SignedCapability {
             if let Some(prev) = resources.last() {
                 match prev.cmp(&scope) {
                     std::cmp::Ordering::Less => {}
-                    std::cmp::Ordering::Equal => return Err(ParseError::DuplicateMember(Field::Resources)),
-                    std::cmp::Ordering::Greater => return Err(ParseError::UnsortedSet(Field::Resources)),
+                    std::cmp::Ordering::Equal => {
+                        return Err(ParseError::DuplicateMember(Field::Resources))
+                    }
+                    std::cmp::Ordering::Greater => {
+                        return Err(ParseError::UnsortedSet(Field::Resources))
+                    }
                 }
             }
             resources.push(scope);

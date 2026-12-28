@@ -33,7 +33,11 @@ pub const NORMALIZE_DURATION_SECONDS: &str = "stack_bumpers_normalize_duration_s
 /// Register descriptions and units with the installed recorder. Optional:
 /// the metrics work without it, but exporters show the help text.
 pub fn describe_metrics() {
-    metrics::describe_counter!(REQUESTS_TOTAL, metrics::Unit::Count, "Bumper normalize calls, by outcome.");
+    metrics::describe_counter!(
+        REQUESTS_TOTAL,
+        metrics::Unit::Count,
+        "Bumper normalize calls, by outcome."
+    );
     metrics::describe_counter!(
         TRIPS_TOTAL,
         metrics::Unit::Count,
@@ -58,7 +62,8 @@ pub fn describe_metrics() {
 
 pub(crate) fn record_request(outcome: GateOutcome, elapsed: Duration) {
     metrics::counter!(REQUESTS_TOTAL, "outcome" => outcome.as_str()).increment(1);
-    metrics::histogram!(NORMALIZE_DURATION_SECONDS, "outcome" => outcome.as_str()).record(elapsed.as_secs_f64());
+    metrics::histogram!(NORMALIZE_DURATION_SECONDS, "outcome" => outcome.as_str())
+        .record(elapsed.as_secs_f64());
 }
 
 pub(crate) fn record_trip(reason: TripReason) {
@@ -118,7 +123,10 @@ mod tests {
     fn digest_is_full_length() {
         let d = sha256_hex(b"abc");
         assert_eq!(d.len(), 64);
-        assert_eq!(d, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            d,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
         assert_eq!(LazySha256(b"abc").to_string(), d);
     }
 

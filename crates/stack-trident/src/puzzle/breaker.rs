@@ -17,7 +17,8 @@ pub(crate) struct SenderState {
 /// Breaches inside the window at which a sender is quarantined: the free
 /// allowance plus the threshold.
 fn quarantine_at(cfg: &PuzzleConfig) -> usize {
-    usize::try_from(u64::from(cfg.breaker_free) + u64::from(cfg.breaker_threshold)).unwrap_or(usize::MAX)
+    usize::try_from(u64::from(cfg.breaker_free) + u64::from(cfg.breaker_threshold))
+        .unwrap_or(usize::MAX)
 }
 
 impl SenderState {
@@ -61,7 +62,10 @@ impl SenderState {
     pub(crate) fn is_idle(&self, now: u64, cfg: &PuzzleConfig) -> bool {
         self.open == 0
             && self.quarantined_until.is_none_or(|u| now >= u)
-            && self.breaches.back().is_none_or(|&t| now.saturating_sub(t) >= cfg.breaker_window_ms)
+            && self
+                .breaches
+                .back()
+                .is_none_or(|&t| now.saturating_sub(t) >= cfg.breaker_window_ms)
     }
 
     /// Keeps the trailing bytes of a released whole for look-back.
@@ -70,7 +74,8 @@ impl SenderState {
             return;
         }
         let start = whole.len().saturating_sub(cfg.history_tail_bytes);
-        self.history.push_back(whole.get(start..).unwrap_or(&[]).to_vec());
+        self.history
+            .push_back(whole.get(start..).unwrap_or(&[]).to_vec());
         while self.history.len() > cfg.lookback_wholes {
             self.history.pop_front();
         }
@@ -82,17 +87,30 @@ mod tests {
     use super::*;
 
     fn cfg() -> PuzzleConfig {
-        PuzzleConfig { breaker_free: 3, breaker_threshold: 3, breaker_window_ms: 1_000, quarantine_ms: 5_000, ..PuzzleConfig::default() }
+        PuzzleConfig {
+            breaker_free: 3,
+            breaker_threshold: 3,
+            breaker_window_ms: 1_000,
+            quarantine_ms: 5_000,
+            ..PuzzleConfig::default()
+        }
     }
 
     #[test]
     fn the_first_breaches_are_free_and_the_sixth_quarantines() {
         let (mut s, c) = (SenderState::default(), cfg());
         for i in 0..5 {
-            assert!(!s.record_breach(100 + i, &c), "breach {} must be free or counted, not quarantining", i + 1);
+            assert!(
+                !s.record_breach(100 + i, &c),
+                "breach {} must be free or counted, not quarantining",
+                i + 1
+            );
             assert_eq!(s.quarantine_remaining(100 + i), None);
         }
-        assert!(s.record_breach(105, &c), "free 3 + threshold 3 = the sixth breach");
+        assert!(
+            s.record_breach(105, &c),
+            "free 3 + threshold 3 = the sixth breach"
+        );
         assert_eq!(s.quarantine_remaining(106), Some(105 + 5_000));
     }
 
@@ -103,7 +121,11 @@ mod tests {
             s.record_breach(100 + i, &c);
         }
         assert!(s.quarantine_remaining(4_000).is_some());
-        assert_eq!(s.quarantine_remaining(5_105), None, "ends exactly at the stated time");
+        assert_eq!(
+            s.quarantine_remaining(5_105),
+            None,
+            "ends exactly at the stated time"
+        );
         assert!(!s.record_breach(5_106, &c), "the free allowance is back");
     }
 
@@ -111,7 +133,10 @@ mod tests {
     fn breaches_outside_the_window_do_not_add_up() {
         let (mut s, c) = (SenderState::default(), cfg());
         for i in 0..50 {
-            assert!(!s.record_breach(i * 1_000, &c), "one breach per window is never enough");
+            assert!(
+                !s.record_breach(i * 1_000, &c),
+                "one breach per window is never enough"
+            );
         }
     }
 
@@ -142,14 +167,21 @@ mod tests {
 
     #[test]
     fn history_keeps_only_tails_of_the_last_few_wholes() {
-        let c = PuzzleConfig { lookback_wholes: 2, history_tail_bytes: 3, ..PuzzleConfig::default() };
+        let c = PuzzleConfig {
+            lookback_wholes: 2,
+            history_tail_bytes: 3,
+            ..PuzzleConfig::default()
+        };
         let mut s = SenderState::default();
         for w in [b"aaaa1".as_slice(), b"bbbb2", b"cccc3"] {
             s.push_history(w, &c);
         }
         let h: Vec<&[u8]> = s.history.iter().map(Vec::as_slice).collect();
         assert_eq!(h, vec![b"bb2".as_slice(), b"cc3"]);
-        let off = PuzzleConfig { lookback_wholes: 0, ..PuzzleConfig::default() };
+        let off = PuzzleConfig {
+            lookback_wholes: 0,
+            ..PuzzleConfig::default()
+        };
         let mut t = SenderState::default();
         t.push_history(b"xyz", &off);
         assert!(t.history.is_empty());

@@ -14,8 +14,9 @@ pub enum ConfigError {
         /// What is wrong with it.
         reason: &'static str,
     },
-    /// A leaky validator was chosen without `allow_leaky_validators`.
-    #[error("leaky validator requires allow_leaky_validators")]
+    /// A leaky validator was chosen without both the `leaky-validators`
+    /// build feature and `allow_leaky_validators`.
+    #[error("leaky validator requires the leaky-validators feature and allow_leaky_validators")]
     LeakyValidator,
     /// The secret is not exactly `TOKEN_LEN` bytes.
     #[error("secret must be exactly TOKEN_LEN bytes")]

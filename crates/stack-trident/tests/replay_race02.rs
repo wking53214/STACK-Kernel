@@ -26,9 +26,10 @@ use sha2::Sha256;
 use stack_trident::canonical::{to_canonical_bytes, to_hex};
 use stack_trident::telemetry as t;
 use stack_trident::{
-    seal, seal_for, AcceptRecord, Clock, EnvelopeDraft, FileStore, Fingerprint, GateOutcome, GatePosition,
-    HandoffEnvelope, KeyMeta, KeyPurpose, KeyRing, KeyStatus, ManualClock, ReasonCode, ReplayStore, Resolution,
-    RestoredState, StoreError, Trident, TridentConfig, MAC_AUDIENCE_DOMAIN,
+    seal, seal_for, AcceptRecord, Clock, EnvelopeDraft, FileStore, Fingerprint, GateOutcome,
+    GatePosition, HandoffEnvelope, KeyMeta, KeyPurpose, KeyRing, KeyStatus, ManualClock,
+    ReasonCode, ReplayStore, Resolution, RestoredState, StoreError, Trident, TridentConfig,
+    MAC_AUDIENCE_DOMAIN,
 };
 
 // ---------------------------------------------------------------------------
@@ -38,7 +39,10 @@ use stack_trident::{
 const AUD: &str = "rx-1";
 
 fn scratch(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("stack-trident-race02-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "stack-trident-race02-{}-{name}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -54,14 +58,21 @@ fn meta(status: KeyStatus) -> KeyMeta {
 fn ring(keys: &[(&str, KeyStatus)]) -> KeyRing {
     let mut ring = KeyRing::new(16);
     for (label, status) in keys {
-        ring.insert_with_meta(fixture_key(label), meta(*status)).unwrap();
+        ring.insert_with_meta(fixture_key(label), meta(*status))
+            .unwrap();
     }
     ring
 }
 
 fn start(path: &Path, cfg: TridentConfig, ring: KeyRing, clock: &Arc<ManualClock>) -> Trident {
     let store = FileStore::open(path).unwrap();
-    Trident::new_with_store(cfg, ring, Arc::clone(clock) as Arc<dyn Clock>, Box::new(store)).unwrap()
+    Trident::new_with_store(
+        cfg,
+        ring,
+        Arc::clone(clock) as Arc<dyn Clock>,
+        Box::new(store),
+    )
+    .unwrap()
 }
 
 fn draft(seq: u64, at: u64) -> EnvelopeDraft {
@@ -77,7 +88,13 @@ fn draft(seq: u64, at: u64) -> EnvelopeDraft {
 
 fn sealed(label: &str, seq: u64, clock: &ManualClock) -> HandoffEnvelope {
     let limits = TridentConfig::production(AUD).limits();
-    seal_for(draft(seq, clock.now_unix_ms()), &fixture_key(label), AUD, &limits).unwrap()
+    seal_for(
+        draft(seq, clock.now_unix_ms()),
+        &fixture_key(label),
+        AUD,
+        &limits,
+    )
+    .unwrap()
 }
 
 /// Recomputes the audience-bound MAC independently of the crate's writer,
@@ -134,7 +151,11 @@ impl ReplayStore for MarksFail {
     fn is_durable(&self) -> bool {
         self.inner.is_durable()
     }
-    fn record_quarantine(&mut self, sender: &Fingerprint, since_unix_ms: u64) -> Result<(), StoreError> {
+    fn record_quarantine(
+        &mut self,
+        sender: &Fingerprint,
+        since_unix_ms: u64,
+    ) -> Result<(), StoreError> {
         if self.fail.load(Ordering::SeqCst) {
             return Err(Self::injected());
         }
@@ -151,20 +172,34 @@ impl ReplayStore for MarksFail {
     }
 }
 
-fn start_marks_fail(path: &Path, cfg: TridentConfig, clock: &Arc<ManualClock>, fail: &Arc<AtomicBool>) -> Trident {
+fn start_marks_fail(
+    path: &Path,
+    cfg: TridentConfig,
+    clock: &Arc<ManualClock>,
+    fail: &Arc<AtomicBool>,
+) -> Trident {
     let store = MarksFail {
         inner: FileStore::open(path).unwrap(),
         fail: Arc::clone(fail),
     };
     let ring = ring(&[("a", KeyStatus::Active), ("b", KeyStatus::Active)]);
-    Trident::new_with_store(cfg, ring, Arc::clone(clock) as Arc<dyn Clock>, Box::new(store)).unwrap()
+    Trident::new_with_store(
+        cfg,
+        ring,
+        Arc::clone(clock) as Arc<dyn Clock>,
+        Box::new(store),
+    )
+    .unwrap()
 }
 
 fn counter_of<F: FnOnce()>(name: &str, labels: &[(&str, &str)], f: F) -> u64 {
     let recorder = DebuggingRecorder::new();
     let snapshotter = recorder.snapshotter();
     metrics::with_local_recorder(&recorder, f);
-    let want: Vec<(String, String)> = labels.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())).collect();
+    let want: Vec<(String, String)> = labels
+        .iter()
+        .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+        .collect();
     snapshotter
         .snapshot()
         .into_vec()
@@ -176,7 +211,11 @@ fn counter_of<F: FnOnce()>(name: &str, labels: &[(&str, &str)], f: F) -> u64 {
                 .map(|l| (l.key().to_owned(), l.value().to_owned()))
                 .collect();
             match (kind, value) {
-                (MetricKind::Counter, DebugValue::Counter(n)) if key.name() == name && got == want => Some(n),
+                (MetricKind::Counter, DebugValue::Counter(n))
+                    if key.name() == name && got == want =>
+                {
+                    Some(n)
+                }
                 _ => None,
             }
         })
@@ -198,32 +237,54 @@ fn replay_after_key_rotation_and_restart_is_refused() {
     let path = dir.join("replay.log");
     let clock = Arc::new(ManualClock::new(T0));
     let cfg = TridentConfig::production(AUD);
-    let first = start(&path, cfg.clone(), ring(&[("k1", KeyStatus::Active)]), &clock);
+    let first = start(
+        &path,
+        cfg.clone(),
+        ring(&[("k1", KeyStatus::Active)]),
+        &clock,
+    );
     clock.advance(cfg.max_future_skew_ms + 1);
     let env = sealed("k1", 1, &clock);
     assert!(first.verify(&env).is_accepted());
 
     // Rotation in place.
     first
-        .replace_keyring(ring(&[("k2", KeyStatus::Active), ("k1", KeyStatus::Retired)]))
+        .replace_keyring(ring(&[
+            ("k2", KeyStatus::Active),
+            ("k1", KeyStatus::Retired),
+        ]))
         .unwrap();
     let v = first.verify(&env);
     assert_eq!(v.reasons(), &[ReasonCode::KeyRetired], "{v:?}");
     clock.advance(100);
-    assert!(first.verify(&sealed("k2", 1, &clock)).is_accepted(), "K2 must work after rotation");
+    assert!(
+        first.verify(&sealed("k2", 1, &clock)).is_accepted(),
+        "K2 must work after rotation"
+    );
     drop(first);
 
     // Restart with the rotated ring, inside the skew window of the
     // acceptance, so only state can refuse it.
     clock.advance(100);
-    let rotated = start(&path, cfg.clone(), ring(&[("k2", KeyStatus::Active), ("k1", KeyStatus::Retired)]), &clock);
+    let rotated = start(
+        &path,
+        cfg.clone(),
+        ring(&[("k2", KeyStatus::Active), ("k1", KeyStatus::Retired)]),
+        &clock,
+    );
     let v = rotated.verify(&env);
-    assert!(!v.is_accepted(), "replayed after rotation and restart: {v:?}");
+    assert!(
+        !v.is_accepted(),
+        "replayed after rotation and restart: {v:?}"
+    );
     assert!(v.refusal().unwrap().has(ReasonCode::KeyRetired), "{v:?}");
     // K2's acceptance is also remembered across the restart.
     clock.advance(cfg.max_future_skew_ms + 1);
     let v = rotated.verify(&sealed("k2", 1, &clock));
-    assert!(v.refusal().unwrap().has(ReasonCode::SequenceNotIncreasing), "{v:?}");
+    assert!(
+        v.refusal().unwrap().has(ReasonCode::SequenceNotIncreasing),
+        "{v:?}"
+    );
     drop(rotated);
 
     // Operator mistake: K1 active again after another restart, with the
@@ -233,7 +294,12 @@ fn replay_after_key_rotation_and_restart_is_refused() {
         ..cfg
     };
     clock.set(env.issued_at_unix_ms + 10);
-    let reactivated = start(&path, back, ring(&[("k1", KeyStatus::Active), ("k2", KeyStatus::Active)]), &clock);
+    let reactivated = start(
+        &path,
+        back,
+        ring(&[("k1", KeyStatus::Active), ("k2", KeyStatus::Active)]),
+        &clock,
+    );
     let v = reactivated.verify(&env);
     assert!(!v.is_accepted(), "replayed after K1 was reactivated: {v:?}");
     assert!(v.refusal().unwrap().has(ReasonCode::Replay), "{v:?}");
@@ -263,16 +329,27 @@ fn production_fails_closed_when_a_quarantine_mark_cannot_be_persisted() {
     let failures = counter_of(t::STORE_FAILURES_TOTAL, &[], || {
         verdict = Some(trident.verify(&transplanted("a", 1, &clock)));
     });
-    assert_eq!(verdict.unwrap().refusal().unwrap().resolution, Resolution::Quarantine);
+    assert_eq!(
+        verdict.unwrap().refusal().unwrap().resolution,
+        Resolution::Quarantine
+    );
     assert_eq!(failures, 1, "the failed quarantine mark was not counted");
-    assert!(trident.is_halted(), "Production continued with an unpersisted quarantine");
+    assert!(
+        trident.is_halted(),
+        "Production continued with an unpersisted quarantine"
+    );
     // Every sender is refused while halted, not only the quarantined one.
     let v = trident.verify(&sealed("b", 1, &clock));
     assert_eq!(v.reasons(), &[ReasonCode::Halted], "{v:?}");
 
     // A reset while the store still fails does not resume.
-    let halts = counter_of(t::HALTS_TOTAL, &[("cause", "store_failure")], || trident.operator_reset());
-    assert!(trident.is_halted(), "reset resumed with the quarantine still unpersisted");
+    let halts = counter_of(t::HALTS_TOTAL, &[("cause", "store_failure")], || {
+        trident.operator_reset()
+    });
+    assert!(
+        trident.is_halted(),
+        "reset resumed with the quarantine still unpersisted"
+    );
     assert_eq!(halts, 0, "staying halted is not a new halt");
 
     // Once the store recovers, a reset persists the mark and resumes.
@@ -281,12 +358,24 @@ fn production_fails_closed_when_a_quarantine_mark_cannot_be_persisted() {
     assert!(!trident.is_halted());
     clock.advance(cfg.max_future_skew_ms + 1);
     assert!(trident.verify(&sealed("b", 2, &clock)).is_accepted());
-    assert!(trident.verify(&sealed("a", 2, &clock)).refusal().unwrap().has(ReasonCode::Quarantined));
+    assert!(trident
+        .verify(&sealed("a", 2, &clock))
+        .refusal()
+        .unwrap()
+        .has(ReasonCode::Quarantined));
     drop(trident);
 
     // The quarantine survived to disk.
-    let restarted = start(&path, cfg, ring(&[("a", KeyStatus::Active), ("b", KeyStatus::Active)]), &clock);
-    assert_eq!(restarted.quarantined().unwrap(), vec![fixture_key("a").fingerprint()]);
+    let restarted = start(
+        &path,
+        cfg,
+        ring(&[("a", KeyStatus::Active), ("b", KeyStatus::Active)]),
+        &clock,
+    );
+    assert_eq!(
+        restarted.quarantined().unwrap(),
+        vec![fixture_key("a").fingerprint()]
+    );
 }
 
 /// The halt itself is counted with its own cause.
@@ -329,7 +418,10 @@ fn development_counts_a_failed_quarantine_mark_and_keeps_the_in_memory_quarantin
     });
     assert_eq!(failures, 1);
     assert!(!trident.is_halted());
-    assert_eq!(trident.quarantined().unwrap(), vec![fixture_key("a").fingerprint()]);
+    assert_eq!(
+        trident.quarantined().unwrap(),
+        vec![fixture_key("a").fingerprint()]
+    );
     assert!(trident.verify(&sealed("b", 1, &clock)).is_accepted());
 }
 
@@ -355,10 +447,22 @@ fn a_failed_release_mark_is_counted_and_the_quarantine_returns_on_restart() {
         assert!(trident.release(&fp_a).unwrap());
     });
     assert_eq!(failures, 1);
-    assert!(!trident.is_halted(), "a lost release is restrictive and does not halt");
+    assert!(
+        !trident.is_halted(),
+        "a lost release is restrictive and does not halt"
+    );
     drop(trident);
-    let restarted = start(&path, cfg, ring(&[("a", KeyStatus::Active), ("b", KeyStatus::Active)]), &clock);
-    assert_eq!(restarted.quarantined().unwrap(), vec![fp_a], "a release that was never stored took effect");
+    let restarted = start(
+        &path,
+        cfg,
+        ring(&[("a", KeyStatus::Active), ("b", KeyStatus::Active)]),
+        &clock,
+    );
+    assert_eq!(
+        restarted.quarantined().unwrap(),
+        vec![fp_a],
+        "a release that was never stored took effect"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -371,12 +475,20 @@ fn production_still_refuses_missing_and_wrong_audience() {
     let path = dir.join("replay.log");
     let clock = Arc::new(ManualClock::new(T0));
     let cfg = TridentConfig::production(AUD);
-    let trident = start(&path, cfg.clone(), ring(&[("a", KeyStatus::Active)]), &clock);
+    let trident = start(
+        &path,
+        cfg.clone(),
+        ring(&[("a", KeyStatus::Active)]),
+        &clock,
+    );
     clock.advance(cfg.max_future_skew_ms + 1);
     let key = fixture_key("a");
     let limits = cfg.limits();
     let missing = seal(draft(1, clock.now_unix_ms()), &key, &limits).unwrap();
-    assert_eq!(trident.verify(&missing).reasons(), &[ReasonCode::MacMismatch]);
+    assert_eq!(
+        trident.verify(&missing).reasons(),
+        &[ReasonCode::MacMismatch]
+    );
     let wrong = seal_for(draft(2, clock.now_unix_ms()), &key, "rx-2", &limits).unwrap();
     assert_eq!(trident.verify(&wrong).reasons(), &[ReasonCode::MacMismatch]);
     // Neither refusal reached the store: sequence 1 and 2 are still free.
@@ -388,7 +500,15 @@ fn production_still_refuses_missing_and_wrong_audience() {
     // receiver on the same store after a restart (rebinding is a MAC
     // mismatch, and the store still holds the nonce).
     drop(trident);
-    let other = start(&path, TridentConfig::production("rx-2"), ring(&[("a", KeyStatus::Active)]), &clock);
+    let other = start(
+        &path,
+        TridentConfig::production("rx-2"),
+        ring(&[("a", KeyStatus::Active)]),
+        &clock,
+    );
     let v = other.verify(&mine1);
-    assert!(!v.is_accepted() && v.refusal().unwrap().has(ReasonCode::MacMismatch), "{v:?}");
+    assert!(
+        !v.is_accepted() && v.refusal().unwrap().has(ReasonCode::MacMismatch),
+        "{v:?}"
+    );
 }

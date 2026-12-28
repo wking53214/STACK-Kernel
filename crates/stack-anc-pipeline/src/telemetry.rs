@@ -119,7 +119,11 @@ pub(crate) fn sync_leaky_active(current: Validator) {
     };
     let old = LEAKY_IN_USE.with(|c| c.replace(new));
     let set = |code: u8, value: f64| {
-        let v = if code == 1 { Validator::EarlyExit } else { Validator::BalancedDummy };
+        let v = if code == 1 {
+            Validator::EarlyExit
+        } else {
+            Validator::BalancedDummy
+        };
         metrics::gauge!(
             names::LEAKY_VALIDATOR_ACTIVE,
             "strategy" => STRATEGY,

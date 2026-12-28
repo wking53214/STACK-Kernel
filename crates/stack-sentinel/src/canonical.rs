@@ -156,7 +156,9 @@ pub(crate) type CanonRef<'a> = BTreeMap<&'static str, Cow<'a, Value>>;
 const NULL: Value = Value::Null;
 
 fn req<'a>(row: &'a Object, col: &'static str) -> Result<Cow<'a, Value>, RecomputeError> {
-    row.get(col).map(Cow::Borrowed).ok_or(RecomputeError::MissingColumn(col))
+    row.get(col)
+        .map(Cow::Borrowed)
+        .ok_or(RecomputeError::MissingColumn(col))
 }
 
 fn opt<'a>(row: &'a Object, col: &str) -> Cow<'a, Value> {
@@ -302,7 +304,11 @@ pub(crate) fn canonical_form_ref(row: &Object) -> Result<CanonRef<'_>, Recompute
     Ok(c)
 }
 
-fn canonical_form_rest<'a>(row: &'a Object, kind: Option<&str>, c: &mut CanonRef<'a>) -> Result<(), RecomputeError> {
+fn canonical_form_rest<'a>(
+    row: &'a Object,
+    kind: Option<&str>,
+    c: &mut CanonRef<'a>,
+) -> Result<(), RecomputeError> {
     match kind {
         Some("decision_supersession") => {
             c.insert("record_kind", s("decision_supersession"));
@@ -406,7 +412,9 @@ fn hash_canon(c: &CanonRef<'_>, skip: Option<&str>) -> String {
     let mut sink = Sha256Sink::default();
     write_entries(
         &mut sink,
-        c.iter().filter(|(k, _)| skip != Some(**k)).map(|(k, v)| (*k, v.as_ref())),
+        c.iter()
+            .filter(|(k, _)| skip != Some(**k))
+            .map(|(k, v)| (*k, v.as_ref())),
         Separators::Python,
     );
     sink.hex()
@@ -524,16 +532,26 @@ pub fn hashed_columns(row: &Object) -> (&'static [&'static str], bool) {
             true,
         ),
         Some("cassette_binding") => (&["record_kind", "cassette_version", "previous_hash"], true),
-        Some("regulatory_cassette_inserted" | "regulatory_cassette_removed") => {
-            (&["record_kind", "data", "cassette_version", "previous_hash"], true)
-        }
-        Some("regulatory_disclosure" | "outcome_harm_event" | "human_selection" | "contract_egress") => (
-            &["record_kind", "data", "cassette_version", "decision_output", "previous_hash"],
+        Some("regulatory_cassette_inserted" | "regulatory_cassette_removed") => (
+            &["record_kind", "data", "cassette_version", "previous_hash"],
             true,
         ),
-        Some("contract_ingest" | "contract_approval" | "contract_deletion") => {
-            (&["record_kind", "data", "cassette_version", "previous_hash"], true)
-        }
+        Some(
+            "regulatory_disclosure" | "outcome_harm_event" | "human_selection" | "contract_egress",
+        ) => (
+            &[
+                "record_kind",
+                "data",
+                "cassette_version",
+                "decision_output",
+                "previous_hash",
+            ],
+            true,
+        ),
+        Some("contract_ingest" | "contract_approval" | "contract_deletion") => (
+            &["record_kind", "data", "cassette_version", "previous_hash"],
+            true,
+        ),
         Some("decision_supersession") => (
             &[
                 "record_kind",
@@ -557,11 +575,19 @@ pub fn hashed_columns(row: &Object) -> (&'static [&'static str], bool) {
             ],
             true,
         ),
-        Some("recommendation_shadow_score") => {
-            (&["record_kind", "input_data", "decision_output", "previous_hash"], true)
-        }
+        Some("recommendation_shadow_score") => (
+            &[
+                "record_kind",
+                "input_data",
+                "decision_output",
+                "previous_hash",
+            ],
+            true,
+        ),
         Some("observed_event") => (&["record_kind", "input_data", "previous_hash"], false),
-        Some(ATTESTATION_POLICY_RECORD_KIND) => (&["record_kind", "data", "reason", "previous_hash"], false),
+        Some(ATTESTATION_POLICY_RECORD_KIND) => {
+            (&["record_kind", "data", "reason", "previous_hash"], false)
+        }
         _ => (BASE_COLUMNS, false),
     }
 }
@@ -598,10 +624,12 @@ pub const GOVERNANCE_DECISION_DATA_FIELDS: [&str; 1] = ["parameter_changed"];
 pub const REGULATORY_CASSETTE_DATA_FIELDS: [&str; 2] = ["mode", "regulation"];
 
 /// `data` keys a `regulatory_disclosure` row hashes: `twin_custody.py:359-366`.
-pub const REGULATORY_DISCLOSURE_DATA_FIELDS: [&str; 4] = ["regulation", "check", "action", "subject"];
+pub const REGULATORY_DISCLOSURE_DATA_FIELDS: [&str; 4] =
+    ["regulation", "check", "action", "subject"];
 
 /// `data` keys an `outcome_harm_event` row hashes: `twin_custody.py:377-384`.
-pub const OUTCOME_HARM_EVENT_DATA_FIELDS: [&str; 4] = ["harmed_decision", "harm_kind", "subject", "discovered_at"];
+pub const OUTCOME_HARM_EVENT_DATA_FIELDS: [&str; 4] =
+    ["harmed_decision", "harm_kind", "subject", "discovered_at"];
 
 /// `data` keys a `recommendation_shadow_run` row hashes:
 /// `twin_custody.py:430-435`.
@@ -627,7 +655,9 @@ pub fn hashed_mapping_keys(row: &Object) -> Option<(&'static str, &'static [&'st
     let kind = row.get("record_kind").and_then(Value::as_str)?;
     Some(match kind {
         "governance_decision" => ("data", &GOVERNANCE_DECISION_DATA_FIELDS),
-        "regulatory_cassette_inserted" | "regulatory_cassette_removed" => ("data", &REGULATORY_CASSETTE_DATA_FIELDS),
+        "regulatory_cassette_inserted" | "regulatory_cassette_removed" => {
+            ("data", &REGULATORY_CASSETTE_DATA_FIELDS)
+        }
         "regulatory_disclosure" => ("data", &REGULATORY_DISCLOSURE_DATA_FIELDS),
         "outcome_harm_event" => ("data", &OUTCOME_HARM_EVENT_DATA_FIELDS),
         "recommendation_shadow_run" => ("data", &RECOMMENDATION_SHADOW_RUN_DATA_FIELDS),
@@ -635,7 +665,9 @@ pub fn hashed_mapping_keys(row: &Object) -> Option<(&'static str, &'static [&'st
         "observed_event" => ("input_data", &OBSERVED_EVENT_CANONICAL_FIELDS),
         ATTESTATION_POLICY_RECORD_KIND => ("data", &ATTESTATION_POLICY_CANONICAL_FIELDS),
         k => {
-            let (_, fields) = CONTRACT_CANONICAL_FIELDS.iter().find(|(name, _)| *name == k)?;
+            let (_, fields) = CONTRACT_CANONICAL_FIELDS
+                .iter()
+                .find(|(name, _)| *name == k)?;
             ("data", fields)
         }
     })

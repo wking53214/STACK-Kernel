@@ -102,7 +102,7 @@ No trip yields TERMINAL_BREACH, quarantine, rollback or halt. The gate keeps no 
 
 No decision reads the clock, so the kernel's "clock unavailable" trip cannot arise. There is no ceiling and no adaptive controller either, so "ceiling overrun" and "leakage budget spent" do not exist here.
 
-Bad configuration fails when the gate is built, never on a request. `PipelineGate::new` refuses a `max_in_flight` of 0 or above 65,536, and a leaky validator unless `allow_leaky_validators` is set. `TokenSecret::from_bytes` refuses a wrong-length or all-zero secret, and no default key exists.
+Bad configuration fails when the gate is built, never on a request. `PipelineGate::new` refuses a `max_in_flight` of 0 or above 65,536, and a leaky validator unless the crate is built with the `leaky-validators` feature and `allow_leaky_validators` is set. `TokenSecret::from_bytes` refuses a wrong-length or all-zero secret, and no default key exists.
 
 ### Pros and cons
 
@@ -178,7 +178,7 @@ The gate comes second, from `src/gate.rs`. The cheapest and most public checks r
     }
 ```
 
-The config comes third, also from `src/gate.rs`. The default is the safe validator, and `validate` refuses `EarlyExit` or `BalancedDummy` unless `allow_leaky_validators` is set.
+The config comes third, also from `src/gate.rs`. The default is the safe validator, and `validate` refuses `EarlyExit` or `BalancedDummy` unless `allow_leaky_validators` is set. The flag only takes effect in a build with the `leaky-validators` feature, which is off by default.
 
 ```rust
 impl Default for PipelineConfig {
@@ -281,6 +281,8 @@ CPU per request was 575 to 691 ns pinned, and rose to 3.1 to 3.5 µs unpinned. T
 **Shedding as a second channel.** A shed reply returns faster than a mismatch. For `constant_time` that reveals load, not the secret. A red-team probe that saw only reply codes stayed at |t| 1.87 or less over 14 runs.
 
 For the leaky validators the shed rate tracks the secret, because slot hold time depends on where the guess goes wrong. The probe detected `early_exit` in all 14 runs. It detected `balanced_dummy` in 8 of 8 isolated runs, and in both re-runs here (t = -7.64 and -19.46). The November 6, 2026 re-run on a 2-vCPU machine did not match: the sign was positive in all 14 runs, but |t| reached 4.5 in only 3 of 14 (see the README). The test is now `#[ignore]`d as an open finding.
+
+The channel cannot reach a shipped build: leaky validators now need the `leaky-validators` build feature, which only this crate's tests and examples turn on. The measurements above are unchanged, and a gate built with the feature still leaks.
 
 Reading this channel needs no clock at all. The crate's `SlotsFull` docs and the ANC analysis both say a shed reflects load only, and that holds for `constant_time` alone.
 

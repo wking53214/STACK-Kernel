@@ -110,7 +110,13 @@ pub enum CorrectionKind {
 
 impl CorrectionKind {
     /// Every label, for tests and for exporters that pre-register labels.
-    pub const LABELS: [&'static str; 5] = ["clamped", "unit_converted", "trimmed", "case_folded", "alias_resolved"];
+    pub const LABELS: [&'static str; 5] = [
+        "clamped",
+        "unit_converted",
+        "trimmed",
+        "case_folded",
+        "alias_resolved",
+    ];
 
     /// The `kind` metric label.
     #[must_use]

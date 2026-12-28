@@ -237,11 +237,15 @@ pub use canonical::{CanonicalError, Limits, MAX_SAFE_INTEGER};
 pub use clock::{Clock, ManualClock, SystemClock};
 pub use config::{BreakerAttribution, ConfigError, DeploymentProfile, TridentConfig};
 pub use envelope::{
-    seal, seal_for, EnvelopeDraft, HandoffEnvelope, Nonce, SealError, ENVELOPE_OWN_NODES, ENVELOPE_VERSION,
-    FIELD_NAMES, MAC_AUDIENCE_DOMAIN, MAC_DOMAIN, MAX_AUDIENCE_BYTES,
+    seal, seal_for, EnvelopeDraft, HandoffEnvelope, Nonce, SealError, ENVELOPE_OWN_NODES,
+    ENVELOPE_VERSION, FIELD_NAMES, MAC_AUDIENCE_DOMAIN, MAC_DOMAIN, MAX_AUDIENCE_BYTES,
 };
-pub use keys::{Fingerprint, KeyCheck, KeyError, KeyMeta, KeyPurpose, KeyRing, KeyStatus, SecretKey};
-pub use store::{AcceptRecord, FileStore, FileStoreOptions, MemoryStore, ReplayStore, RestoredState, StoreError};
+pub use keys::{
+    Fingerprint, KeyCheck, KeyError, KeyMeta, KeyPurpose, KeyRing, KeyStatus, SecretKey,
+};
+pub use store::{
+    AcceptRecord, FileStore, FileStoreOptions, MemoryStore, ReplayStore, RestoredState, StoreError,
+};
 pub use trident::{HaltedError, ReplaceKeyringError, StartError, Trident};
 pub use verdict::{Assurance, DevelopmentAssurance, Refusal, Verdict, VerifiedHandoff};
 pub use vocab::{Check, GateOutcome, GatePosition, ReasonCode, Resolution};

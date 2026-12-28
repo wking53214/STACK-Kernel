@@ -360,7 +360,11 @@ fn a_panicking_operation_is_counted_once_as_a_terminal_breach() {
     });
     let s = ("strategy", STRATEGY);
     assert_eq!(
-        counter(&snap, names::REQUESTS_TOTAL, &[s, ("outcome", "terminal_breach")]),
+        counter(
+            &snap,
+            names::REQUESTS_TOTAL,
+            &[s, ("outcome", "terminal_breach")]
+        ),
         1
     );
     assert!(

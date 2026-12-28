@@ -43,9 +43,9 @@ impl ManualClock {
 
     /// Moves the reading forward by `ms`, saturating.
     pub fn advance(&self, ms: u64) {
-        let _ = self
-            .0
-            .try_update(Ordering::SeqCst, Ordering::SeqCst, |v| Some(v.saturating_add(ms)));
+        let _ = self.0.try_update(Ordering::SeqCst, Ordering::SeqCst, |v| {
+            Some(v.saturating_add(ms))
+        });
     }
 }
 

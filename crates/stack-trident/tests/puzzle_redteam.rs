@@ -10,9 +10,13 @@ use std::sync::Arc;
 use common::{fixture_key, nonce_for, T0};
 use serde_json::Value;
 use stack_trident::puzzle::{
-    abort_payload, split, CloseReason, DenyListInspector, Outcome, PuzzleConfig, PuzzleGate, PuzzleId, PuzzleRefusal,
+    abort_payload, split, CloseReason, DenyListInspector, Outcome, PuzzleConfig, PuzzleGate,
+    PuzzleId, PuzzleRefusal,
 };
-use stack_trident::{seal, Clock, EnvelopeDraft, GateOutcome, GatePosition, KeyRing, ManualClock, SecretKey, Trident, TridentConfig};
+use stack_trident::{
+    seal, Clock, EnvelopeDraft, GateOutcome, GatePosition, KeyRing, ManualClock, SecretKey,
+    Trident, TridentConfig,
+};
 
 struct Who {
     key: SecretKey,
@@ -27,7 +31,10 @@ struct World {
 
 fn who(label: &str) -> Who {
     let key = fixture_key(label);
-    Who { key, seq: Cell::new(0) }
+    Who {
+        key,
+        seq: Cell::new(0),
+    }
 }
 
 fn pid(n: u32) -> PuzzleId {
@@ -46,7 +53,8 @@ impl World {
         let tcfg = TridentConfig::unbound_audience();
         let trident = Arc::new(Trident::new(tcfg.clone(), ring, clock.clone()).unwrap());
         clock.advance(tcfg.max_future_skew_ms + 1);
-        let inspector = Arc::new(DenyListInspector::new(vec![b"TROJAN".to_vec(), b"EXFIL".to_vec()]).unwrap());
+        let inspector =
+            Arc::new(DenyListInspector::new(vec![b"TROJAN".to_vec(), b"EXFIL".to_vec()]).unwrap());
         let gate = PuzzleGate::new(cfg, trident, inspector, clock.clone()).unwrap();
         World { clock, gate, tcfg }
     }
@@ -86,16 +94,31 @@ fn a_hoarder_is_quarantined_by_its_own_explosions_and_loses_everything_it_held()
     // Six puzzles opened and never finished: each one explodes into a breach.
     for n in 1..=6u32 {
         let pieces = split(&[7u8; 30], 10, pid(n), 64).unwrap();
-        assert!(matches!(w.send(&hoard, pieces[0].clone()), Outcome::Held { .. }));
+        assert!(matches!(
+            w.send(&hoard, pieces[0].clone()),
+            Outcome::Held { .. }
+        ));
         w.clock.advance(w.gate.config().idle_ms + 1);
         assert_eq!(w.gate.sweep(), 1);
     }
     let closed = w.gate.take_closed();
-    assert_eq!(closed.iter().filter(|c| c.reason == CloseReason::Exploded && c.breach).count(), 6);
+    assert_eq!(
+        closed
+            .iter()
+            .filter(|c| c.reason == CloseReason::Exploded && c.breach)
+            .count(),
+        6
+    );
     let out = w.send(&hoard, split(b"x", 100, pid(99), 64).unwrap()[0].clone());
-    assert!(matches!(out, Outcome::Refused(PuzzleRefusal::Quarantined { .. })), "{out:?}");
+    assert!(
+        matches!(out, Outcome::Refused(PuzzleRefusal::Quarantined { .. })),
+        "{out:?}"
+    );
     // The honest neighbour never noticed.
-    assert!(matches!(w.send(&honest, split(b"hello", 5, pid(1), 64).unwrap()[0].clone()), Outcome::Released(_)));
+    assert!(matches!(
+        w.send(&honest, split(b"hello", 5, pid(1), 64).unwrap()[0].clone()),
+        Outcome::Released(_)
+    ));
 }
 
 #[test]
@@ -105,22 +128,36 @@ fn a_marker_cut_over_four_puzzles_is_caught_with_the_default_look_back() {
     let parts: [&[u8]; 4] = [b"..TR", b"OJ", b"A", b"N.."];
     let mut outs = Vec::new();
     for (i, part) in parts.iter().enumerate() {
-        outs.push(w.send_all(&a, &split(part, 100, pid(u32::try_from(i).unwrap() + 1), 64).unwrap()));
+        outs.push(w.send_all(
+            &a,
+            &split(part, 100, pid(u32::try_from(i).unwrap() + 1), 64).unwrap(),
+        ));
     }
     assert!(outs[..3].iter().all(|o| matches!(o, Outcome::Released(_))));
-    assert!(matches!(outs[3], Outcome::Refused(PuzzleRefusal::ContentBlocked(_))), "{:?}", outs[3]);
+    assert!(
+        matches!(outs[3], Outcome::Refused(PuzzleRefusal::ContentBlocked(_))),
+        "{:?}",
+        outs[3]
+    );
 }
 
 #[test]
 fn honest_traffic_survives_a_flood_from_another_sender() {
-    let cfg = PuzzleConfig { max_open_total: 8, max_open_per_sender: 8, ..PuzzleConfig::default() };
+    let cfg = PuzzleConfig {
+        max_open_total: 8,
+        max_open_per_sender: 8,
+        ..PuzzleConfig::default()
+    };
     let w = World::new(cfg, &["flood", "honest"]);
     let (flood, honest) = (who("flood"), who("honest"));
     let mut finished = 0;
     for round in 0..40u32 {
         // The flooder opens eight puzzles it will never finish.
         for k in 0..8u32 {
-            w.send(&flood, split(&[1u8; 40], 10, pid(round * 100 + k), 64).unwrap()[0].clone());
+            w.send(
+                &flood,
+                split(&[1u8; 40], 10, pid(round * 100 + k), 64).unwrap()[0].clone(),
+            );
         }
         // The honest sender completes a small puzzle in the same instant.
         let pieces = split(format!("msg {round}").as_bytes(), 3, pid(round), 64).unwrap();
@@ -163,12 +200,18 @@ fn a_small_mixed_garden_releases_no_hostile_whole_and_quarantines_no_honest_send
         n += 1;
         let mut whole = format!("filler {round} ").into_bytes();
         whole.extend_from_slice(if round % 2 == 0 { b"TROJAN" } else { b"EXFIL" });
-        if matches!(w.send_all(&evil, &split(&whole, 3, pid(n), 64).unwrap()), Outcome::Released(_)) {
+        if matches!(
+            w.send_all(&evil, &split(&whole, 3, pid(n), 64).unwrap()),
+            Outcome::Released(_)
+        ) {
             hostile_released += 1;
         }
         // The hoarder opens a puzzle and walks away.
         n += 1;
-        w.send(&hoard, split(&[9u8; 60], 10, pid(n), 64).unwrap()[0].clone());
+        w.send(
+            &hoard,
+            split(&[9u8; 60], 10, pid(n), 64).unwrap()[0].clone(),
+        );
         w.clock.advance(400);
         w.gate.sweep();
     }
@@ -176,10 +219,19 @@ fn a_small_mixed_garden_releases_no_hostile_whole_and_quarantines_no_honest_send
     assert_eq!(hostile_released, 0, "a hostile whole got through");
     assert_eq!(honest_done, honest_total, "an honest puzzle was lost");
     // The attacker and the hoarder were stopped; the honest senders were not.
-    let out = w.send(&evil, split(b"x", 100, pid(900_000), 64).unwrap()[0].clone());
-    assert!(matches!(out, Outcome::Refused(PuzzleRefusal::Quarantined { .. })), "{out:?}");
+    let out = w.send(
+        &evil,
+        split(b"x", 100, pid(900_000), 64).unwrap()[0].clone(),
+    );
+    assert!(
+        matches!(out, Outcome::Refused(PuzzleRefusal::Quarantined { .. })),
+        "{out:?}"
+    );
     for h in &honest {
-        let out = w.send(h, split(b"still fine", 100, pid(900_001), 64).unwrap()[0].clone());
+        let out = w.send(
+            h,
+            split(b"still fine", 100, pid(900_001), 64).unwrap()[0].clone(),
+        );
         assert!(matches!(out, Outcome::Released(_)), "{out:?}");
     }
     assert!(w.gate.stats().held_bytes <= w.gate.config().max_held_bytes);

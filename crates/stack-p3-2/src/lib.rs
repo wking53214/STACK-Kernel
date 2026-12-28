@@ -10,19 +10,19 @@
 // - Boundaries are active observers: trap logs what was executing + why
 // - Trap events → Sentinel learns which boundaries to tighten next
 
-pub mod schema;
-pub mod context;
-pub mod trap;
 pub mod boundary;
 pub mod config;
+pub mod context;
 pub mod governed_limits;
+pub mod schema;
+pub mod trap;
 
-pub use schema::{ExecutionContext, TrapEvent, Transaction};
-pub use context::ContextLocal;
-pub use trap::{TrapReason, TrapOutcome};
 pub use boundary::PreemptionBoundary;
 pub use config::P32Config;
+pub use context::ContextLocal;
 pub use governed_limits::{GovernedLimits, LimitKind, LimitSource};
+pub use schema::{ExecutionContext, Transaction, TrapEvent};
+pub use trap::{TrapOutcome, TrapReason};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BoundaryLayer {
@@ -68,7 +68,10 @@ impl HardPreemptionKernel {
         let tx_id = uuid::Uuid::new_v4();
         let ctx = ExecutionContext::root(tx_id, agent_id, subject_digest, deadline_ns);
 
-        let mut contexts = self.flywheel.contexts.lock()
+        let mut contexts = self
+            .flywheel
+            .contexts
+            .lock()
             .map_err(|_| "Failed to lock contexts")?;
         contexts.push(ctx.clone());
 
@@ -128,7 +131,10 @@ impl HardPreemptionKernel {
         // Preemption active: boundary traps and logs event
         let trap = TrapEvent::preemption_trap(tx_id, ctx_local, preemption_flag);
 
-        let mut traps = self.flywheel.traps.lock()
+        let mut traps = self
+            .flywheel
+            .traps
+            .lock()
             .map_err(|_| TrapEvent::system_error(tx_id))?;
         traps.push(trap.clone());
 
@@ -137,9 +143,13 @@ impl HardPreemptionKernel {
 
     /// Query live contexts (for real-time boundary decisions)
     pub fn live_contexts(&self, tx_id: uuid::Uuid) -> Result<Vec<ExecutionContext>, &'static str> {
-        let contexts = self.flywheel.contexts.lock()
+        let contexts = self
+            .flywheel
+            .contexts
+            .lock()
             .map_err(|_| "Failed to lock contexts")?;
-        Ok(contexts.iter()
+        Ok(contexts
+            .iter()
             .filter(|c| c.transaction_id == tx_id)
             .cloned()
             .collect())
@@ -147,9 +157,13 @@ impl HardPreemptionKernel {
 
     /// Query trap history (for Sentinel pattern analysis)
     pub fn trap_history(&self, agent_id: &str) -> Result<Vec<TrapEvent>, &'static str> {
-        let traps = self.flywheel.traps.lock()
+        let traps = self
+            .flywheel
+            .traps
+            .lock()
             .map_err(|_| "Failed to lock traps")?;
-        Ok(traps.iter()
+        Ok(traps
+            .iter()
             .filter(|t| t.agent_id == agent_id)
             .cloned()
             .collect())
@@ -186,7 +200,9 @@ mod tests {
         let kernel = HardPreemptionKernel::new(config).unwrap();
 
         let agent_id = "test-agent".to_string();
-        let tx_id = kernel.begin_transaction(agent_id, [0u8; 32], 1000000).unwrap();
+        let tx_id = kernel
+            .begin_transaction(agent_id, [0u8; 32], 1000000)
+            .unwrap();
 
         let ctx_local = ContextLocal::default();
 
@@ -205,7 +221,9 @@ mod tests {
         let kernel = HardPreemptionKernel::new(config).unwrap();
 
         let agent_id = "test-agent".to_string();
-        let tx_id = kernel.begin_transaction(agent_id.clone(), [0u8; 32], 1000000).unwrap();
+        let tx_id = kernel
+            .begin_transaction(agent_id.clone(), [0u8; 32], 1000000)
+            .unwrap();
 
         let ctx_local = ContextLocal::new(agent_id.clone(), [0u8; 32], 1000000);
         let _ = kernel.check_preemption_boundary(tx_id, &ctx_local, true);
@@ -225,11 +243,22 @@ mod tests {
         std::fs::write(&path, r#"{"stack.agent.a.deadline_ns": 2000000000, "stack.agent.b.deadline_ns": 99000000000}"#).unwrap();
         let limits = GovernedLimits::new(governed_limits::FileSource { path }, Duration::ZERO);
         let budget = |agent: &str| {
-            let before = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64;
-            let tx = kernel.begin_transaction_governed(&limits, agent.into(), [0u8; 32], 10_000_000_000).unwrap();
-            let after = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos() as u64;
+            let before = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos() as u64;
+            let tx = kernel
+                .begin_transaction_governed(&limits, agent.into(), [0u8; 32], 10_000_000_000)
+                .unwrap();
+            let after = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos() as u64;
             let d = kernel.live_contexts(tx).unwrap()[0].deadline_ns;
-            assert!(d >= before && d <= after + 10_000_000_000, "deadline is an absolute time");
+            assert!(
+                d >= before && d <= after + 10_000_000_000,
+                "deadline is an absolute time"
+            );
             d - before
         };
         let slack = 1_000_000_000; // generous: clock reads happen around the call

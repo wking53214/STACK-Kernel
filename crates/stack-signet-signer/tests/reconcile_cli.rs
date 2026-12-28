@@ -54,7 +54,14 @@ fn run(receipts: &Path, signet: &[&Path], purpose: &str) -> (Option<i32>, String
     }
     cmd.args(["--purpose", purpose]);
     let out = cmd.output().unwrap();
-    (out.status.code(), format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr)))
+    (
+        out.status.code(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
 }
 
 fn write(d: &Path, name: &str, text: &str) -> PathBuf {
@@ -80,7 +87,11 @@ fn a_receipt_signet_never_signed_is_a_finding_and_exits_one() {
     let r = d.join("receipts.log");
     std::fs::write(&r, RECEIPTS).unwrap();
     let lines = signet_lines();
-    let s = write(&d, "signet.log", &(lines[..lines.len() - 1].join("\n") + "\n"));
+    let s = write(
+        &d,
+        "signet.log",
+        &(lines[..lines.len() - 1].join("\n") + "\n"),
+    );
     let (code, out) = run(&r, &[&s], PURPOSE);
     assert_eq!(code, Some(1), "{out}");
     assert!(out.contains("FINDING: receipt"), "{out}");
@@ -140,9 +151,25 @@ fn bad_arguments_and_unreadable_files_have_their_own_exit_codes() {
     let s = write(&d, "signet.log", "not json\n");
     let bin = env!("CARGO_BIN_EXE_stack-reconcile");
     assert_eq!(Command::new(bin).output().unwrap().status.code(), Some(2));
-    assert_eq!(Command::new(bin).args(["--receipt-log", "x"]).output().unwrap().status.code(), Some(2));
+    assert_eq!(
+        Command::new(bin)
+            .args(["--receipt-log", "x"])
+            .output()
+            .unwrap()
+            .status
+            .code(),
+        Some(2)
+    );
     assert_eq!(run(&d.join("missing.log"), &[&s], PURPOSE).0, Some(4));
-    assert_eq!(run(&r, &[&s], PURPOSE).0, Some(4), "a SIGNET line that is not JSON");
+    assert_eq!(
+        run(&r, &[&s], PURPOSE).0,
+        Some(4),
+        "a SIGNET line that is not JSON"
+    );
     let garbage = write(&d, "garbage.log", "xxxx");
-    assert_eq!(run(&garbage, &[&s], PURPOSE).0, Some(4), "a receipt log that does not parse");
+    assert_eq!(
+        run(&garbage, &[&s], PURPOSE).0,
+        Some(4),
+        "a receipt log that does not parse"
+    );
 }

@@ -149,7 +149,11 @@ fn a1_poison_during_clutch_press_must_not_wedge_the_clutch() {
     assert!(e.is_ok(), "engage after reset: {:?}", e.err());
     drop(e);
     let r = t.shift(Mode::for_epoch(1), SHORT);
-    assert!(r.is_ok(), "shift after reset: {:?}", r.err().map(|x| x.trip()));
+    assert!(
+        r.is_ok(),
+        "shift after reset: {:?}",
+        r.err().map(|x| x.trip())
+    );
 }
 
 /// A2. The backend panics in `engage()` right after `in_flight += 1`, before
@@ -168,9 +172,16 @@ fn a2_poison_during_engage_must_not_leak_in_flight() {
     t.operator_reset();
 
     let s = t.status();
-    assert_eq!(s.in_flight, 0, "in-flight leaked with no guard alive: {s:?}");
+    assert_eq!(
+        s.in_flight, 0,
+        "in-flight leaked with no guard alive: {s:?}"
+    );
     let r = t.shift(Mode::for_epoch(1), Duration::from_millis(50));
-    assert!(r.is_ok(), "shift after reset: {:?}", r.err().map(|x| x.trip()));
+    assert!(
+        r.is_ok(),
+        "shift after reset: {:?}",
+        r.err().map(|x| x.trip())
+    );
 }
 
 /// A3. The backend panics while a parked engager bumps waiting_engagers.
@@ -379,7 +390,11 @@ fn a7_stale_or_replayed_shift_must_be_refused() {
     assert_eq!(refused.trip().reason, Reason::EpochMismatch);
     assert_eq!(refused.trip().outcome(), GateOutcome::Retry);
     assert_eq!(refused.trip().resolution(), Resolution::Reject);
-    assert_eq!(refused.into_config(), Mode::for_epoch(0), "config handed back");
+    assert_eq!(
+        refused.into_config(),
+        Mode::for_epoch(0),
+        "config handed back"
+    );
     assert_eq!(t.current_epoch(), 1, "the stale shift changed nothing");
 }
 
@@ -415,10 +430,11 @@ fn a8_panicking_old_gear_drop_must_not_escape_shift() {
     let s = t.status();
     assert_eq!(s.epoch, 1, "the swap itself happened");
     assert!(!s.clutch_pressed);
-    let counted = take(&rec)
-        .iter()
-        .any(|(n, _, _)| n == tm::SHIFT_TOTAL);
-    assert!(!escaped, "G::drop panic escaped shift(); shift counted = {counted}");
+    let counted = take(&rec).iter().any(|(n, _, _)| n == tm::SHIFT_TOTAL);
+    assert!(
+        !escaped,
+        "G::drop panic escaped shift(); shift counted = {counted}"
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -433,7 +449,9 @@ fn a9_extreme_timeouts_fail_closed_without_panic() {
     let e = t.engage(Duration::MAX).unwrap_err();
     assert_eq!(e.reason, Reason::EngageTimeoutOverBudget);
     assert_eq!(e.outcome(), GateOutcome::Retry);
-    let e = t.engage(t.config().max_engage_wait + Duration::from_nanos(1)).unwrap_err();
+    let e = t
+        .engage(t.config().max_engage_wait + Duration::from_nanos(1))
+        .unwrap_err();
     assert_eq!(e.reason, Reason::EngageTimeoutOverBudget);
     let r = t.shift(Mode::for_epoch(1), Duration::MAX).unwrap_err();
     assert_eq!(r.trip().reason, Reason::ShiftTimeoutOverBudget);
@@ -451,7 +469,11 @@ fn a9_extreme_timeouts_fail_closed_without_panic() {
     let t = tx(cfg);
     let g = t.engage(stack_transmission::MAX_CONFIGURABLE_WAIT).unwrap();
     drop(g);
-    t.shift(Mode::for_epoch(1), stack_transmission::MAX_CONFIGURABLE_WAIT).unwrap();
+    t.shift(
+        Mode::for_epoch(1),
+        stack_transmission::MAX_CONFIGURABLE_WAIT,
+    )
+    .unwrap();
 
     // Zero timeouts are legal and fail closed under the clutch.
     let t = tx(TransmissionConfig::default());
@@ -490,12 +512,19 @@ fn a10_wait_queue_is_bounded_and_fails_closed() {
         assert_eq!(e.reason, Reason::WaitQueueFull);
         assert_eq!(e.outcome(), GateOutcome::Retry);
     }
-    assert!(started.elapsed() < Duration::from_millis(500), "queue-full refusals must not wait");
+    assert!(
+        started.elapsed() < Duration::from_millis(500),
+        "queue-full refusals must not wait"
+    );
     assert_eq!(t.status().waiting_engagers, 2);
     drop(guard);
     shifter.join().unwrap().unwrap();
     for p in parked {
-        assert_eq!(p.join().unwrap().unwrap(), 1, "parked callers run on the new gear");
+        assert_eq!(
+            p.join().unwrap().unwrap(),
+            1,
+            "parked callers run on the new gear"
+        );
     }
 }
 
@@ -546,12 +575,22 @@ fn a12_all_labels_are_closed_enums() {
         allowed.insert(r.outcome().as_str());
         allowed.insert(r.resolution().as_str());
     }
-    allowed.extend(["pass", "engage", "shift", "operator", "poisoned", "invariant"]);
+    allowed.extend([
+        "pass",
+        "engage",
+        "shift",
+        "operator",
+        "poisoned",
+        "invariant",
+    ]);
     let keys: HashSet<&str> = ["outcome", "reason", "operation", "resolution", "cause"].into();
     let snap = take(&rec);
     assert!(!snap.is_empty());
     for (name, labels, _) in &snap {
-        assert!(tm::ALL_METRICS.contains(&name.as_str()), "undeclared metric {name}");
+        assert!(
+            tm::ALL_METRICS.contains(&name.as_str()),
+            "undeclared metric {name}"
+        );
         for (k, v) in labels {
             assert!(keys.contains(k.as_str()), "{name}: label key {k}");
             assert!(allowed.contains(v.as_str()), "{name}: label value {v}");
@@ -582,7 +621,10 @@ fn a13_engage_latency_is_independent_of_gear_size() {
     let (a, b) = (median_engage(&small), median_engage(&big));
     eprintln!("a13: median engage small={a:?} big={b:?}");
     let (lo, hi) = if a < b { (a, b) } else { (b, a) };
-    assert!(hi <= lo * 5 + Duration::from_micros(20), "size leak: {a:?} vs {b:?}");
+    assert!(
+        hi <= lo * 5 + Duration::from_micros(20),
+        "size leak: {a:?} vs {b:?}"
+    );
 }
 
 /// A14. Drain guarantee under racing threads with halts and resets mixed
@@ -631,7 +673,9 @@ fn a14_no_mixed_gear_under_halt_reset_churn() {
     let started = Instant::now();
     let mut n = 1;
     while started.elapsed() < Duration::from_millis(600) {
-        if t.shift(Mode::for_epoch(n), Duration::from_millis(5)).is_ok() {
+        if t.shift(Mode::for_epoch(n), Duration::from_millis(5))
+            .is_ok()
+        {
             n += 1;
         }
     }
@@ -643,7 +687,10 @@ fn a14_no_mixed_gear_under_halt_reset_churn() {
     t.operator_reset();
     let s = t.status();
     assert_eq!(bad.load(Ordering::Relaxed), 0, "mixed gear observed");
-    assert_eq!((s.in_flight, s.waiting_engagers, s.clutch_pressed), (0, 0, false));
+    assert_eq!(
+        (s.in_flight, s.waiting_engagers, s.clutch_pressed),
+        (0, 0, false)
+    );
     assert_eq!(s.epoch, n - 1);
     let _ = LONG;
 }

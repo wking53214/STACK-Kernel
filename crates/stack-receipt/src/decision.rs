@@ -23,7 +23,10 @@ use stack_authority::Digest32;
 /// The CNS value whose digest is the decision root.
 pub fn root_content(seats: &[String], verdicts: &[Verdict]) -> CnsValue {
     let mut map = std::collections::BTreeMap::new();
-    map.insert("seats".to_owned(), CnsValue::texts(seats.iter().map(String::as_str)));
+    map.insert(
+        "seats".to_owned(),
+        CnsValue::texts(seats.iter().map(String::as_str)),
+    );
     let verdicts: Vec<CnsValue> = verdicts
         .iter()
         .map(|v| {
@@ -159,7 +162,10 @@ pub fn seat_gate(seat: &str) -> &str {
 /// every policy-required seat present with a PASS verdict at the position
 /// the policy states for it. Returns every
 /// finding, in a fixed order.
-pub fn check_authorized_decision(d: &DecisionEvidence, policy: Option<&RosterPolicy>) -> Vec<DecisionFinding> {
+pub fn check_authorized_decision(
+    d: &DecisionEvidence,
+    policy: Option<&RosterPolicy>,
+) -> Vec<DecisionFinding> {
     let mut out = Vec::new();
     if d.seats.is_empty() {
         out.push(DecisionFinding::EmptyRoster);
@@ -171,7 +177,11 @@ pub fn check_authorized_decision(d: &DecisionEvidence, policy: Option<&RosterPol
     }
     for (i, seat) in d.seats.iter().enumerate() {
         let gate = seat_gate(seat);
-        let clash = d.seats.iter().take(i).any(|s| s != seat && seat_gate(s) == gate);
+        let clash = d
+            .seats
+            .iter()
+            .take(i)
+            .any(|s| s != seat && seat_gate(s) == gate);
         if clash && !out.contains(&DecisionFinding::DuplicateGateName(gate.to_owned())) {
             out.push(DecisionFinding::DuplicateGateName(gate.to_owned()));
         }
@@ -231,7 +241,11 @@ pub fn check_authorized_decision(d: &DecisionEvidence, policy: Option<&RosterPol
                 out.push(DecisionFinding::RequiredSeatNotPassed(required.clone()));
             }
             if let Some(expected) = policy.seat_positions.get(required) {
-                if let Some(v) = d.verdicts.iter().find(|v| v.gate == gate && v.position != *expected) {
+                if let Some(v) = d
+                    .verdicts
+                    .iter()
+                    .find(|v| v.gate == gate && v.position != *expected)
+                {
                     out.push(DecisionFinding::RequiredSeatWrongPosition {
                         seat: required.clone(),
                         expected: *expected,

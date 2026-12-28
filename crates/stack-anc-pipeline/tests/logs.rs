@@ -5,10 +5,10 @@
 
 #![allow(clippy::unwrap_used, clippy::panic)] // test code: failures should abort the test
 
-use std::io::Write;
-use std::sync::{Arc, Mutex};
 use stack_anc_pipeline::telemetry::sha256_hex;
 use stack_anc_pipeline::{PipelineConfig, PipelineGate, TokenSecret, Validator, TOKEN_LEN};
+use std::io::Write;
+use std::sync::{Arc, Mutex};
 
 // Test fixture, not a key. Printable so a raw leak into a log is easy to spot.
 const FIXTURE: &[u8; TOKEN_LEN] = b"FIXTURE-not-a-key-0123456789abcd";

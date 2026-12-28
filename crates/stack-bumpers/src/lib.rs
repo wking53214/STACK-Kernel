@@ -205,6 +205,7 @@ pub use config::BumperConfig;
 pub use error::{Rejection, SpecError, Trip, TripParam, TripReason};
 pub use outcome::{GateOutcome, GatePosition, Resolution};
 pub use spec::{
-    CharPolicy, EnumSpec, NumericSpec, ParamSpec, Presence, SpecKind, StringSpec, TrimPolicy, UnitScale, VariantSpec,
+    CharPolicy, EnumSpec, NumericSpec, ParamSpec, Presence, SpecKind, StringSpec, TrimPolicy,
+    UnitScale, VariantSpec,
 };
 pub use value::{Correction, CorrectionKind, NormalizedValue, ParamValue, SoftEdge};

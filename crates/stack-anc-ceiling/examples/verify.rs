@@ -52,11 +52,6 @@
 //! With the defaults the whole run takes about 4 minutes on 4 CPUs.
 
 use serde_json::{json, Value};
-use std::cell::Cell;
-use std::hint::black_box;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
 use stack_anc_ceiling::{CeilingConfig, CeilingPad, SpinBudgetConfig, Trip, WaitMode};
 use stack_anc_harness::cpu::{process_cpu_time, thread_cpu_time};
 use stack_anc_harness::stats::percentile_sorted;
@@ -64,6 +59,11 @@ use stack_anc_harness::victim::{ct_validate, leaky_validate, TOKEN_LEN};
 use stack_anc_harness::{
     analyze, env, Class, Report, SplitMix64, TimeUnit, DEFAULT_CROP_PERCENTILES, T_THRESHOLD,
 };
+use std::cell::Cell;
+use std::hint::black_box;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 const BATCH: usize = 1_024;
 const WARMUP: usize = 2_000;
@@ -568,8 +568,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let tail = Duration::from_micros(env_u64("STACK_VERIFY_TAIL_US", 150, 0, 100_000)?);
     let prec_n = to_usize(env_u64("STACK_VERIFY_PRECISION_N", 2_000, 100, 1_000_000)?)?;
     let flood_secs = env_u64("STACK_VERIFY_FLOOD_SECS", 3, 1, 60)?;
-    let flood_ceiling =
-        Duration::from_micros(env_u64("STACK_VERIFY_FLOOD_CEILING_US", 1_000, 20, 100_000)?);
+    let flood_ceiling = Duration::from_micros(env_u64(
+        "STACK_VERIFY_FLOOD_CEILING_US",
+        1_000,
+        20,
+        100_000,
+    )?);
     let cpus = env::cpu_count().unwrap_or(1);
     let default_cap = u64::try_from((cpus / 2).max(1)).unwrap_or(1);
     let flood_cap = to_usize(env_u64("STACK_VERIFY_FLOOD_CAP", default_cap, 1, 4_096)?)?;

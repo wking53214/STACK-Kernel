@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use common::*;
 use stack_receipt::{
-    AttemptUnrecorded, Event, Head, LogError, ManualClock, MemoryReceiptLog, Outcome, ReceiptLog, RecordError,
-    Recorder, SignedRecord, Stage, Terminal, TerminalUnrecorded,
+    AttemptUnrecorded, Event, Head, LogError, ManualClock, MemoryReceiptLog, Outcome, ReceiptLog,
+    RecordError, Recorder, SignedRecord, Stage, Terminal, TerminalUnrecorded,
 };
 
 /// A log that shares its records with the test and fails every append
@@ -62,10 +62,20 @@ fn recorder(fail_after: usize) -> (Recorder, Arc<Mutex<Vec<SignedRecord>>>) {
     (r, seen)
 }
 
-fn parts() -> (stack_receipt::Proposed, stack_receipt::Authorized, stack_receipt::Attempted) {
-    let Event::Proposed(p) = proposed() else { panic!() };
-    let Event::Authorized(a) = authorized() else { panic!() };
-    let Event::Attempted(at) = attempted() else { panic!() };
+fn parts() -> (
+    stack_receipt::Proposed,
+    stack_receipt::Authorized,
+    stack_receipt::Attempted,
+) {
+    let Event::Proposed(p) = proposed() else {
+        panic!()
+    };
+    let Event::Authorized(a) = authorized() else {
+        panic!()
+    };
+    let Event::Attempted(at) = attempted() else {
+        panic!()
+    };
     (p, a, at)
 }
 
@@ -87,7 +97,15 @@ fn the_honest_path_writes_four_chained_signed_records_in_order() {
     assert_eq!(closed.terminal_sequence, 4);
     let records = seen.lock().unwrap().clone();
     let stages: Vec<Stage> = records.iter().map(|s| s.record().stage()).collect();
-    assert_eq!(stages, [Stage::Proposed, Stage::Authorized, Stage::Attempted, Stage::Terminal]);
+    assert_eq!(
+        stages,
+        [
+            Stage::Proposed,
+            Stage::Authorized,
+            Stage::Attempted,
+            Stage::Terminal
+        ]
+    );
     let mut prev = stack_receipt::genesis_hash();
     for (i, s) in records.iter().enumerate() {
         assert_eq!(s.record().sequence as usize, i + 1);
@@ -99,7 +117,13 @@ fn the_honest_path_writes_four_chained_signed_records_in_order() {
         assert!(s.verify(fixture_signer("kernel-1").public_key()).is_ok());
         prev = *s.hash();
     }
-    assert_eq!(r.head().unwrap(), Head { sequence: 4, hash: prev });
+    assert_eq!(
+        r.head().unwrap(),
+        Head {
+            sequence: 4,
+            hash: prev
+        }
+    );
     assert!(!r.is_durable().unwrap());
 }
 
@@ -107,7 +131,11 @@ fn the_honest_path_writes_four_chained_signed_records_in_order() {
 fn rejection_is_terminal_from_proposed_and_from_authorized() {
     let (r, seen) = recorder(usize::MAX);
     let (p, a, _) = parts();
-    let closed = r.propose(exec_id(), p.clone()).unwrap().reject("not for us").unwrap();
+    let closed = r
+        .propose(exec_id(), p.clone())
+        .unwrap()
+        .reject("not for us")
+        .unwrap();
     assert_eq!(closed.terminal_sequence, 2);
     let closed = r
         .propose(exec_id(), p)
@@ -117,10 +145,21 @@ fn rejection_is_terminal_from_proposed_and_from_authorized() {
         .reject("kernel policy")
         .unwrap();
     assert_eq!(closed.terminal_sequence, 5);
-    let stages: Vec<Stage> = seen.lock().unwrap().iter().map(|s| s.record().stage()).collect();
+    let stages: Vec<Stage> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|s| s.record().stage())
+        .collect();
     assert_eq!(
         stages,
-        [Stage::Proposed, Stage::Rejected, Stage::Proposed, Stage::Authorized, Stage::Rejected]
+        [
+            Stage::Proposed,
+            Stage::Rejected,
+            Stage::Proposed,
+            Stage::Authorized,
+            Stage::Rejected
+        ]
     );
 }
 
@@ -130,8 +169,16 @@ fn a_failed_attempt_record_means_do_not_execute_and_leaves_the_execution_at_auth
     let (p, a, at) = parts();
     let exec = r.propose(exec_id(), p).unwrap().authorize_with(a).unwrap();
     let err = exec.attempt(at.action, at.started_at_ms).unwrap_err();
-    assert!(matches!(err, AttemptUnrecorded(RecordError::Log(LogError::Io { .. }))));
-    let stages: Vec<Stage> = seen.lock().unwrap().iter().map(|s| s.record().stage()).collect();
+    assert!(matches!(
+        err,
+        AttemptUnrecorded(RecordError::Log(LogError::Io { .. }))
+    ));
+    let stages: Vec<Stage> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|s| s.record().stage())
+        .collect();
     assert_eq!(stages, [Stage::Proposed, Stage::Authorized]);
 }
 
@@ -161,20 +208,34 @@ fn a_failed_terminal_record_hands_back_the_observed_outcome_and_leaves_the_attem
         }
     ));
     assert!(err.to_string().contains("completed"));
-    let stages: Vec<Stage> = seen.lock().unwrap().iter().map(|s| s.record().stage()).collect();
-    assert_eq!(stages, [Stage::Proposed, Stage::Authorized, Stage::Attempted]);
+    let stages: Vec<Stage> = seen
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|s| s.record().stage())
+        .collect();
+    assert_eq!(
+        stages,
+        [Stage::Proposed, Stage::Authorized, Stage::Attempted]
+    );
 }
 
 #[test]
 fn a_failed_proposal_or_authorization_writes_nothing_further() {
     let (r, seen) = recorder(0);
     let (p, _, _) = parts();
-    assert!(matches!(r.propose(exec_id(), p), Err(RecordError::Log(LogError::Io { .. }))));
+    assert!(matches!(
+        r.propose(exec_id(), p),
+        Err(RecordError::Log(LogError::Io { .. }))
+    ));
     assert!(seen.lock().unwrap().is_empty());
     let (r, seen) = recorder(1);
     let (p, a, _) = parts();
     let exec = r.propose(exec_id(), p).unwrap();
-    assert!(matches!(exec.authorize_with(a), Err(RecordError::Log(LogError::Io { .. }))));
+    assert!(matches!(
+        exec.authorize_with(a),
+        Err(RecordError::Log(LogError::Io { .. }))
+    ));
     assert_eq!(seen.lock().unwrap().len(), 1);
 }
 
@@ -216,7 +277,15 @@ fn concurrent_executions_interleave_in_one_chain() {
             .filter(|s| s.record().execution_id == id)
             .map(|s| s.record().stage())
             .collect();
-        assert_eq!(stages, [Stage::Proposed, Stage::Authorized, Stage::Attempted, Stage::Terminal]);
+        assert_eq!(
+            stages,
+            [
+                Stage::Proposed,
+                Stage::Authorized,
+                Stage::Attempted,
+                Stage::Terminal
+            ]
+        );
     }
 }
 

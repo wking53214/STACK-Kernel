@@ -85,7 +85,10 @@ fn main() -> ExitCode {
         Err(e) => return fail(e.to_string()),
     };
     let result = reconcile(&parsed.records, &entries);
-    println!("receipts {}, SIGNET signatures {}", result.receipts, result.signatures);
+    println!(
+        "receipts {}, SIGNET signatures {}",
+        result.receipts, result.signatures
+    );
     let mut serious = false;
     for finding in &result.findings {
         match finding {
@@ -93,12 +96,17 @@ fn main() -> ExitCode {
                 serious = true;
                 println!("FINDING: receipt {sequence} has no record in SIGNET's log");
             }
-            Finding::SignatureDiffers { sequence, signet_seq } => {
+            Finding::SignatureDiffers {
+                sequence,
+                signet_seq,
+            } => {
                 serious = true;
                 println!("FINDING: receipt {sequence} carries a different signature than SIGNET's entry {signet_seq}");
             }
             Finding::SignatureWithoutReceipt { signet_seq } => {
-                println!("NOTE: SIGNET entry {signet_seq} has no receipt (expected only at the tail)");
+                println!(
+                    "NOTE: SIGNET entry {signet_seq} has no receipt (expected only at the tail)"
+                );
             }
         }
     }

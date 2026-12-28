@@ -112,7 +112,12 @@ fn check(field: &'static str, value: u64, min: u64, max: u64) -> Result<(), Conf
     if (min..=max).contains(&value) {
         Ok(())
     } else {
-        Err(ConfigError { field, value, min, max })
+        Err(ConfigError {
+            field,
+            value,
+            min,
+            max,
+        })
     }
 }
 
@@ -123,24 +128,104 @@ fn widen(n: usize) -> u64 {
 impl PuzzleConfig {
     /// Refuses any value outside its documented range.
     pub fn validate(&self) -> Result<(), ConfigError> {
-        check("max_pieces", u64::from(self.max_pieces), 1, u64::from(MAX_PIECES_CEILING))?;
-        check("max_piece_bytes", widen(self.max_piece_bytes), 1, widen(MAX_PIECE_BYTES_CEILING))?;
+        check(
+            "max_pieces",
+            u64::from(self.max_pieces),
+            1,
+            u64::from(MAX_PIECES_CEILING),
+        )?;
+        check(
+            "max_piece_bytes",
+            widen(self.max_piece_bytes),
+            1,
+            widen(MAX_PIECE_BYTES_CEILING),
+        )?;
         let whole = u64::from(self.max_pieces).saturating_mul(widen(self.max_piece_bytes));
-        check("max_pieces * max_piece_bytes", whole, 1, widen(MAX_WHOLE_BYTES_CEILING))?;
+        check(
+            "max_pieces * max_piece_bytes",
+            whole,
+            1,
+            widen(MAX_WHOLE_BYTES_CEILING),
+        )?;
         check("idle_ms", self.idle_ms, 1, LIFETIME_CEILING_MS)?;
-        check("max_lifetime_ms", self.max_lifetime_ms, self.idle_ms, LIFETIME_CEILING_MS)?;
-        check("max_open_per_sender", widen(self.max_open_per_sender), 1, widen(OPEN_PER_SENDER_CEILING))?;
-        check("max_open_total", widen(self.max_open_total), 1, widen(OPEN_TOTAL_CEILING))?;
-        check("max_held_bytes", widen(self.max_held_bytes), whole.max(1), widen(HELD_BYTES_CEILING))?;
-        check("lookback_wholes", widen(self.lookback_wholes), 0, widen(LOOKBACK_CEILING))?;
-        check("history_tail_bytes", widen(self.history_tail_bytes), 1, widen(TAIL_BYTES_CEILING))?;
-        check("replay_window_ms", self.replay_window_ms, 0, LIFETIME_CEILING_MS)?;
-        check("memory_capacity", widen(self.memory_capacity), 1, widen(MEMORY_CAPACITY_CEILING))?;
-        check("breaker_free", u64::from(self.breaker_free), 0, u64::from(BREAKER_COUNT_CEILING))?;
-        check("breaker_threshold", u64::from(self.breaker_threshold), 1, u64::from(BREAKER_COUNT_CEILING))?;
-        check("breaker_window_ms", self.breaker_window_ms, 1, BREAKER_TIME_CEILING_MS)?;
-        check("quarantine_ms", self.quarantine_ms, 1, BREAKER_TIME_CEILING_MS)?;
-        check("max_tracked_senders", widen(self.max_tracked_senders), 1, widen(TRACKED_SENDERS_CEILING))?;
+        check(
+            "max_lifetime_ms",
+            self.max_lifetime_ms,
+            self.idle_ms,
+            LIFETIME_CEILING_MS,
+        )?;
+        check(
+            "max_open_per_sender",
+            widen(self.max_open_per_sender),
+            1,
+            widen(OPEN_PER_SENDER_CEILING),
+        )?;
+        check(
+            "max_open_total",
+            widen(self.max_open_total),
+            1,
+            widen(OPEN_TOTAL_CEILING),
+        )?;
+        check(
+            "max_held_bytes",
+            widen(self.max_held_bytes),
+            whole.max(1),
+            widen(HELD_BYTES_CEILING),
+        )?;
+        check(
+            "lookback_wholes",
+            widen(self.lookback_wholes),
+            0,
+            widen(LOOKBACK_CEILING),
+        )?;
+        check(
+            "history_tail_bytes",
+            widen(self.history_tail_bytes),
+            1,
+            widen(TAIL_BYTES_CEILING),
+        )?;
+        check(
+            "replay_window_ms",
+            self.replay_window_ms,
+            0,
+            LIFETIME_CEILING_MS,
+        )?;
+        check(
+            "memory_capacity",
+            widen(self.memory_capacity),
+            1,
+            widen(MEMORY_CAPACITY_CEILING),
+        )?;
+        check(
+            "breaker_free",
+            u64::from(self.breaker_free),
+            0,
+            u64::from(BREAKER_COUNT_CEILING),
+        )?;
+        check(
+            "breaker_threshold",
+            u64::from(self.breaker_threshold),
+            1,
+            u64::from(BREAKER_COUNT_CEILING),
+        )?;
+        check(
+            "breaker_window_ms",
+            self.breaker_window_ms,
+            1,
+            BREAKER_TIME_CEILING_MS,
+        )?;
+        check(
+            "quarantine_ms",
+            self.quarantine_ms,
+            1,
+            BREAKER_TIME_CEILING_MS,
+        )?;
+        check(
+            "max_tracked_senders",
+            widen(self.max_tracked_senders),
+            1,
+            widen(TRACKED_SENDERS_CEILING),
+        )?;
         Ok(())
     }
 }
@@ -162,7 +247,9 @@ mod tests {
             ("max_pieces", |c| c.max_pieces = 0),
             ("max_pieces", |c| c.max_pieces = MAX_PIECES_CEILING + 1),
             ("max_piece_bytes", |c| c.max_piece_bytes = 0),
-            ("max_piece_bytes", |c| c.max_piece_bytes = MAX_PIECE_BYTES_CEILING + 1),
+            ("max_piece_bytes", |c| {
+                c.max_piece_bytes = MAX_PIECE_BYTES_CEILING + 1
+            }),
             ("max_pieces * max_piece_bytes", |c| {
                 c.max_pieces = 1_024;
                 c.max_piece_bytes = 32 * 1024;
@@ -171,16 +258,26 @@ mod tests {
             ("idle_ms", |c| c.idle_ms = LIFETIME_CEILING_MS + 1),
             ("max_lifetime_ms", |c| c.max_lifetime_ms = c.idle_ms - 1),
             ("max_open_per_sender", |c| c.max_open_per_sender = 0),
-            ("max_open_total", |c| c.max_open_total = OPEN_TOTAL_CEILING + 1),
+            ("max_open_total", |c| {
+                c.max_open_total = OPEN_TOTAL_CEILING + 1
+            }),
             ("max_held_bytes", |c| c.max_held_bytes = 1),
-            ("lookback_wholes", |c| c.lookback_wholes = LOOKBACK_CEILING + 1),
+            ("lookback_wholes", |c| {
+                c.lookback_wholes = LOOKBACK_CEILING + 1
+            }),
             ("history_tail_bytes", |c| c.history_tail_bytes = 0),
-            ("replay_window_ms", |c| c.replay_window_ms = LIFETIME_CEILING_MS + 1),
+            ("replay_window_ms", |c| {
+                c.replay_window_ms = LIFETIME_CEILING_MS + 1
+            }),
             ("memory_capacity", |c| c.memory_capacity = 0),
-            ("breaker_free", |c| c.breaker_free = BREAKER_COUNT_CEILING + 1),
+            ("breaker_free", |c| {
+                c.breaker_free = BREAKER_COUNT_CEILING + 1
+            }),
             ("breaker_threshold", |c| c.breaker_threshold = 0),
             ("breaker_window_ms", |c| c.breaker_window_ms = 0),
-            ("quarantine_ms", |c| c.quarantine_ms = BREAKER_TIME_CEILING_MS + 1),
+            ("quarantine_ms", |c| {
+                c.quarantine_ms = BREAKER_TIME_CEILING_MS + 1
+            }),
             ("max_tracked_senders", |c| c.max_tracked_senders = 0),
         ];
         for (field, edit) in bad {
@@ -193,7 +290,12 @@ mod tests {
 
     #[test]
     fn zero_lookback_and_zero_replay_window_are_allowed_switches() {
-        let c = PuzzleConfig { lookback_wholes: 0, replay_window_ms: 0, breaker_free: 0, ..PuzzleConfig::default() };
+        let c = PuzzleConfig {
+            lookback_wholes: 0,
+            replay_window_ms: 0,
+            breaker_free: 0,
+            ..PuzzleConfig::default()
+        };
         c.validate().unwrap();
     }
 }

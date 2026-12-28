@@ -13,12 +13,15 @@ use std::path::PathBuf;
 
 use common::*;
 use stack_receipt::{
-    verify_log_bytes, ActualAction, Authorized, Event, Expectations, FileReceiptLog, ManualClock, Outcome, Proposed,
-    Recorder, State, Terminal,
+    verify_log_bytes, ActualAction, Authorized, Event, Expectations, FileReceiptLog, ManualClock,
+    Outcome, Proposed, Recorder, State, Terminal,
 };
 
 fn temp(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("stack-receipt-unknown-{}-{name}", std::process::id()));
+    let dir = std::env::temp_dir().join(format!(
+        "stack-receipt-unknown-{}-{name}",
+        std::process::id()
+    ));
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("receipts.log");
     let _ = std::fs::remove_file(&path);
@@ -70,7 +73,11 @@ fn terminal_body(outcome: Outcome) -> Terminal {
 }
 
 fn verify(path: &PathBuf) -> stack_receipt::LogVerification {
-    verify_log_bytes(&std::fs::read(path).unwrap(), &baseline_trust(), &Expectations::default())
+    verify_log_bytes(
+        &std::fs::read(path).unwrap(),
+        &baseline_trust(),
+        &Expectations::default(),
+    )
 }
 
 /// Runs execution `n` to a terminal with `outcome`.
@@ -149,10 +156,20 @@ fn recovered_before_an_attempt_and_an_observed_unknown_terminal_are_told_apart()
     let rec = recorder(&path);
     // 1: completed. 2: the kernel could not observe the end (a recorded Unknown terminal).
     run_to_terminal(&rec, 1, completed());
-    run_to_terminal(&rec, 2, Outcome::Unknown { reason: "executor failed".into() });
+    run_to_terminal(
+        &rec,
+        2,
+        Outcome::Unknown {
+            reason: "executor failed".into(),
+        },
+    );
     // 3: proposed only. 4: authorized only. 5: attempted. These three are left open.
     let _a = rec.propose(id(3), proposed_body()).unwrap();
-    let _b = rec.propose(id(4), proposed_body()).unwrap().authorize_with(authorized_body()).unwrap();
+    let _b = rec
+        .propose(id(4), proposed_body())
+        .unwrap()
+        .authorize_with(authorized_body())
+        .unwrap();
     let _c = rec
         .propose(id(5), proposed_body())
         .unwrap()

@@ -34,7 +34,11 @@ fn src_contains_no_signing_path() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
     rust_files(&src, &mut files);
-    assert!(files.len() >= 8, "expected the crate's modules under {}", src.display());
+    assert!(
+        files.len() >= 8,
+        "expected the crate's modules under {}",
+        src.display()
+    );
     for file in &files {
         let text = std::fs::read_to_string(file).unwrap();
         for token in FORBIDDEN {
@@ -46,10 +50,14 @@ fn src_contains_no_signing_path() {
         }
     }
     // The dependency is used for verification only.
-    let manifest = std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
+    let manifest =
+        std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml")).unwrap();
     assert!(manifest.contains("ed25519-dalek.workspace = true"));
     assert!(!manifest.contains("rand_core"), "no key generation feature");
-    assert!(!manifest.contains("pkcs8") && !manifest.contains("pem"), "no key file loading feature");
+    assert!(
+        !manifest.contains("pkcs8") && !manifest.contains("pem"),
+        "no key file loading feature"
+    );
 }
 
 #[test]
@@ -66,7 +74,11 @@ fn src_contains_no_hard_coded_key_material() {
         for ch in text.chars() {
             if ch.is_ascii_hexdigit() && !ch.is_ascii_uppercase() {
                 run += 1;
-                assert!(run < 64, "{} holds a 64-hex-character literal", file.display());
+                assert!(
+                    run < 64,
+                    "{} holds a 64-hex-character literal",
+                    file.display()
+                );
             } else {
                 run = 0;
             }

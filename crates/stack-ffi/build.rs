@@ -27,7 +27,7 @@ fn main() {
         .include(cpp_include)
         .file("src/ffi_wrapper.cpp")
         .compile("stack_ffi");
-    
+
     println!("cargo:rustc-link-lib=atomic");
 
     // The helper program SupervisedExecutor::RunWorker executes (RACE-02,
@@ -37,9 +37,19 @@ fn main() {
     // path in its configuration.
     let out_dir = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     let worker = build_worker(&out_dir, "stack_worker", &[]);
-    let worker_test = build_worker(&out_dir, "stack_worker_test", &["-DSTACK_WORKER_TEST_KINDS=1"]);
-    println!("cargo:rustc-env=STACK_WORKER_BUILD_PATH={}", worker.display());
-    println!("cargo:rustc-env=STACK_WORKER_TEST_BUILD_PATH={}", worker_test.display());
+    let worker_test = build_worker(
+        &out_dir,
+        "stack_worker_test",
+        &["-DSTACK_WORKER_TEST_KINDS=1"],
+    );
+    println!(
+        "cargo:rustc-env=STACK_WORKER_BUILD_PATH={}",
+        worker.display()
+    );
+    println!(
+        "cargo:rustc-env=STACK_WORKER_TEST_BUILD_PATH={}",
+        worker_test.display()
+    );
 }
 
 /// Compiles cpp/worker/stack_worker.cpp to `out_dir/name`, statically linked
@@ -54,17 +64,21 @@ fn build_worker(out_dir: &Path, name: &str, defines: &[&str]) -> PathBuf {
     let compiler = cc::Build::new().cpp(true).get_compiler();
     let compile = |static_link: bool| -> bool {
         let mut cmd: Command = compiler.to_command();
-        cmd.arg("-std=c++23").args(["-O2", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra"]);
+        cmd.arg("-std=c++23")
+            .args(["-O2", "-fno-exceptions", "-fno-rtti", "-Wall", "-Wextra"]);
         cmd.arg("-I../../cpp/include");
         cmd.args(defines);
         if static_link {
             cmd.arg("-static");
         }
-        cmd.arg("../../cpp/worker/stack_worker.cpp").arg("-o").arg(&target);
+        cmd.arg("../../cpp/worker/stack_worker.cpp")
+            .arg("-o")
+            .arg(&target);
         matches!(cmd.status(), Ok(s) if s.success())
     };
     if !compile(true) {
-        let required = std::env::var("STACK_REQUIRE_STATIC_WORKER").is_ok_and(|v| !v.is_empty() && v != "0");
+        let required =
+            std::env::var("STACK_REQUIRE_STATIC_WORKER").is_ok_and(|v| !v.is_empty() && v != "0");
         assert!(
             !required,
             "static link of {name} failed and STACK_REQUIRE_STATIC_WORKER is set, so a dynamically linked worker is refused (install a static libc, for example libc6-dev, or unset the variable)"

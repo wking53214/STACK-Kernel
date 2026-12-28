@@ -115,7 +115,11 @@ impl PuzzleRefusal {
     pub fn counts_as_breach(&self) -> bool {
         matches!(
             self,
-            Self::Malformed(_) | Self::Conflict | Self::ReplayedWhole | Self::RootMismatch | Self::ContentBlocked(_)
+            Self::Malformed(_)
+                | Self::Conflict
+                | Self::ReplayedWhole
+                | Self::RootMismatch
+                | Self::ContentBlocked(_)
         )
     }
 }
@@ -289,7 +293,10 @@ impl State {
         self.released_order.push_back((k, now));
         loop {
             let over = self.released_order.len() > cfg.memory_capacity;
-            let stale = self.released_order.front().is_some_and(|&(_, t)| now.saturating_sub(t) >= cfg.replay_window_ms);
+            let stale = self
+                .released_order
+                .front()
+                .is_some_and(|&(_, t)| now.saturating_sub(t) >= cfg.replay_window_ms);
             if !(over || stale) {
                 break;
             }
@@ -303,15 +310,27 @@ impl State {
 
     fn is_replay(&self, fp: Fingerprint, root: [u8; 32], now: u64, cfg: &PuzzleConfig) -> bool {
         cfg.replay_window_ms > 0
-            && self.released.get(&(fp, root)).is_some_and(|&t| now.saturating_sub(t) < cfg.replay_window_ms)
+            && self
+                .released
+                .get(&(fp, root))
+                .is_some_and(|&t| now.saturating_sub(t) < cfg.replay_window_ms)
     }
 
-    fn ensure_sender(&mut self, fp: Fingerprint, now: u64, cfg: &PuzzleConfig) -> Result<(), BusyReason> {
+    fn ensure_sender(
+        &mut self,
+        fp: Fingerprint,
+        now: u64,
+        cfg: &PuzzleConfig,
+    ) -> Result<(), BusyReason> {
         if self.senders.contains_key(&fp) {
             return Ok(());
         }
         if self.senders.len() >= cfg.max_tracked_senders {
-            let idle = self.senders.iter().find(|(_, s)| s.is_idle(now, cfg)).map(|(k, _)| *k);
+            let idle = self
+                .senders
+                .iter()
+                .find(|(_, s)| s.is_idle(now, cfg))
+                .map(|(k, _)| *k);
             match idle {
                 Some(k) => {
                     self.senders.remove(&k);
@@ -324,13 +343,18 @@ impl State {
     }
 
     fn quarantine_until(&mut self, fp: Fingerprint, now: u64) -> Option<u64> {
-        self.senders.get_mut(&fp).and_then(|s| s.quarantine_remaining(now))
+        self.senders
+            .get_mut(&fp)
+            .and_then(|s| s.quarantine_remaining(now))
     }
 
     /// Counts a breach against `fp`; if that starts a quarantine, destroys
     /// the sender's open puzzles.
     fn breach(&mut self, fp: Fingerprint, now: u64, cfg: &PuzzleConfig) {
-        let started = self.senders.get_mut(&fp).is_some_and(|s| s.record_breach(now, cfg));
+        let started = self
+            .senders
+            .get_mut(&fp)
+            .is_some_and(|s| s.record_breach(now, cfg));
         counter!(t::BREACHES_TOTAL).increment(1);
         if started {
             counter!(t::QUARANTINE_TRIPS_TOTAL).increment(1);
@@ -387,7 +411,14 @@ impl State {
 
     /// Evicts the oldest incomplete puzzles (never `keep`) until a puzzle of
     /// `need_bytes` fits. Returns false if nothing more can be evicted.
-    fn make_room(&mut self, new_puzzle: bool, need_bytes: usize, keep: Option<Key>, now: u64, cfg: &PuzzleConfig) -> bool {
+    fn make_room(
+        &mut self,
+        new_puzzle: bool,
+        need_bytes: usize,
+        keep: Option<Key>,
+        now: u64,
+        cfg: &PuzzleConfig,
+    ) -> bool {
         loop {
             let slot_ok = !new_puzzle || self.open.len() < cfg.max_open_total;
             let bytes_ok = self.held_bytes.saturating_add(need_bytes) <= cfg.max_held_bytes;
@@ -418,7 +449,14 @@ impl State {
         Outcome::Refused(PuzzleRefusal::Conflict)
     }
 
-    fn piece(&mut self, fp: Fingerprint, p: Piece, now: u64, cfg: &PuzzleConfig, inspector: &dyn Inspector) -> Outcome {
+    fn piece(
+        &mut self,
+        fp: Fingerprint,
+        p: Piece,
+        now: u64,
+        cfg: &PuzzleConfig,
+        inspector: &dyn Inspector,
+    ) -> Outcome {
         let key: Key = (fp, p.puzzle);
         if self.tomb_live(&key, now) {
             return Outcome::Refused(PuzzleRefusal::AlreadyClosed);
@@ -431,7 +469,9 @@ impl State {
             if let Some(prev) = o.pieces.get(&p.index) {
                 if *prev == p.data {
                     let have = u32::try_from(o.pieces.len()).unwrap_or(u32::MAX);
-                    return Outcome::Held { remaining: o.total.saturating_sub(have) };
+                    return Outcome::Held {
+                        remaining: o.total.saturating_sub(have),
+                    };
                 }
                 return self.conflict(key, now, cfg);
             }
@@ -448,7 +488,11 @@ impl State {
                 self.breach(fp, now, cfg);
                 return Outcome::Refused(PuzzleRefusal::ReplayedWhole);
             }
-            if self.senders.get(&fp).is_some_and(|s| s.open >= cfg.max_open_per_sender) {
+            if self
+                .senders
+                .get(&fp)
+                .is_some_and(|s| s.open >= cfg.max_open_per_sender)
+            {
                 return Outcome::Refused(PuzzleRefusal::Busy(BusyReason::TooManyOpen));
             }
             if !self.make_room(true, incoming, None, now, cfg) {
@@ -459,10 +503,20 @@ impl State {
             }
             let seq = self.next_seq;
             self.next_seq = self.next_seq.wrapping_add(1);
-            let deadline_ms = now.saturating_add(cfg.idle_ms).min(now.saturating_add(cfg.max_lifetime_ms));
+            let deadline_ms = now
+                .saturating_add(cfg.idle_ms)
+                .min(now.saturating_add(cfg.max_lifetime_ms));
             self.open.insert(
                 key,
-                Open { total: p.total, root: p.root, pieces: BTreeMap::new(), bytes: 0, first_ms: now, deadline_ms, seq },
+                Open {
+                    total: p.total,
+                    root: p.root,
+                    pieces: BTreeMap::new(),
+                    bytes: 0,
+                    first_ms: now,
+                    deadline_ms,
+                    seq,
+                },
             );
             self.by_deadline.insert((deadline_ms, seq));
             self.by_seq.insert(seq, key);
@@ -480,7 +534,9 @@ impl State {
         o.pieces.insert(p.index, p.data);
         o.bytes = o.bytes.saturating_add(incoming);
         self.held_bytes = self.held_bytes.saturating_add(incoming);
-        let new_deadline = now.saturating_add(cfg.idle_ms).min(o.first_ms.saturating_add(cfg.max_lifetime_ms));
+        let new_deadline = now
+            .saturating_add(cfg.idle_ms)
+            .min(o.first_ms.saturating_add(cfg.max_lifetime_ms));
         if new_deadline != o.deadline_ms {
             self.by_deadline.remove(&(o.deadline_ms, o.seq));
             o.deadline_ms = new_deadline;
@@ -488,7 +544,9 @@ impl State {
         }
         let have = u32::try_from(o.pieces.len()).unwrap_or(u32::MAX);
         if have < o.total {
-            return Outcome::Held { remaining: o.total - have };
+            return Outcome::Held {
+                remaining: o.total - have,
+            };
         }
 
         // Complete: recompute the root, assemble, inspect.
@@ -505,14 +563,20 @@ impl State {
                 Some(s) => &*s.history.make_contiguous(),
                 None => &[],
             };
-            inspector.inspect(&InspectInput { sender: &fp, puzzle: p.puzzle, whole: &whole, history })
+            inspector.inspect(&InspectInput {
+                sender: &fp,
+                puzzle: p.puzzle,
+                whole: &whole,
+                history,
+            })
         };
         let kind = match finding {
             Finding::Pass => "pass",
             Finding::Suspicious(_) => "suspicious",
             Finding::Hostile(_) => "hostile",
         };
-        histogram!(t::INSPECT_DURATION_SECONDS, "finding" => kind).record(started.elapsed().as_secs_f64());
+        histogram!(t::INSPECT_DURATION_SECONDS, "finding" => kind)
+            .record(started.elapsed().as_secs_f64());
         match finding {
             Finding::Hostile(reason) => {
                 self.close(key, CloseReason::Hostile, true, now, cfg);
@@ -528,7 +592,12 @@ impl State {
                     s.push_history(&whole, cfg);
                 }
                 self.close(key, CloseReason::Released, false, now, cfg);
-                Outcome::Released(Whole { sender: fp, puzzle: p.puzzle, bytes: whole, pieces: have })
+                Outcome::Released(Whole {
+                    sender: fp,
+                    puzzle: p.puzzle,
+                    bytes: whole,
+                    pieces: have,
+                })
             }
         }
     }
@@ -545,7 +614,9 @@ pub struct PuzzleGate {
 
 impl fmt::Debug for PuzzleGate {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PuzzleGate").field("cfg", &self.cfg).finish_non_exhaustive()
+        f.debug_struct("PuzzleGate")
+            .field("cfg", &self.cfg)
+            .finish_non_exhaustive()
     }
 }
 
@@ -560,7 +631,13 @@ impl PuzzleGate {
         clock: Arc<dyn Clock>,
     ) -> Result<Self, ConfigError> {
         cfg.validate()?;
-        Ok(Self { cfg, trident, inspector, clock, state: Mutex::new(State::default()) })
+        Ok(Self {
+            cfg,
+            trident,
+            inspector,
+            clock,
+            state: Mutex::new(State::default()),
+        })
     }
 
     /// The configuration in force.
@@ -601,13 +678,25 @@ impl PuzzleGate {
     /// What the gate holds right now.
     pub fn stats(&self) -> GateStats {
         match self.state.lock() {
-            Ok(st) => GateStats { open_puzzles: st.open.len(), held_bytes: st.held_bytes, tracked_senders: st.senders.len() },
-            Err(_) => GateStats { open_puzzles: 0, held_bytes: 0, tracked_senders: 0 },
+            Ok(st) => GateStats {
+                open_puzzles: st.open.len(),
+                held_bytes: st.held_bytes,
+                tracked_senders: st.senders.len(),
+            },
+            Err(_) => GateStats {
+                open_puzzles: 0,
+                held_bytes: 0,
+                tracked_senders: 0,
+            },
         }
     }
 
     fn offer_verdict(&self, verdict: Verdict) -> Outcome {
-        let span = tracing::info_span!(t::SPAN_OFFER, outcome = tracing::field::Empty, refusal = tracing::field::Empty);
+        let span = tracing::info_span!(
+            t::SPAN_OFFER,
+            outcome = tracing::field::Empty,
+            refusal = tracing::field::Empty
+        );
         let _entered = span.enter();
         let outcome = match verdict {
             Verdict::Refused(r) => Outcome::Rejected(r),
@@ -626,10 +715,14 @@ impl PuzzleGate {
                     PuzzleRefusal::ContentSuspicious(why) => {
                         tracing::warn!(target: "stack_trident::puzzle", why = *why, "stack.trident puzzle refused a suspicious whole");
                     }
-                    _ => tracing::debug!(target: "stack_trident::puzzle", refusal = r.as_str(), "stack.trident puzzle refused a message"),
+                    _ => {
+                        tracing::debug!(target: "stack_trident::puzzle", refusal = r.as_str(), "stack.trident puzzle refused a message")
+                    }
                 }
             }
-            Outcome::Rejected(_) => tracing::debug!(target: "stack_trident::puzzle", "stack.trident puzzle message rejected by the Trident"),
+            Outcome::Rejected(_) => {
+                tracing::debug!(target: "stack_trident::puzzle", "stack.trident puzzle message rejected by the Trident")
+            }
             _ => {}
         }
         outcome

@@ -7,13 +7,15 @@
 mod common;
 
 use common::{
-    baseline_capability, baseline_trust_set, baseline_wire, fixture_anchor, fixture_anchor_window, fixture_key_id,
-    fixture_public_key, fixture_signing_key, issue, issue_with_key_id, DAY, HOUR, T0,
+    baseline_capability, baseline_trust_set, baseline_wire, fixture_anchor, fixture_anchor_window,
+    fixture_key_id, fixture_public_key, fixture_signing_key, issue, issue_with_key_id, DAY, HOUR,
+    T0,
 };
 use sha2::{Digest, Sha256};
 use stack_authority::{
-    AnchorStatus, BadSignature, CapabilityDigest, Field, KeyId, ParseError, PublicKey, Purpose, ResolveError,
-    RevocationList, SignedCapability, TrustAnchor, TrustError, TrustSet, MAX_WIRE_BYTES,
+    AnchorStatus, BadSignature, CapabilityDigest, Field, KeyId, ParseError, PublicKey, Purpose,
+    ResolveError, RevocationList, SignedCapability, TrustAnchor, TrustError, TrustSet,
+    MAX_WIRE_BYTES,
 };
 
 fn parse(bytes: &[u8]) -> SignedCapability {
@@ -37,8 +39,18 @@ fn key_id_is_domain_separated_full_sha256_with_one_spelling() {
 #[test]
 fn weak_or_invalid_public_keys_are_refused() {
     // The identity point and a point of order four.
-    assert_eq!(PublicKey::from_bytes([1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).unwrap_err(), TrustError::WeakKey);
-    assert_eq!(PublicKey::from_bytes([0; 32]).unwrap_err(), TrustError::WeakKey);
+    assert_eq!(
+        PublicKey::from_bytes([
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0
+        ])
+        .unwrap_err(),
+        TrustError::WeakKey
+    );
+    assert_eq!(
+        PublicKey::from_bytes([0; 32]).unwrap_err(),
+        TrustError::WeakKey
+    );
     // About half of all y values have no x on the curve and do not
     // decode; at least one of the first 64 must be refused.
     let undecodable = (2u8..66)
@@ -93,16 +105,20 @@ fn trust_set_is_bounded_and_one_key_appears_once() {
     assert_eq!(id, fixture_key_id("issuer-1"));
     // Same key under another issuer: still a duplicate.
     assert_eq!(
-        ts.insert(fixture_anchor("issuer-2", "issuer-1")).unwrap_err(),
+        ts.insert(fixture_anchor("issuer-2", "issuer-1"))
+            .unwrap_err(),
         TrustError::Duplicate
     );
     ts.insert(fixture_anchor("issuer-2", "issuer-2")).unwrap();
     assert_eq!(
-        ts.insert(fixture_anchor("issuer-3", "issuer-3")).unwrap_err(),
+        ts.insert(fixture_anchor("issuer-3", "issuer-3"))
+            .unwrap_err(),
         TrustError::Full { max: 2 }
     );
     assert_eq!(ts.len(), 2);
-    assert!(ts.knows_issuer("issuer-1") && ts.knows_issuer("issuer-2") && !ts.knows_issuer("issuer-3"));
+    assert!(
+        ts.knows_issuer("issuer-1") && ts.knows_issuer("issuer-2") && !ts.knows_issuer("issuer-3")
+    );
     assert!(ts.get(&id).is_some());
     assert!(ts.remove(&id));
     assert!(!ts.remove(&id));
@@ -115,15 +131,20 @@ fn resolution_checks_identity_then_status_then_window() {
     let mut ts = baseline_trust_set();
     let id = fixture_key_id("issuer-1");
     assert!(ts.resolve("issuer-1", &id, T0).is_ok());
-    assert_eq!(ts.resolve("issuer-9", &id, T0).unwrap_err(), ResolveError::UnknownIssuer);
     assert_eq!(
-        ts.resolve("issuer-1", &fixture_key_id("other"), T0).unwrap_err(),
+        ts.resolve("issuer-9", &id, T0).unwrap_err(),
+        ResolveError::UnknownIssuer
+    );
+    assert_eq!(
+        ts.resolve("issuer-1", &fixture_key_id("other"), T0)
+            .unwrap_err(),
         ResolveError::UntrustedKey
     );
     // A key trusted for another issuer is untrusted for this one.
     ts.insert(fixture_anchor("issuer-2", "issuer-2")).unwrap();
     assert_eq!(
-        ts.resolve("issuer-1", &fixture_key_id("issuer-2"), T0).unwrap_err(),
+        ts.resolve("issuer-1", &fixture_key_id("issuer-2"), T0)
+            .unwrap_err(),
         ResolveError::UntrustedKey
     );
     // Window edges: start inclusive, end exclusive.
@@ -140,14 +161,18 @@ fn resolution_checks_identity_then_status_then_window() {
     // Revocation wins over the window and keeps the record.
     assert!(ts.revoke(&id));
     assert!(!ts.revoke(&id));
-    assert_eq!(ts.resolve("issuer-1", &id, T0).unwrap_err(), ResolveError::IssuerRevoked);
+    assert_eq!(
+        ts.resolve("issuer-1", &id, T0).unwrap_err(),
+        ResolveError::IssuerRevoked
+    );
     assert_eq!(
         ts.resolve("issuer-1", &id, T0 + DAY).unwrap_err(),
         ResolveError::IssuerRevoked
     );
     assert_eq!(ts.get(&id).unwrap().status(), AnchorStatus::Revoked);
     assert_eq!(
-        ts.insert(fixture_anchor("issuer-1", "issuer-1")).unwrap_err(),
+        ts.insert(fixture_anchor("issuer-1", "issuer-1"))
+            .unwrap_err(),
         TrustError::Duplicate
     );
     assert!(!ts.revoke(&fixture_key_id("nobody")));
@@ -157,10 +182,20 @@ fn resolution_checks_identity_then_status_then_window() {
 fn rotation_is_two_overlapping_anchors() {
     let mut ts = TrustSet::new(8);
     let old = ts
-        .insert(fixture_anchor_window("issuer-1", "issuer-1-old", T0 - DAY, T0 + HOUR))
+        .insert(fixture_anchor_window(
+            "issuer-1",
+            "issuer-1-old",
+            T0 - DAY,
+            T0 + HOUR,
+        ))
         .unwrap();
     let new = ts
-        .insert(fixture_anchor_window("issuer-1", "issuer-1-new", T0, T0 + DAY))
+        .insert(fixture_anchor_window(
+            "issuer-1",
+            "issuer-1-new",
+            T0,
+            T0 + DAY,
+        ))
         .unwrap();
     // Before the overlap: only the old key.
     assert!(ts.resolve("issuer-1", &old, T0 - 1).is_ok());
@@ -203,8 +238,14 @@ fn revocation_list_is_bounded_and_matches_by_id_or_digest() {
     assert!(!rl.revoke_digest(*signed.digest()).unwrap());
     assert!(rl.is_revoked("cap-0002", signed.digest()));
     assert_eq!(rl.len(), 2);
-    assert_eq!(rl.revoke_id("cap-0003").unwrap_err(), TrustError::Full { max: 2 });
-    assert_eq!(rl.revoke_digest(other).unwrap_err(), TrustError::Full { max: 2 });
+    assert_eq!(
+        rl.revoke_id("cap-0003").unwrap_err(),
+        TrustError::Full { max: 2 }
+    );
+    assert_eq!(
+        rl.revoke_digest(other).unwrap_err(),
+        TrustError::Full { max: 2 }
+    );
 }
 
 #[test]
@@ -212,7 +253,11 @@ fn honest_signature_verifies_under_its_anchor() {
     let ts = baseline_trust_set();
     let signed = parse(&baseline_wire());
     let anchor = ts
-        .resolve(&signed.capability().issuer_id, &KeyId::from_bytes(*signed.key_id()), T0)
+        .resolve(
+            &signed.capability().issuer_id,
+            &KeyId::from_bytes(*signed.key_id()),
+            T0,
+        )
         .unwrap();
     assert_eq!(anchor.verify(&signed), Ok(()));
     assert_eq!(
@@ -279,8 +324,9 @@ fn non_canonical_signature_scalar_is_refused() {
     // Ed25519 group order L. Adding L to S gives a scalar that a lax
     // verifier reduces to the same value; strict verification refuses it.
     const L: [u8; 32] = [
-        0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde, 0x14, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10,
+        0xed, 0xd3, 0xf5, 0x5c, 0x1a, 0x63, 0x12, 0x58, 0xd6, 0x9c, 0xf7, 0xa2, 0xde, 0xf9, 0xde,
+        0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+        0x00, 0x10,
     ];
     let ts = baseline_trust_set();
     let anchor = ts.get(&fixture_key_id("issuer-1")).unwrap();
@@ -301,14 +347,28 @@ fn non_canonical_signature_scalar_is_refused() {
 fn a_trust_set_with_a_window_limit_refuses_longer_anchors() {
     let mut ts = TrustSet::with_max_window(4, DAY);
     assert_eq!(ts.max_window_ms(), Some(DAY));
-    ts.insert(fixture_anchor_window("issuer-1", "issuer-1", T0, T0 + DAY)).unwrap();
+    ts.insert(fixture_anchor_window("issuer-1", "issuer-1", T0, T0 + DAY))
+        .unwrap();
     assert_eq!(
-        ts.insert(fixture_anchor_window("issuer-2", "issuer-2", T0, T0 + DAY + HOUR)).unwrap_err(),
-        TrustError::WindowTooLong { window_ms: DAY + HOUR, max_ms: DAY }
+        ts.insert(fixture_anchor_window(
+            "issuer-2",
+            "issuer-2",
+            T0,
+            T0 + DAY + HOUR
+        ))
+        .unwrap_err(),
+        TrustError::WindowTooLong {
+            window_ms: DAY + HOUR,
+            max_ms: DAY
+        }
     );
     assert_eq!(
-        ts.insert(fixture_anchor_window("issuer-3", "issuer-3", 0, u64::MAX)).unwrap_err(),
-        TrustError::WindowTooLong { window_ms: u64::MAX, max_ms: DAY }
+        ts.insert(fixture_anchor_window("issuer-3", "issuer-3", 0, u64::MAX))
+            .unwrap_err(),
+        TrustError::WindowTooLong {
+            window_ms: u64::MAX,
+            max_ms: DAY
+        }
     );
     assert_eq!(ts.len(), 1);
     assert!(!ts.knows_issuer("issuer-2") && !ts.knows_issuer("issuer-3"));
@@ -319,5 +379,6 @@ fn a_trust_set_made_with_new_has_no_window_limit() {
     // Recorded gap: the limit is opt-in. A host that builds its set with `new` still trusts any window.
     let mut ts = TrustSet::new(2);
     assert_eq!(ts.max_window_ms(), None);
-    ts.insert(fixture_anchor_window("issuer-1", "issuer-1", 0, u64::MAX)).unwrap();
+    ts.insert(fixture_anchor_window("issuer-1", "issuer-1", 0, u64::MAX))
+        .unwrap();
 }

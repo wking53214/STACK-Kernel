@@ -20,11 +20,12 @@ use std::time::{Duration, Instant};
 use common::*;
 use stack_admission::admission::{CancelToken, CancellableExecutor};
 use stack_admission::{
-    Admission, AdmissionResult, Executor, ExecutorError, ExecutionLimits, RunOutcome, RunReport, WorkerKind,
-    RETURN_BYTES_RESULT,
+    Admission, AdmissionResult, ExecutionLimits, Executor, ExecutorError, RunOutcome, RunReport,
+    WorkerKind, RETURN_BYTES_RESULT,
 };
 use stack_receipt::{
-    Expectations, FileReceiptLog, LogError, LogVerification, OutcomeKind, ReceiptLog, SignedRecord, Stage as ReceiptStage,
+    Expectations, FileReceiptLog, LogError, LogVerification, OutcomeKind, ReceiptLog, SignedRecord,
+    Stage as ReceiptStage,
 };
 
 // ---------------------------------------------------------------------------
@@ -55,7 +56,10 @@ impl HeldExecutor {
     fn wait_for_runs(&self, n: usize) {
         let begun = Instant::now();
         while self.runs() < n {
-            assert!(begun.elapsed() < Duration::from_secs(10), "executor never reached {n} runs");
+            assert!(
+                begun.elapsed() < Duration::from_secs(10),
+                "executor never reached {n} runs"
+            );
             std::thread::sleep(Duration::from_millis(2));
         }
     }
@@ -77,7 +81,12 @@ fn completed() -> RunReport {
 }
 
 impl Executor for Shared {
-    fn run(&self, _: WorkerKind, _: &ExecutionLimits, _: &[u8]) -> Result<RunReport, ExecutorError> {
+    fn run(
+        &self,
+        _: WorkerKind,
+        _: &ExecutionLimits,
+        _: &[u8],
+    ) -> Result<RunReport, ExecutorError> {
         self.0.runs.fetch_add(1, Ordering::SeqCst);
         Ok(completed())
     }
@@ -133,7 +142,8 @@ impl std::fmt::Debug for HookedLog {
 impl HookedLog {
     fn open(dir: &Path, call: usize, then: impl Fn() + Send + 'static) -> Self {
         Self {
-            inner: FileReceiptLog::open(receipts_path(dir), KERNEL, &[receipt_public_key(KERNEL)]).unwrap(),
+            inner: FileReceiptLog::open(receipts_path(dir), KERNEL, &[receipt_public_key(KERNEL)])
+                .unwrap(),
             call,
             calls: 0,
             then: Box::new(then),
@@ -198,7 +208,10 @@ fn rig(dir: &Path, exec: &Arc<HeldExecutor>, requests: usize, at_attempt: Option
         cap_ids.push(spec.cap_id.clone());
         envelopes.push(h.envelope(payload_with(&case, &spec.issue(), "echo", RESOURCE)));
     }
-    let admission = Arc::new(h.admission.with_cancellable_executor(Box::new(Shared(Arc::clone(exec)))));
+    let admission = Arc::new(
+        h.admission
+            .with_cancellable_executor(Box::new(Shared(Arc::clone(exec)))),
+    );
     slot.set(Arc::downgrade(&admission)).unwrap();
     Rig {
         admission,
@@ -215,12 +228,19 @@ impl Rig {
             audience: Some(KERNEL),
             ..Expectations::default()
         };
-        stack_receipt::verify_log_bytes(&std::fs::read(receipts_path(&self.dir)).unwrap(), &receipt_trust(), &exp)
+        stack_receipt::verify_log_bytes(
+            &std::fs::read(receipts_path(&self.dir)).unwrap(),
+            &receipt_trust(),
+            &exp,
+        )
     }
 
     /// The outcome and stage the independent verifier reads for the one
     /// execution in the log.
-    fn the_execution(&self, id: stack_receipt::ExecutionId) -> (Option<ReceiptStage>, Option<OutcomeKind>) {
+    fn the_execution(
+        &self,
+        id: stack_receipt::ExecutionId,
+    ) -> (Option<ReceiptStage>, Option<OutcomeKind>) {
         let v = self.verify();
         let e = v
             .executions
@@ -237,7 +257,9 @@ impl Rig {
 }
 
 fn revoke_id(a: &Admission, id: &str) {
-    a.authority().with_revocations(|r| r.revoke_id(id).unwrap()).unwrap();
+    a.authority()
+        .with_revocations(|r| r.revoke_id(id).unwrap())
+        .unwrap();
 }
 
 fn unsuccessful(r: AdmissionResult) -> stack_admission::Unsuccessful {
@@ -277,7 +299,11 @@ fn revoked_between_authorize_and_spawn_never_runs_and_the_receipt_is_non_success
         u.outcome
     );
     let (stage, outcome) = r.the_execution(u.execution_id);
-    assert_eq!(stage, Some(ReceiptStage::Terminal), "attempted is closed by a terminal");
+    assert_eq!(
+        stage,
+        Some(ReceiptStage::Terminal),
+        "attempted is closed by a terminal"
+    );
     assert_eq!(outcome, Some(OutcomeKind::Interrupted));
     assert_eq!(r.admission.in_flight(), 0);
 }
@@ -292,27 +318,34 @@ fn issuer_key_revoked_between_authorize_and_spawn_never_runs() {
         1,
         Some(Box::new(|a| {
             let id = issuer_public_key(ISSUER).key_id();
-            a.authority().with_trust(|t| assert!(t.revoke(&id))).unwrap();
+            a.authority()
+                .with_trust(|t| assert!(t.revoke(&id)))
+                .unwrap();
         })),
     );
     let u = unsuccessful(r.admission.process(&r.envelopes[0]));
     assert_eq!(exec.runs(), 0);
-    assert_eq!(r.the_execution(u.execution_id).1, Some(OutcomeKind::Interrupted));
+    assert_eq!(
+        r.the_execution(u.execution_id).1,
+        Some(OutcomeKind::Interrupted)
+    );
 }
 
 #[test]
 fn revocation_list_poisoned_between_authorize_and_spawn_fails_closed() {
     let dir = TempDir::new("rev-prespawn-poison");
     let exec = Arc::new(HeldExecutor::default());
-    let r = rig(
-        dir.path(),
-        &exec,
-        1,
-        Some(Box::new(poison_revocations)),
-    );
+    let r = rig(dir.path(), &exec, 1, Some(Box::new(poison_revocations)));
     let u = unsuccessful(r.admission.process(&r.envelopes[0]));
-    assert_eq!(exec.runs(), 0, "an unreadable revocation list is not a pass");
-    assert_eq!(r.the_execution(u.execution_id).1, Some(OutcomeKind::Interrupted));
+    assert_eq!(
+        exec.runs(),
+        0,
+        "an unreadable revocation list is not a pass"
+    );
+    assert_eq!(
+        r.the_execution(u.execution_id).1,
+        Some(OutcomeKind::Interrupted)
+    );
 }
 
 #[test]
@@ -326,7 +359,9 @@ fn revocation_list_poisoned_before_authorize_refuses_at_authorization() {
             assert_eq!(f.stage, stack_admission::Stage::Authorization);
             assert_eq!(
                 f.reason,
-                stack_admission::RefusalReason::Authorization(stack_authority::AuthzError::TrustUnavailable)
+                stack_admission::RefusalReason::Authorization(
+                    stack_authority::AuthzError::TrustUnavailable
+                )
             );
         }
         other => panic!("expected a refusal, got {other:?}"),
@@ -337,7 +372,9 @@ fn revocation_list_poisoned_before_authorize_refuses_at_authorization() {
 fn poison_revocations(a: &Admission) {
     // A panic inside the closure poisons the lock, as a crashed writer would.
     let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _ = a.authority().with_revocations(|_| panic!("poison the revocation list"));
+        let _ = a
+            .authority()
+            .with_revocations(|_| panic!("poison the revocation list"));
     }));
     assert!(r.is_err());
 }
@@ -362,7 +399,10 @@ fn revoked_while_running_requests_termination_and_the_run_is_non_success() {
     let u = unsuccessful(run.join().unwrap());
     assert_eq!(u.outcome, stack_receipt::Outcome::Terminated { signal: 15 });
     assert_eq!(exec.cancelled_runs.load(Ordering::SeqCst), 1);
-    assert_eq!(r.the_execution(u.execution_id), (Some(ReceiptStage::Terminal), Some(OutcomeKind::Terminated)));
+    assert_eq!(
+        r.the_execution(u.execution_id),
+        (Some(ReceiptStage::Terminal), Some(OutcomeKind::Terminated))
+    );
     assert_eq!(r.admission.in_flight(), 0);
 }
 
@@ -374,9 +414,15 @@ fn issuer_key_revoked_while_running_requests_termination() {
     let run = r.process_in_thread(0);
     exec.wait_for_runs(1);
     let id = issuer_public_key(ISSUER).key_id();
-    r.admission.authority().with_trust(|t| assert!(t.revoke(&id))).unwrap();
+    r.admission
+        .authority()
+        .with_trust(|t| assert!(t.revoke(&id)))
+        .unwrap();
     let u = unsuccessful(run.join().unwrap());
-    assert!(matches!(u.outcome, stack_receipt::Outcome::Terminated { .. }));
+    assert!(matches!(
+        u.outcome,
+        stack_receipt::Outcome::Terminated { .. }
+    ));
 }
 
 #[test]
@@ -398,7 +444,10 @@ fn only_the_affected_capability_is_stopped_an_unrelated_run_completes() {
 
     revoke_id(&r.admission, &r.cap_ids[0]);
     let u = unsuccessful(victim.join().unwrap());
-    assert!(matches!(u.outcome, stack_receipt::Outcome::Terminated { .. }));
+    assert!(matches!(
+        u.outcome,
+        stack_receipt::Outcome::Terminated { .. }
+    ));
 
     // The other run is still held, and it finishes normally when released.
     assert_eq!(r.admission.in_flight(), 1);
@@ -424,7 +473,10 @@ fn an_unreadable_revocation_list_while_running_stops_the_run_on_enforce() {
     // The explicit re-check fails closed.
     assert_eq!(r.admission.enforce_revocations(), 1);
     let u = unsuccessful(run.join().unwrap());
-    assert!(matches!(u.outcome, stack_receipt::Outcome::Terminated { .. }));
+    assert!(matches!(
+        u.outcome,
+        stack_receipt::Outcome::Terminated { .. }
+    ));
 }
 
 #[test]
@@ -435,7 +487,12 @@ fn an_executor_without_the_hook_runs_to_its_real_outcome() {
     #[derive(Debug)]
     struct NoHook(Arc<HeldExecutor>);
     impl Executor for NoHook {
-        fn run(&self, k: WorkerKind, l: &ExecutionLimits, a: &[u8]) -> Result<RunReport, ExecutorError> {
+        fn run(
+            &self,
+            k: WorkerKind,
+            l: &ExecutionLimits,
+            a: &[u8],
+        ) -> Result<RunReport, ExecutorError> {
             self.0.runs.fetch_add(1, Ordering::SeqCst);
             while !self.0.state.lock().unwrap().released {
                 std::thread::sleep(Duration::from_millis(2));
@@ -451,13 +508,17 @@ fn an_executor_without_the_hook_runs_to_its_real_outcome() {
     let mut r = rig(dir.path(), &exec, 1, None);
     // Swap in the executor that keeps the default hook.
     let admission = Arc::try_unwrap(r.admission).expect("sole owner");
-    r.admission = Arc::new(admission.with_cancellable_executor(Box::new(NoHook(Arc::clone(&exec)))));
+    r.admission =
+        Arc::new(admission.with_cancellable_executor(Box::new(NoHook(Arc::clone(&exec)))));
     let run = r.process_in_thread(0);
     exec.wait_for_runs(1);
     revoke_id(&r.admission, &r.cap_ids[0]);
     std::thread::sleep(Duration::from_millis(30));
     exec.release();
-    assert!(run.join().unwrap().is_success(), "documented limitation: the worker was not stopped");
+    assert!(
+        run.join().unwrap().is_success(),
+        "documented limitation: the worker was not stopped"
+    );
 }
 
 #[test]

@@ -1,8 +1,8 @@
 //! The issuance log (R-16): an append-only record of every capability issued,
 //! separate from the kernel's receipt log.
 
-use std::fmt;
 use std::collections::{HashMap, HashSet};
+use std::fmt;
 use std::fs::{File, Metadata, OpenOptions, TryLockError};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
@@ -140,7 +140,9 @@ pub struct ResetRecord {
 
 impl ResetRecord {
     fn valid(&self) -> bool {
-        let text = |s: &str, max: usize| !s.is_empty() && s.len() <= max && !s.chars().any(char::is_control);
+        let text = |s: &str, max: usize| {
+            !s.is_empty() && s.len() <= max && !s.chars().any(char::is_control)
+        };
         is_lower_hex_64(&self.decision_root) && text(&self.operator, 128) && text(&self.reason, 512)
     }
 
@@ -238,7 +240,10 @@ struct Tally {
 
 impl Tally {
     fn issue(&mut self, root: &str, subject: &str) {
-        let entry = self.roots.entry(root.to_owned()).or_insert_with(|| (0, subject.to_owned()));
+        let entry = self
+            .roots
+            .entry(root.to_owned())
+            .or_insert_with(|| (0, subject.to_owned()));
         entry.0 = entry.0.saturating_add(1);
         let s = self.subjects.entry(subject.to_owned()).or_insert(0);
         *s = s.saturating_add(1);
@@ -250,7 +255,10 @@ impl Tally {
     }
 
     fn reset(&mut self, root: &str) -> Option<u32> {
-        let (n, subject) = self.roots.get_mut(root).map(|(n, s)| (std::mem::take(n), s.clone()))?;
+        let (n, subject) = self
+            .roots
+            .get_mut(root)
+            .map(|(n, s)| (std::mem::take(n), s.clone()))?;
         if n == 0 {
             return None;
         }
@@ -313,24 +321,35 @@ fn count_into(reader: impl Read, tally: &mut Tally, name: &str) -> Result<(), Lo
         n += 1;
         if buf.last() != Some(&b'\n') {
             return Err(if buf.len() > MAX_RECORD_LINE_BYTES {
-                bad(format!("line {n} is longer than {MAX_RECORD_LINE_BYTES} bytes"))
+                bad(format!(
+                    "line {n} is longer than {MAX_RECORD_LINE_BYTES} bytes"
+                ))
             } else {
-                bad(format!("line {n} is unterminated (torn write); repair the log first"))
+                bad(format!(
+                    "line {n} is unterminated (torn write); repair the log first"
+                ))
             });
         }
         buf.pop();
-        let line = std::str::from_utf8(&buf).map_err(|_| bad(format!("line {n} is not valid UTF-8")))?;
-        let value: serde_json::Value =
-            serde_json::from_str(line).map_err(|_| bad(format!("line {n} is not an issuance record")))?;
+        let line =
+            std::str::from_utf8(&buf).map_err(|_| bad(format!("line {n} is not valid UTF-8")))?;
+        let value: serde_json::Value = serde_json::from_str(line)
+            .map_err(|_| bad(format!("line {n} is not an issuance record")))?;
         let text = |key: &str| value.get(key).and_then(serde_json::Value::as_str);
         let hex64 = |key: &str| text(key).filter(|r| is_lower_hex_64(r));
         if value.get("reset").is_some() {
             let ok = value.get("reset") == Some(&serde_json::Value::Bool(true))
                 && text("operator").is_some()
                 && text("reason").is_some()
-                && value.get("reset_at_ms").is_some_and(serde_json::Value::is_u64);
-            let root = hex64("decision_root").filter(|_| ok).ok_or_else(|| bad(format!("line {n} is not a reset record")))?;
-            tally.reset(root).ok_or_else(|| bad(format!("line {n} resets a decision that has no issuances")))?;
+                && value
+                    .get("reset_at_ms")
+                    .is_some_and(serde_json::Value::is_u64);
+            let root = hex64("decision_root")
+                .filter(|_| ok)
+                .ok_or_else(|| bad(format!("line {n} is not a reset record")))?;
+            tally
+                .reset(root)
+                .ok_or_else(|| bad(format!("line {n} resets a decision that has no issuances")))?;
             continue;
         }
         let (root, subject) = hex64("decision_root")
@@ -347,7 +366,9 @@ fn unavailable(e: std::io::Error) -> LogError {
 
 fn lock_error(e: TryLockError, what: &str) -> LogError {
     match e {
-        TryLockError::WouldBlock => LogError::Unavailable(format!("{what} is in use by another handle or process")),
+        TryLockError::WouldBlock => {
+            LogError::Unavailable(format!("{what} is in use by another handle or process"))
+        }
         TryLockError::Error(e) => unavailable(e),
     }
 }
@@ -372,11 +393,15 @@ impl FileIssuanceLog {
             let f = File::open(segment).map_err(unavailable)?;
             let meta = f.metadata().map_err(unavailable)?;
             if !meta.is_file() {
-                return Err(LogError::Unavailable(format!("{name}: a history segment must be a regular file")));
+                return Err(LogError::Unavailable(format!(
+                    "{name}: a history segment must be a regular file"
+                )));
             }
             if let Some(id) = ident(&meta) {
                 if !seen.insert(id) {
-                    return Err(LogError::Unavailable(format!("{name}: listed twice (or the same file as another segment)")));
+                    return Err(LogError::Unavailable(format!(
+                        "{name}: listed twice (or the same file as another segment)"
+                    )));
                 }
             }
             f.try_lock_shared().map_err(|e| lock_error(e, &name))?;
@@ -393,7 +418,9 @@ impl FileIssuanceLog {
             #[cfg(not(unix))]
             let special = false;
             if meta.file_type().is_symlink() || special {
-                return Err(LogError::Unavailable("the log path is a symlink, FIFO or socket".into()));
+                return Err(LogError::Unavailable(
+                    "the log path is a symlink, FIFO or socket".into(),
+                ));
             }
         }
         let mut options = OpenOptions::new();
@@ -408,7 +435,9 @@ impl FileIssuanceLog {
         let meta = file.metadata().map_err(unavailable)?;
         let id = ident(&meta);
         if id.is_some_and(|id| seen.contains(&id)) {
-            return Err(LogError::Unavailable("the live log is also listed as a history segment".into()));
+            return Err(LogError::Unavailable(
+                "the live log is also listed as a history segment".into(),
+            ));
         }
         // The same handle is read and then appended to, so the file counted is the file written.
         count_into(&file, &mut tally, &path.display().to_string())?;
@@ -431,19 +460,26 @@ impl FileInner {
     fn ready(&mut self) -> Result<(), LogError> {
         // Checked under the lock, so a thread that was waiting cannot write after another failed.
         if self.failed {
-            return Err(LogError::Unavailable("an earlier write failed; reopen after repairing the log".into()));
+            return Err(LogError::Unavailable(
+                "an earlier write failed; reopen after repairing the log".into(),
+            ));
         }
         if self.pid != std::process::id() {
             self.failed = true;
-            return Err(LogError::Unavailable("the log handle is being used by a forked process".into()));
+            return Err(LogError::Unavailable(
+                "the log handle is being used by a forked process".into(),
+            ));
         }
         #[cfg(unix)]
         {
             use std::os::unix::fs::MetadataExt;
-            let same = std::fs::metadata(&self.path).is_ok_and(|m| ident(&m) == self.ident && m.nlink() > 0);
+            let same = std::fs::metadata(&self.path)
+                .is_ok_and(|m| ident(&m) == self.ident && m.nlink() > 0);
             if !same {
                 self.failed = true;
-                return Err(LogError::Unavailable("the log file was renamed, replaced or removed while open".into()));
+                return Err(LogError::Unavailable(
+                    "the log file was renamed, replaced or removed while open".into(),
+                ));
             }
         }
         Ok(())
@@ -451,7 +487,11 @@ impl FileInner {
 
     fn write_line(&mut self, mut line: String) -> Result<(), LogError> {
         line.push('\n');
-        if let Err(e) = self.file.write_all(line.as_bytes()).and_then(|()| self.file.sync_all()) {
+        if let Err(e) = self
+            .file
+            .write_all(line.as_bytes())
+            .and_then(|()| self.file.sync_all())
+        {
             self.failed = true;
             return Err(LogError::Unavailable(e.to_string()));
         }
@@ -465,12 +505,20 @@ impl IssuanceLog for FileIssuanceLog {
     }
 
     fn usage(&self, decision_root: &str, subject_digest: &str) -> Result<Usage, LogError> {
-        let inner = self.inner.lock().map_err(|_| LogError::Unavailable("log lock poisoned".into()))?;
+        let inner = self
+            .inner
+            .lock()
+            .map_err(|_| LogError::Unavailable("log lock poisoned".into()))?;
         let known = inner.tally.roots.get(decision_root);
         Ok(Usage {
             decision: known.map_or(0, |(n, _)| *n),
             decision_known: known.is_some(),
-            subject: inner.tally.subjects.get(subject_digest).copied().unwrap_or(0),
+            subject: inner
+                .tally
+                .subjects
+                .get(subject_digest)
+                .copied()
+                .unwrap_or(0),
             distinct_decisions: u32::try_from(inner.tally.roots.len()).unwrap_or(u32::MAX),
         })
     }
@@ -478,23 +526,44 @@ impl IssuanceLog for FileIssuanceLog {
     fn append(&self, record: &IssuanceRecord, limits: &AppendLimits) -> Result<(), LogError> {
         // Refuse a record `open` would refuse, before anything is written.
         let line = record.to_json_line();
-        if !is_lower_hex_64(&record.decision_root) || !is_lower_hex_64(&record.subject_digest) || line.len() > MAX_RECORD_LINE_BYTES {
-            return Err(LogError::Unavailable("the record would not be readable when the log is reopened".into()));
+        if !is_lower_hex_64(&record.decision_root)
+            || !is_lower_hex_64(&record.subject_digest)
+            || line.len() > MAX_RECORD_LINE_BYTES
+        {
+            return Err(LogError::Unavailable(
+                "the record would not be readable when the log is reopened".into(),
+            ));
         }
-        let mut inner = self.inner.lock().map_err(|_| LogError::Unavailable("log lock poisoned".into()))?;
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| LogError::Unavailable("log lock poisoned".into()))?;
         inner.ready()?;
-        let known = inner.tally.roots.get(&record.decision_root).map(|(n, _)| *n);
+        let known = inner
+            .tally
+            .roots
+            .get(&record.decision_root)
+            .map(|(n, _)| *n);
         if known.unwrap_or(0) >= limits.per_decision {
             return Err(LogError::DecisionLimit);
         }
-        if inner.tally.subjects.get(&record.subject_digest).copied().unwrap_or(0) >= limits.per_subject {
+        if inner
+            .tally
+            .subjects
+            .get(&record.subject_digest)
+            .copied()
+            .unwrap_or(0)
+            >= limits.per_subject
+        {
             return Err(LogError::SubjectLimit);
         }
         if known.is_none() && inner.tally.roots.len() >= limits.distinct_decisions as usize {
             return Err(LogError::DistinctDecisionsLimit);
         }
         inner.write_line(line)?;
-        inner.tally.issue(&record.decision_root, &record.subject_digest);
+        inner
+            .tally
+            .issue(&record.decision_root, &record.subject_digest);
         Ok(())
     }
 
@@ -502,13 +571,19 @@ impl IssuanceLog for FileIssuanceLog {
         if !reset.valid() {
             return Err(LogError::BadReset);
         }
-        let mut inner = self.inner.lock().map_err(|_| LogError::Unavailable("log lock poisoned".into()))?;
+        let mut inner = self
+            .inner
+            .lock()
+            .map_err(|_| LogError::Unavailable("log lock poisoned".into()))?;
         inner.ready()?;
         if inner.tally.resettable(&reset.decision_root).is_none() {
             return Err(LogError::NothingToReset);
         }
         inner.write_line(reset.to_json_line())?;
-        inner.tally.reset(&reset.decision_root).ok_or(LogError::NothingToReset)
+        inner
+            .tally
+            .reset(&reset.decision_root)
+            .ok_or(LogError::NothingToReset)
     }
 }
 
@@ -517,7 +592,11 @@ mod tests {
     use super::*;
 
     fn limits(n: u32) -> AppendLimits {
-        AppendLimits { per_decision: n, per_subject: 1000, distinct_decisions: 1000 }
+        AppendLimits {
+            per_decision: n,
+            per_subject: 1000,
+            distinct_decisions: 1000,
+        }
     }
 
     #[test]

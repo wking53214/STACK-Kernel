@@ -8,8 +8,8 @@ use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 use stack_bumpers::{
-    Bumper, BumperConfig, EnumSpec, GateOutcome, NumericSpec, ParamSpec, ParamValue, StringSpec, TrimPolicy,
-    TripReason, UnitScale, VariantSpec,
+    Bumper, BumperConfig, EnumSpec, GateOutcome, NumericSpec, ParamSpec, ParamValue, StringSpec,
+    TrimPolicy, TripReason, UnitScale, VariantSpec,
 };
 
 /// Four sorted finite bounds.
@@ -42,7 +42,8 @@ fn one(v: ParamValue) -> BTreeMap<String, ParamValue> {
 }
 
 fn out(b: &Bumper, v: ParamValue) -> Result<f64, stack_bumpers::Rejection> {
-    b.normalize(&one(v)).map(|n| n.get("x").unwrap().as_f64().unwrap())
+    b.normalize(&one(v))
+        .map(|n| n.get("x").unwrap().as_f64().unwrap())
 }
 
 /// Any f64 at all, weighted toward the awkward classes.

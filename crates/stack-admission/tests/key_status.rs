@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex};
 
 use common::*;
 use stack_admission::{BuildError, RefusalReason, Stage};
-use stack_authority::{AuthzError, ConfigError, KeyId, KeyStatus, KeyStatusSource, MAX_KEY_STATUS_AGE_MS};
+use stack_authority::{
+    AuthzError, ConfigError, KeyId, KeyStatus, KeyStatusSource, MAX_KEY_STATUS_AGE_MS,
+};
 
 const HOUR: u64 = 3_600_000;
 
@@ -25,7 +27,11 @@ struct Switch {
 
 impl Switch {
     fn saying(answer: KeyStatus) -> Self {
-        Self { answer: Arc::new(Mutex::new(answer)), asked: Arc::new(AtomicUsize::new(0)), flip_after: Arc::new(Mutex::new(None)) }
+        Self {
+            answer: Arc::new(Mutex::new(answer)),
+            asked: Arc::new(AtomicUsize::new(0)),
+            flip_after: Arc::new(Mutex::new(None)),
+        }
     }
     fn asked(&self) -> usize {
         self.asked.load(Ordering::SeqCst)
@@ -68,10 +74,19 @@ fn the_kernel_will_not_start_with_an_age_limit_of_zero_or_over_a_day() {
             .build()
             .err()
             .unwrap_or_else(|| panic!("a limit of {ms} ms must refuse to start"));
-        assert_eq!(err, BuildError::Authority(ConfigError::KeyStatusAgeOutOfRange));
+        assert_eq!(
+            err,
+            BuildError::Authority(ConfigError::KeyStatusAgeOutOfRange)
+        );
     }
     let dir = TempDir::new("ks-age-ok");
-    assert!(Builder::new(dir.path()).key_status(Box::new(Switch::saying(KeyStatus::Unknown)), MAX_KEY_STATUS_AGE_MS).build().is_ok());
+    assert!(Builder::new(dir.path())
+        .key_status(
+            Box::new(Switch::saying(KeyStatus::Unknown)),
+            MAX_KEY_STATUS_AGE_MS
+        )
+        .build()
+        .is_ok());
 }
 
 #[test]
@@ -79,24 +94,38 @@ fn an_allowed_key_runs_and_the_source_was_asked() {
     let dir = TempDir::new("ks-allowed");
     let sw = Switch::saying(KeyStatus::Allowed { as_of_ms: T0 });
     // as_of is the harness's start time; the kernel clock moves a little after start, well inside an hour.
-    let h = Builder::new(dir.path()).key_status(Box::new(sw.clone()), HOUR).start();
+    let h = Builder::new(dir.path())
+        .key_status(Box::new(sw.clone()), HOUR)
+        .start();
     let r = h.process(honest(&h));
     assert!(r.is_success(), "{r:?}");
     assert_eq!(h.runs(), 1);
-    assert!(sw.asked() >= 2, "asked at authorization and again right before the worker starts: {}", sw.asked());
+    assert!(
+        sw.asked() >= 2,
+        "asked at authorization and again right before the worker starts: {}",
+        sw.asked()
+    );
 }
 
 #[test]
 fn a_key_the_source_revoked_is_refused_though_the_kernels_trust_set_holds_it() {
     let dir = TempDir::new("ks-revoked");
     let sw = Switch::saying(KeyStatus::Revoked);
-    let h = Builder::new(dir.path()).key_status(Box::new(sw), HOUR).start();
+    let h = Builder::new(dir.path())
+        .key_status(Box::new(sw), HOUR)
+        .start();
     // The kernel's own trust set still trusts the fixture issuer's key.
     let id = issuer_public_key(ISSUER).key_id();
-    h.admission.authority().with_trust(|t| assert!(t.get(&id).is_some())).unwrap();
+    h.admission
+        .authority()
+        .with_trust(|t| assert!(t.get(&id).is_some()))
+        .unwrap();
     let r = h.refusal(honest(&h));
     assert_eq!(r.stage, Stage::Authorization);
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::KeyStatusRevoked));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::KeyStatusRevoked)
+    );
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 0, "nothing ran");
 }
@@ -105,19 +134,31 @@ fn a_key_the_source_revoked_is_refused_though_the_kernels_trust_set_holds_it() {
 fn a_source_whose_knowledge_is_too_old_refuses_every_capability() {
     let dir = TempDir::new("ks-stale");
     // Knowledge from a day before the kernel's clock, against a one hour limit.
-    let sw = Switch::saying(KeyStatus::Allowed { as_of_ms: T0 - 24 * HOUR });
-    let h = Builder::new(dir.path()).key_status(Box::new(sw), HOUR).start();
+    let sw = Switch::saying(KeyStatus::Allowed {
+        as_of_ms: T0 - 24 * HOUR,
+    });
+    let h = Builder::new(dir.path())
+        .key_status(Box::new(sw), HOUR)
+        .start();
     let r = h.refusal(honest(&h));
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::KeyStatusStale));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::KeyStatusStale)
+    );
     assert_eq!(h.runs(), 0);
 }
 
 #[test]
 fn a_source_that_cannot_answer_stops_the_kernel_running_anything() {
     let dir = TempDir::new("ks-unavailable");
-    let h = Builder::new(dir.path()).key_status(Box::new(Switch::saying(KeyStatus::Unavailable)), HOUR).start();
+    let h = Builder::new(dir.path())
+        .key_status(Box::new(Switch::saying(KeyStatus::Unavailable)), HOUR)
+        .start();
     let r = h.refusal(honest(&h));
-    assert_eq!(r.reason, RefusalReason::Authorization(AuthzError::KeyStatusUnavailable));
+    assert_eq!(
+        r.reason,
+        RefusalReason::Authorization(AuthzError::KeyStatusUnavailable)
+    );
     assert_eq!(h.runs(), 0);
 }
 
@@ -127,7 +168,9 @@ fn a_key_revoked_after_authorization_but_before_the_worker_starts_never_runs() {
     let sw = Switch::saying(KeyStatus::Allowed { as_of_ms: T0 });
     // Allowed for the first question (authorization), revoked from the second (the re-check before spawn).
     *sw.flip_after.lock().unwrap() = Some((1, KeyStatus::Revoked));
-    let h = Builder::new(dir.path()).key_status(Box::new(sw.clone()), HOUR).start();
+    let h = Builder::new(dir.path())
+        .key_status(Box::new(sw.clone()), HOUR)
+        .start();
     let r = h.process(honest(&h));
     assert!(!r.is_success(), "{r:?}");
     assert_eq!(h.runs(), 0, "the worker was never started");

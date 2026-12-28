@@ -78,13 +78,25 @@ fn failure_burst_then_cooldown_then_recovery() {
     for _ in 0..3 {
         g.record_failure(b"attacker");
     }
-    assert!(is_admit(&g.admit(b"attacker")), "three failures are within the burst");
+    assert!(
+        is_admit(&g.admit(b"attacker")),
+        "three failures are within the burst"
+    );
     g.record_failure(b"attacker");
-    assert!(!is_admit(&g.admit(b"attacker")), "the fourth failure trips the cooldown");
+    assert!(
+        !is_admit(&g.admit(b"attacker")),
+        "the fourth failure trips the cooldown"
+    );
     clock.advance(Duration::from_secs(9));
-    assert!(!is_admit(&g.admit(b"attacker")), "still cooling at nine seconds");
+    assert!(
+        !is_admit(&g.admit(b"attacker")),
+        "still cooling at nine seconds"
+    );
     clock.advance(Duration::from_secs(2));
-    assert!(is_admit(&g.admit(b"attacker")), "cooldown over at eleven seconds");
+    assert!(
+        is_admit(&g.admit(b"attacker")),
+        "cooldown over at eleven seconds"
+    );
 }
 
 #[test]
@@ -100,7 +112,10 @@ fn refusals_do_not_extend_the_cooldown() {
     }
     // 50 refusals over 5 s, then 5.1 s more: 10.1 s after the trip, past the 10 s cooldown.
     clock.advance(Duration::from_millis(5_100));
-    assert!(is_admit(&g.admit(b"victim")), "cooldown ended on schedule despite refusals");
+    assert!(
+        is_admit(&g.admit(b"victim")),
+        "cooldown ended on schedule despite refusals"
+    );
 }
 
 #[test]
@@ -114,9 +129,15 @@ fn tokens_refill_with_time() {
     g.record_failure(b"s");
     clock.advance(Duration::from_millis(100));
     g.record_failure(b"s");
-    assert!(is_admit(&g.admit(b"s")), "one token regained in 100 ms, so no trip yet");
+    assert!(
+        is_admit(&g.admit(b"s")),
+        "one token regained in 100 ms, so no trip yet"
+    );
     g.record_failure(b"s");
-    assert!(!is_admit(&g.admit(b"s")), "no tokens left, so the next failure trips");
+    assert!(
+        !is_admit(&g.admit(b"s")),
+        "no tokens left, so the next failure trips"
+    );
 }
 
 #[test]

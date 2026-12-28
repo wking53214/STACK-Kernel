@@ -39,7 +39,10 @@ fn phase_assignment_is_deterministic() {
     // {a: 5, b: 1, c: 1} this is the sequence nginx documents: a a b a c a a.
     let owners: Vec<usize> = a.phase_table().owners().iter().map(|l| l.index()).collect();
     assert_eq!(owners, vec![0, 0, 1, 0, 2, 0, 0]);
-    assert_eq!(a.phase_table().phases_of(LaneId::new(0)).unwrap(), &[0, 1, 3, 5, 6]);
+    assert_eq!(
+        a.phase_table().phases_of(LaneId::new(0)).unwrap(),
+        &[0, 1, 3, 5, 6]
+    );
 
     // Same arrivals on the same clock give the same dispatch sequence.
     let run = || {
@@ -51,7 +54,12 @@ fn phase_assignment_is_deterministic() {
             let _ = c.admit(lane, u32::try_from(step).unwrap());
             clock.set((step + 1) * PHASE);
             for d in c.poll().unwrap() {
-                out.push((d.ticket.id().get(), d.ticket.lane().index(), d.ticket.dispatched_at(), d.payload));
+                out.push((
+                    d.ticket.id().get(),
+                    d.ticket.lane().index(),
+                    d.ticket.dispatched_at(),
+                    d.payload,
+                ));
             }
         }
         out
@@ -239,7 +247,11 @@ fn queues_never_exceed_caps_and_full_queue_is_retry_with_next_phase_start() {
                     let ra = trip.retry_after().unwrap();
                     assert!(ra > now);
                     assert_eq!(ra % PHASE, 0, "retry_after is a phase start");
-                    assert_eq!(c.owner_at(ra), Some(lane), "retry_after is the lane's phase");
+                    assert_eq!(
+                        c.owner_at(ra),
+                        Some(lane),
+                        "retry_after is the lane's phase"
+                    );
                     // And it is the first such phase after the current one.
                     let mut p = now / PHASE + 1;
                     while c.owner_at(p * PHASE) != Some(lane) {
@@ -261,7 +273,10 @@ fn release_times_always_land_on_epoch_boundaries() {
     let epoch = c.timing().epoch_len();
     assert_eq!(epoch, 4 * PHASE);
     // Pure function, including completions exactly on a boundary.
-    for completed in (0..20 * epoch).step_by(97).chain([0, epoch, 2 * epoch, 2 * epoch - 1]) {
+    for completed in (0..20 * epoch)
+        .step_by(97)
+        .chain([0, epoch, 2 * epoch, 2 * epoch - 1])
+    {
         let r = c.timing().release_at(completed).unwrap();
         assert!(c.timing().is_epoch_boundary(r));
         assert!(r > completed && r - completed <= epoch);
@@ -319,8 +334,14 @@ fn green_wave_schedule_is_consistent_across_stages() {
             for (i, slot) in sched.iter().enumerate() {
                 assert_eq!(slot.stage, i);
                 assert_eq!(slot.abs_phase, dp + u64::from(offsets[i]));
-                assert_eq!(u64::from(slot.phase_in_epoch), (dp % p + u64::from(offsets[i])) % p);
-                assert_eq!(slot.due_at - dispatch_phase_start, u64::from(offsets[i]) * PHASE);
+                assert_eq!(
+                    u64::from(slot.phase_in_epoch),
+                    (dp % p + u64::from(offsets[i])) % p
+                );
+                assert_eq!(
+                    slot.due_at - dispatch_phase_start,
+                    u64::from(offsets[i]) * PHASE
+                );
                 assert_eq!(*slot, c.green_wave().slot(dp, i).unwrap());
                 if i > 0 {
                     let prev = sched[i - 1];
@@ -435,7 +456,10 @@ fn trip_display_names_op_reason_outcome_and_resolution() {
     c.admit(LaneId::new(0), 1).unwrap();
     let r = c.admit(LaneId::new(0), 2).unwrap_err();
     let text = r.trip.to_string();
-    assert_eq!(text, "stack-greenwave admit refused: queue_full (retry, reject)");
+    assert_eq!(
+        text,
+        "stack-greenwave admit refused: queue_full (retry, reject)"
+    );
     // Debug of a refusal does not print the payload.
     let dbg = format!("{r:?}");
     assert!(!dbg.contains("payload"));

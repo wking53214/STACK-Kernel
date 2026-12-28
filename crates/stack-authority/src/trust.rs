@@ -40,7 +40,10 @@ use std::fmt;
 use ed25519_dalek::{Signature, VerifyingKey};
 use sha2::{Digest, Sha256};
 
-use crate::capability::{CapabilityDigest, Field, ParseError, SignedCapability, KEY_ID_BYTES, MAX_ID_BYTES, SIGNATURE_BYTES};
+use crate::capability::{
+    CapabilityDigest, Field, ParseError, SignedCapability, KEY_ID_BYTES, MAX_ID_BYTES,
+    SIGNATURE_BYTES,
+};
 use crate::digest::decode_hex_lower;
 use crate::scope::is_control;
 
@@ -114,9 +117,15 @@ impl PublicKey {
     /// Strict Ed25519 verification of `signature` over `message`: refuses
     /// non-canonical scalars and small-order `R` or `A`, so a signature
     /// has one accepted encoding and a weak key cannot verify a forgery.
-    pub fn verify_strict(&self, message: &[u8], signature: &[u8; SIGNATURE_BYTES]) -> Result<(), BadSignature> {
+    pub fn verify_strict(
+        &self,
+        message: &[u8],
+        signature: &[u8; SIGNATURE_BYTES],
+    ) -> Result<(), BadSignature> {
         let sig = Signature::from_bytes(signature);
-        self.key.verify_strict(message, &sig).map_err(|_| BadSignature)
+        self.key
+            .verify_strict(message, &sig)
+            .map_err(|_| BadSignature)
     }
 }
 
@@ -223,10 +232,14 @@ impl TrustAnchor {
         not_after_ms: u64,
     ) -> Result<Self, TrustError> {
         if issuer_id.is_empty() || issuer_id.len() > MAX_ID_BYTES {
-            return Err(TrustError::BadIssuerId(ParseError::LengthOutOfBounds(Field::IssuerId)));
+            return Err(TrustError::BadIssuerId(ParseError::LengthOutOfBounds(
+                Field::IssuerId,
+            )));
         }
         if issuer_id.chars().any(is_control) {
-            return Err(TrustError::BadIssuerId(ParseError::ControlCharacter(Field::IssuerId)));
+            return Err(TrustError::BadIssuerId(ParseError::ControlCharacter(
+                Field::IssuerId,
+            )));
         }
         if not_after_ms <= not_before_ms {
             return Err(TrustError::WindowInverted);
@@ -284,7 +297,8 @@ impl TrustAnchor {
         if signed.key_id() != self.key_id.as_bytes() {
             return Err(BadSignature);
         }
-        self.public_key.verify_strict(signed.signed_region(), signed.signature())
+        self.public_key
+            .verify_strict(signed.signed_region(), signed.signature())
     }
 }
 
@@ -360,7 +374,9 @@ impl TrustSet {
             return Err(TrustError::Duplicate);
         }
         if self.anchors.len() >= self.max_anchors {
-            return Err(TrustError::Full { max: self.max_anchors });
+            return Err(TrustError::Full {
+                max: self.max_anchors,
+            });
         }
         if let Some(max_ms) = self.max_window_ms {
             let window_ms = anchor.not_after_ms - anchor.not_before_ms; // TrustAnchor::new keeps not_after > not_before
@@ -434,7 +450,12 @@ impl TrustSet {
     /// The one anchor for `(issuer_id, key_id)` that is an issuer key,
     /// active and in its window at `now`, or why there is none. Checked
     /// in that order: identity, then status, then window.
-    pub fn resolve(&self, issuer_id: &str, key_id: &KeyId, now: u64) -> Result<&TrustAnchor, ResolveError> {
+    pub fn resolve(
+        &self,
+        issuer_id: &str,
+        key_id: &KeyId,
+        now: u64,
+    ) -> Result<&TrustAnchor, ResolveError> {
         if !self.knows_issuer(issuer_id) {
             return Err(ResolveError::UnknownIssuer);
         }

@@ -13,9 +13,9 @@ mod common;
 
 use common::*;
 use stack_receipt::{
-    canonical_bytes, decode_record, genesis_hash, verify_log_bytes, verify_receipt_chain, Check, DecodeError, Event,
-    Expectations, FindingCode, Limitation, NativeDigest, Record, SignedRecord, State, UseEvidence, Verification,
-    DOMAIN_TAG, DOMAIN_TAG_V2,
+    canonical_bytes, decode_record, genesis_hash, verify_log_bytes, verify_receipt_chain, Check,
+    DecodeError, Event, Expectations, FindingCode, Limitation, NativeDigest, Record, SignedRecord,
+    State, UseEvidence, Verification, DOMAIN_TAG, DOMAIN_TAG_V2,
 };
 
 const V1_LOG: &[u8] = include_bytes!("fixtures/v1_log.bin");
@@ -69,7 +69,10 @@ fn the_additions_round_trip_under_the_v2_tag_and_without_them_the_bytes_are_v1()
         UseEvidence::NotProvided,
         UseEvidence::NonDurableMemory,
         durable(),
-        UseEvidence::NoNewRecord { position: 3, head: d(0x52) },
+        UseEvidence::NoNewRecord {
+            position: 3,
+            head: d(0x52),
+        },
     ] {
         let r = record(2, genesis_hash(), authorized_with_evidence(ev));
         let bytes = canonical_bytes(&r).unwrap();
@@ -89,14 +92,25 @@ fn the_additions_round_trip_under_the_v2_tag_and_without_them_the_bytes_are_v1()
 
 #[test]
 fn a_record_has_one_encoding_so_the_version_and_the_event_must_agree() {
-    let v2 = canonical_bytes(&record(2, genesis_hash(), authorized_with_evidence(durable()))).unwrap();
+    let v2 = canonical_bytes(&record(
+        2,
+        genesis_hash(),
+        authorized_with_evidence(durable()),
+    ))
+    .unwrap();
     let mut as_v1 = v2.clone();
     as_v1.splice(..DOMAIN_TAG.len(), DOMAIN_TAG.iter().copied());
-    assert!(matches!(decode_record(&as_v1), Err(DecodeError::BadTagByte("event", 7))));
+    assert!(matches!(
+        decode_record(&as_v1),
+        Err(DecodeError::BadTagByte("event", 7))
+    ));
     let v1 = canonical_bytes(&record(2, genesis_hash(), authorized())).unwrap();
     let mut as_v2 = v1.clone();
     as_v2.splice(..DOMAIN_TAG_V2.len(), DOMAIN_TAG_V2.iter().copied());
-    assert!(matches!(decode_record(&as_v2), Err(DecodeError::BadTagByte("event", 2))));
+    assert!(matches!(
+        decode_record(&as_v2),
+        Err(DecodeError::BadTagByte("event", 2))
+    ));
     // Truncating the addition is refused, not read as a v1 record.
     let cut = &v2[..v2.len() - 1];
     assert!(decode_record(cut).is_err());
@@ -106,9 +120,20 @@ fn a_record_has_one_encoding_so_the_version_and_the_event_must_agree() {
 fn a_v1_log_still_verifies_and_names_both_gaps_as_limitations() {
     let v = verify_log_bytes(V1_LOG, &baseline_trust(), &Expectations::default());
     assert_eq!(v.state, State::VerifiedWithLimitations, "{}", v.to_json());
-    assert!(v.findings.is_empty(), "a v1 receipt is not a failure: {:?}", v.findings);
-    for l in [Limitation::WorkerIdentityNotRecorded, Limitation::UseEvidenceNotRecorded] {
-        assert!(v.scope.not_checked.contains(&l), "{l:?} in {:?}", v.scope.not_checked);
+    assert!(
+        v.findings.is_empty(),
+        "a v1 receipt is not a failure: {:?}",
+        v.findings
+    );
+    for l in [
+        Limitation::WorkerIdentityNotRecorded,
+        Limitation::UseEvidenceNotRecorded,
+    ] {
+        assert!(
+            v.scope.not_checked.contains(&l),
+            "{l:?} in {:?}",
+            v.scope.not_checked
+        );
     }
     // And an expectation about the worker cannot fail a log that never claimed one.
     let image = d(0xff);
@@ -136,7 +161,11 @@ fn the_expected_worker_image_and_limits_verify_and_are_listed_as_checked() {
     };
     let v = verify_with(&chain, &exp);
     assert!(v.findings.is_empty(), "{}", v.to_json());
-    for c in [Check::WorkerImageMatchesExpected, Check::WorkerLimitsMatchExpected, Check::UseEvidenceWellFormed] {
+    for c in [
+        Check::WorkerImageMatchesExpected,
+        Check::WorkerLimitsMatchExpected,
+        Check::UseEvidenceWellFormed,
+    ] {
         assert!(v.scope.checked.contains(&c), "{c:?}");
     }
     let lim = limitations(&v);
@@ -192,11 +221,17 @@ fn limits_that_differ_from_the_expectation_are_a_finding_and_each_field_counts()
 fn no_expectation_is_a_limitation_and_an_insider_edit_of_the_image_is_caught_by_one() {
     let honest = sign_chain(v2_events(durable()));
     let v = verify_with(&honest, &Expectations::default());
-    assert!(limitations(&v).contains(&"worker_expectation_not_supplied"), "{}", v.to_json());
+    assert!(
+        limitations(&v).contains(&"worker_expectation_not_supplied"),
+        "{}",
+        v.to_json()
+    );
     // An insider who holds the receipt key swaps the image digest and re-signs:
     // the chain verifies, so only the auditor's own expectation can notice.
     let forged = insider(|rs| {
-        let Event::Attempted(a) = &mut rs[2].event else { panic!() };
+        let Event::Attempted(a) = &mut rs[2].event else {
+            panic!()
+        };
         a.worker.as_mut().unwrap().image_sha256 = d(0xdd);
     });
     let w = worker_binding();
@@ -204,8 +239,13 @@ fn no_expectation_is_a_limitation_and_an_insider_edit_of_the_image_is_caught_by_
         worker_image_sha256: Some(&w.image_sha256),
         ..Expectations::default()
     };
-    assert!(verify_with(&forged, &Expectations::default()).findings.is_empty());
-    assert!(has(&verify_with(&forged, &exp), &FindingCode::WorkerImageMismatch));
+    assert!(verify_with(&forged, &Expectations::default())
+        .findings
+        .is_empty());
+    assert!(has(
+        &verify_with(&forged, &exp),
+        &FindingCode::WorkerImageMismatch
+    ));
 }
 
 // ---------------------------------------------------------------------------
@@ -215,16 +255,31 @@ fn no_expectation_is_a_limitation_and_an_insider_edit_of_the_image_is_caught_by_
 #[test]
 fn use_evidence_that_is_absent_unprovided_or_non_durable_is_a_limitation_not_a_finding() {
     let cases = [
-        (UseEvidence::NotProvided, "use_evidence_not_provided_by_store"),
+        (
+            UseEvidence::NotProvided,
+            "use_evidence_not_provided_by_store",
+        ),
         (UseEvidence::NonDurableMemory, "use_evidence_non_durable"),
     ];
     for (ev, name) in cases {
         let v = verify_with(&sign_chain(v2_events(ev)), &Expectations::default());
         assert!(v.findings.is_empty(), "{ev:?}: {}", v.to_json());
-        assert!(limitations(&v).contains(&name), "{ev:?}: {:?}", limitations(&v));
+        assert!(
+            limitations(&v).contains(&name),
+            "{ev:?}: {:?}",
+            limitations(&v)
+        );
         assert!(!limitations(&v).contains(&"use_evidence_not_recorded"));
     }
-    let v1 = verify_with(&sign_chain(vec![proposed(), authorized(), attempted(), terminal(completed())]), &Expectations::default());
+    let v1 = verify_with(
+        &sign_chain(vec![
+            proposed(),
+            authorized(),
+            attempted(),
+            terminal(completed()),
+        ]),
+        &Expectations::default(),
+    );
     assert!(limitations(&v1).contains(&"use_evidence_not_recorded"));
 }
 
@@ -274,16 +329,33 @@ fn tampering_the_native_digest_is_caught_and_the_subject_digest_still_checks_out
     };
     let honest = insider(|_| {});
     let v = verify_with(&honest, &exp);
-    assert!(!has(&v, &FindingCode::NativeDigestMismatch) && !has(&v, &FindingCode::SubjectDigestMismatch), "{}", v.to_json());
-    assert!(!limitations(&v).contains(&"native_component_not_verified"), "checked, so no longer a limitation");
+    assert!(
+        !has(&v, &FindingCode::NativeDigestMismatch)
+            && !has(&v, &FindingCode::SubjectDigestMismatch),
+        "{}",
+        v.to_json()
+    );
+    assert!(
+        !limitations(&v).contains(&"native_component_not_verified"),
+        "checked, so no longer a limitation"
+    );
 
     let tampered = insider(|rs| {
-        let Event::Proposed(p) = &mut rs[0].event else { panic!() };
+        let Event::Proposed(p) = &mut rs[0].event else {
+            panic!()
+        };
         p.native_digest.as_mut().unwrap().digest = d(0xab);
     });
     let v = verify_with(&tampered, &exp);
-    assert!(has(&v, &FindingCode::NativeDigestMismatch), "{}", v.to_json());
-    assert!(!has(&v, &FindingCode::SubjectDigestMismatch), "the CNS digest is a different field");
+    assert!(
+        has(&v, &FindingCode::NativeDigestMismatch),
+        "{}",
+        v.to_json()
+    );
+    assert!(
+        !has(&v, &FindingCode::SubjectDigestMismatch),
+        "the CNS digest is a different field"
+    );
 }
 
 #[test]
@@ -299,16 +371,26 @@ fn tampering_the_cns_subject_digest_is_caught_and_the_native_digest_still_checks
         ..Expectations::default()
     };
     let tampered = insider(|rs| {
-        let Event::Proposed(p) = &mut rs[0].event else { panic!() };
+        let Event::Proposed(p) = &mut rs[0].event else {
+            panic!()
+        };
         p.subject.digest = d(0x01);
     });
     let v = verify_with(&tampered, &exp);
-    assert!(has(&v, &FindingCode::SubjectDigestMismatch), "{}", v.to_json());
-    assert!(!has(&v, &FindingCode::NativeDigestMismatch), "the native digest is a different field");
+    assert!(
+        has(&v, &FindingCode::SubjectDigestMismatch),
+        "{}",
+        v.to_json()
+    );
+    assert!(
+        !has(&v, &FindingCode::NativeDigestMismatch),
+        "the native digest is a different field"
+    );
 }
 
 #[test]
-fn a_native_label_that_differs_is_also_a_mismatch_and_without_an_expectation_it_stays_a_limitation() {
+fn a_native_label_that_differs_is_also_a_mismatch_and_without_an_expectation_it_stays_a_limitation()
+{
     let want = NativeDigest {
         label: "trident-mac-verified".into(),
         digest: d(0xaa),

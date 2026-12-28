@@ -205,7 +205,12 @@ impl fmt::Debug for CnsReceiptVerifier {
 impl CnsReceiptVerifier {
     /// A verifier pinning `keys`, refusing receipts that claim a life over `max_validity_ms`,
     /// and tolerating `skew_ms` of difference between CNS's clock and this one.
-    pub fn new(keys: Vec<AttesterKey>, max_validity_ms: u64, skew_ms: u64, clock: Box<dyn Clock>) -> Result<Self, ReceiptConfigError> {
+    pub fn new(
+        keys: Vec<AttesterKey>,
+        max_validity_ms: u64,
+        skew_ms: u64,
+        clock: Box<dyn Clock>,
+    ) -> Result<Self, ReceiptConfigError> {
         if keys.is_empty() {
             return Err(ReceiptConfigError::NoKeys);
         }
@@ -216,7 +221,11 @@ impl CnsReceiptVerifier {
             return Err(ReceiptConfigError::WindowInverted);
         }
         for (i, a) in keys.iter().enumerate() {
-            if keys.iter().skip(i + 1).any(|b| b.key.key_id() == a.key.key_id()) {
+            if keys
+                .iter()
+                .skip(i + 1)
+                .any(|b| b.key.key_id() == a.key.key_id())
+            {
                 return Err(ReceiptConfigError::DuplicateKey);
             }
         }
@@ -226,11 +235,21 @@ impl CnsReceiptVerifier {
         if skew_ms > MAX_SKEW_CEILING_MS {
             return Err(ReceiptConfigError::Skew);
         }
-        Ok(Self { keys, max_validity_ms, skew_ms, clock })
+        Ok(Self {
+            keys,
+            max_validity_ms,
+            skew_ms,
+            clock,
+        })
     }
 
     /// Checks `receipt` against the subject digest and decision root the issuer recomputed.
-    pub fn check(&self, subject_digest: &Digest32, decision_root: &Digest32, receipt: &[u8]) -> Result<(), ReceiptError> {
+    pub fn check(
+        &self,
+        subject_digest: &Digest32,
+        decision_root: &Digest32,
+        receipt: &[u8],
+    ) -> Result<(), ReceiptError> {
         if receipt.len() != RECEIPT_LEN {
             return Err(ReceiptError::BadLength);
         }
@@ -244,15 +263,23 @@ impl CnsReceiptVerifier {
         let (root, rest) = rest.split_at(32);
         let (issued, rest) = rest.split_at(8);
         let (expires, nonce) = rest.split_at(8);
-        let issued_at_ms = u64::from_be_bytes(issued.try_into().map_err(|_| ReceiptError::BadLength)?);
-        let expires_at_ms = u64::from_be_bytes(expires.try_into().map_err(|_| ReceiptError::BadLength)?);
-        let nonce: [u8; RECEIPT_NONCE_BYTES] = nonce.try_into().map_err(|_| ReceiptError::BadLength)?;
+        let issued_at_ms =
+            u64::from_be_bytes(issued.try_into().map_err(|_| ReceiptError::BadLength)?);
+        let expires_at_ms =
+            u64::from_be_bytes(expires.try_into().map_err(|_| ReceiptError::BadLength)?);
+        let nonce: [u8; RECEIPT_NONCE_BYTES] =
+            nonce.try_into().map_err(|_| ReceiptError::BadLength)?;
         let key_id: [u8; KEY_ID_BYTES] = key_id.try_into().map_err(|_| ReceiptError::BadLength)?;
-        let signature: [u8; SIGNATURE_BYTES] = signature.try_into().map_err(|_| ReceiptError::BadLength)?;
+        let signature: [u8; SIGNATURE_BYTES] =
+            signature.try_into().map_err(|_| ReceiptError::BadLength)?;
         let subject: [u8; 32] = subject.try_into().map_err(|_| ReceiptError::BadLength)?;
         let root: [u8; 32] = root.try_into().map_err(|_| ReceiptError::BadLength)?;
 
-        let pinned = self.keys.iter().find(|k| k.key.key_id() == KeyId::from_bytes(key_id)).ok_or(ReceiptError::UnknownKey)?;
+        let pinned = self
+            .keys
+            .iter()
+            .find(|k| k.key.key_id() == KeyId::from_bytes(key_id))
+            .ok_or(ReceiptError::UnknownKey)?;
         let fields = ReceiptFields {
             key_id: KeyId::from_bytes(key_id),
             subject_digest: Digest32::from_bytes(subject),
@@ -262,10 +289,16 @@ impl CnsReceiptVerifier {
             nonce,
         };
         // Nothing inside the receipt is believed until the signature verifies.
-        pinned.key.verify_strict(&fields.signed_bytes(), &signature).map_err(|_| ReceiptError::BadSignature)?;
+        pinned
+            .key
+            .verify_strict(&fields.signed_bytes(), &signature)
+            .map_err(|_| ReceiptError::BadSignature)?;
 
         let now = self.clock.now_unix_ms();
-        if now < pinned.not_before_ms || now > pinned.not_after_ms || issued_at_ms < pinned.not_before_ms {
+        if now < pinned.not_before_ms
+            || now > pinned.not_after_ms
+            || issued_at_ms < pinned.not_before_ms
+        {
             return Err(ReceiptError::KeyNotInWindow);
         }
         if !fields.subject_digest.ct_eq(subject_digest) {
@@ -291,7 +324,12 @@ impl CnsReceiptVerifier {
 impl DecisionVerifier for CnsReceiptVerifier {
     /// Refuses: this verifier needs a receipt, which `verify` is not given. Use
     /// [`Issuer::issue_with_receipt`](crate::Issuer::issue_with_receipt).
-    fn verify(&self, _: &Digest32, _: &stack_admission::DecisionClaim, _: &Digest32) -> Result<(), Refusal> {
+    fn verify(
+        &self,
+        _: &Digest32,
+        _: &stack_admission::DecisionClaim,
+        _: &Digest32,
+    ) -> Result<(), Refusal> {
         Err(Refusal(ReceiptError::Missing.to_string()))
     }
 
@@ -303,6 +341,7 @@ impl DecisionVerifier for CnsReceiptVerifier {
         receipt: Option<&[u8]>,
     ) -> Result<(), Refusal> {
         let receipt = receipt.ok_or_else(|| Refusal(ReceiptError::Missing.to_string()))?;
-        self.check(subject_digest, decision_root, receipt).map_err(|e| Refusal(e.to_string()))
+        self.check(subject_digest, decision_root, receipt)
+            .map_err(|e| Refusal(e.to_string()))
     }
 }
