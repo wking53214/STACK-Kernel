@@ -13,8 +13,9 @@
 //   fails open to "unlimited" and never stops running because the service is down.
 // - Reads are cached for `ttl`, so the hot path does not wait on the network.
 //
-// Plain HTTP only: the service has no TLS (see its THREAT_MODEL T10). Use loopback or a
-// trusted network, and a read-only credential.
+// Transport: `UnixSource` (the service's Unix socket, same machine, nothing on a network) is the one to
+// use. `HttpSource` is plain HTTP and will not send a token anywhere but loopback. This crate speaks no
+// TLS; for a service on another machine see GOVERNED_LIMITS.md, "Transport".
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -102,7 +103,9 @@ impl LimitSource for FileSource {
     }
 }
 
-/// `GET /boundaries/<id>` against the adjudication server, bearer token optional.
+/// `GET /boundaries/<id>` against the adjudication server over plain HTTP, bearer token optional. With a
+/// token set, an address that is not loopback is refused (counted in `source_errors`): the token and the
+/// limits would cross the network readable and changeable by anyone on the path (threat T10).
 pub struct HttpSource {
     pub host: String,
     pub port: u16,
@@ -114,47 +117,81 @@ const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
 
 impl LimitSource for HttpSource {
     fn fetch(&self, boundary_id: &str) -> Result<Option<serde_json::Value>, String> {
-        // The id is built from a sanitized agent key, but refuse anything that could alter
-        // the request line regardless of where the caller got it.
-        if !boundary_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-') {
-            return Err("unsafe boundary id".into());
-        }
-        let auth = match &self.token {
-            Some(t) if t.bytes().all(|b| b.is_ascii_graphic()) => format!("Authorization: Bearer {}\r\n", t),
-            Some(_) => return Err("unsafe token".into()),
-            None => String::new(),
-        };
+        let req = request(boundary_id, &self.host, self.token.as_deref())?;
         let addr = (self.host.as_str(), self.port)
             .to_socket_addrs()
             .map_err(|e| e.to_string())?
             .next()
             .ok_or("no address")?;
-        let mut stream = TcpStream::connect_timeout(&addr, self.timeout).map_err(|e| e.to_string())?;
+        if self.token.is_some() && !addr.ip().is_loopback() {
+            return Err("refusing to send a token over plain HTTP to an address that is not loopback".into());
+        }
+        let stream = TcpStream::connect_timeout(&addr, self.timeout).map_err(|e| e.to_string())?;
         stream.set_read_timeout(Some(self.timeout)).map_err(|e| e.to_string())?;
         stream.set_write_timeout(Some(self.timeout)).map_err(|e| e.to_string())?;
-        let req = format!(
-            "GET /boundaries/{} HTTP/1.1\r\nHost: {}\r\n{}Connection: close\r\n\r\n",
-            boundary_id, self.host, auth
-        );
-        stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
-        let mut raw = Vec::new();
-        stream.take(MAX_RESPONSE_BYTES).read_to_end(&mut raw).map_err(|e| e.to_string())?;
-        let text = String::from_utf8_lossy(&raw);
-        let (head, body) = text.split_once("\r\n\r\n").ok_or("malformed response")?;
-        let status: u16 = head
-            .lines()
-            .next()
-            .and_then(|l| l.split_whitespace().nth(1))
-            .and_then(|s| s.parse().ok())
-            .ok_or("malformed status line")?;
-        match status {
-            200 => {
-                let doc: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
-                Ok(doc.get("limit").cloned())
-            }
-            404 => Ok(None),
-            other => Err(format!("http status {}", other)),
+        exchange(stream, &req)
+    }
+}
+
+/// `GET /boundaries/<id>` over the server's Unix socket (`ADJUDICATION_UNIX_SOCKET`). Nothing crosses a
+/// network, and the socket file's owner and mode decide who may connect. Whoever can create a file at
+/// `path` can pose as the service, so keep it in a directory only the service's user can write to.
+#[cfg(unix)]
+pub struct UnixSource {
+    pub path: std::path::PathBuf,
+    pub token: Option<String>,
+    pub timeout: Duration,
+}
+
+#[cfg(unix)]
+impl LimitSource for UnixSource {
+    fn fetch(&self, boundary_id: &str) -> Result<Option<serde_json::Value>, String> {
+        use socket2::{Domain, SockAddr, Socket, Type};
+        let req = request(boundary_id, "localhost", self.token.as_deref())?;
+        // std's UnixStream::connect has no timeout, and connecting to a hung server whose queue is full
+        // blocks for ever (with the limits lock held). On Linux a send timeout set first bounds it.
+        let socket = Socket::new(Domain::UNIX, Type::STREAM, None).map_err(|e| e.to_string())?;
+        socket.set_write_timeout(Some(self.timeout)).map_err(|e| e.to_string())?;
+        socket.set_read_timeout(Some(self.timeout)).map_err(|e| e.to_string())?;
+        let addr = SockAddr::unix(&self.path).map_err(|e| e.to_string())?;
+        socket.connect(&addr).map_err(|e| e.to_string())?;
+        exchange(socket, &req)
+    }
+}
+
+fn request(boundary_id: &str, host: &str, token: Option<&str>) -> Result<String, String> {
+    // The id is built from a sanitized agent key, but refuse anything that could alter
+    // the request line regardless of where the caller got it.
+    if !boundary_id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-') {
+        return Err("unsafe boundary id".into());
+    }
+    let auth = match token {
+        Some(t) if t.bytes().all(|b| b.is_ascii_graphic()) => format!("Authorization: Bearer {}\r\n", t),
+        Some(_) => return Err("unsafe token".into()),
+        None => String::new(),
+    };
+    Ok(format!("GET /boundaries/{} HTTP/1.1\r\nHost: {}\r\n{}Connection: close\r\n\r\n", boundary_id, host, auth))
+}
+
+fn exchange(mut stream: impl Read + Write, req: &str) -> Result<Option<serde_json::Value>, String> {
+    stream.write_all(req.as_bytes()).map_err(|e| e.to_string())?;
+    let mut raw = Vec::new();
+    stream.take(MAX_RESPONSE_BYTES).read_to_end(&mut raw).map_err(|e| e.to_string())?;
+    let text = String::from_utf8_lossy(&raw);
+    let (head, body) = text.split_once("\r\n\r\n").ok_or("malformed response")?;
+    let status: u16 = head
+        .lines()
+        .next()
+        .and_then(|l| l.split_whitespace().nth(1))
+        .and_then(|s| s.parse().ok())
+        .ok_or("malformed status line")?;
+    match status {
+        200 => {
+            let doc: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
+            Ok(doc.get("limit").cloned())
         }
+        404 => Ok(None),
+        other => Err(format!("http status {}", other)),
     }
 }
 
@@ -579,6 +616,114 @@ mod tests {
         let t = Instant::now();
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 1000);
         assert!(t.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn a_token_is_never_sent_in_the_clear_off_this_machine() {
+        // 192.0.2.1 is a documentation address: a client that tried it would time out, not say "refusing".
+        let mut src = http(80, Some("tok"));
+        src.host = "192.0.2.1".into();
+        assert!(src.fetch("stack.agent.a.deadline_ns").unwrap_err().contains("refusing"));
+        let g = GovernedLimits::new(src, Duration::ZERO);
+        assert_eq!(g.effective("a", LimitKind::DeadlineNs, 1000), 1000);
+        assert_eq!(g.stats().source_errors, 1);
+    }
+
+    #[cfg(unix)]
+    mod unix {
+        use super::*;
+        use socket2::{Domain, SockAddr, Socket, Type};
+        use std::os::unix::net::UnixListener;
+
+        fn sock(name: &str) -> std::path::PathBuf {
+            let p = std::env::temp_dir().join(format!("gl-{}-{}.sock", name, std::process::id()));
+            let _ = std::fs::remove_file(&p);
+            p
+        }
+
+        fn source(path: &std::path::Path, ms: u64) -> UnixSource {
+            UnixSource { path: path.into(), token: Some("tok".into()), timeout: Duration::from_millis(ms) }
+        }
+
+        #[test]
+        fn reads_the_limit_and_sends_the_token() {
+            let path = sock("read");
+            let listener = UnixListener::bind(&path).unwrap();
+            let h = thread::spawn(move || {
+                let (mut s, _) = listener.accept().unwrap();
+                let mut buf = [0u8; 2048];
+                let n = s.read(&mut buf).unwrap();
+                s.write_all(ok_body(r#"{"limit":729.0}"#).as_bytes()).unwrap();
+                String::from_utf8_lossy(&buf[..n]).to_string()
+            });
+            let g = GovernedLimits::new(source(&path, 2000), Duration::ZERO);
+            assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 729);
+            let req = h.join().unwrap();
+            assert!(req.starts_with("GET /boundaries/stack.agent.a.tokens_capacity HTTP/1.1"));
+            assert!(req.contains("Authorization: Bearer tok"));
+            // the server is gone: the last good value stands
+            assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 729);
+            assert_eq!(g.stats().source_errors, 1);
+            let _ = std::fs::remove_file(&path);
+        }
+
+        #[test]
+        fn a_missing_socket_leaves_the_default() {
+            let g = GovernedLimits::new(source(&sock("missing"), 500), Duration::ZERO);
+            assert_eq!(g.effective("a", LimitKind::DeadlineNs, 1000), 1000);
+            assert_eq!(g.stats().source_errors, 1);
+        }
+
+        #[test]
+        #[cfg(target_os = "linux")] // elsewhere a full queue refuses at once
+        fn a_hung_server_with_a_full_queue_does_not_block_the_kernel() {
+            let path = sock("hung");
+            let new = || Socket::new(Domain::UNIX, Type::STREAM, None).unwrap();
+            let addr = SockAddr::unix(&path).unwrap();
+            let listener = new();
+            listener.bind(&addr).unwrap();
+            listener.listen(1).unwrap(); // and never accepts
+            let mut waiting = Vec::new();
+            loop {
+                let s = new();
+                s.set_nonblocking(true).unwrap();
+                match s.connect(&addr) {
+                    Ok(()) => waiting.push(s),
+                    Err(e) => {
+                        assert_eq!(e.kind(), std::io::ErrorKind::WouldBlock); // full: a blocking connect waits here
+                        break;
+                    }
+                }
+                assert!(waiting.len() < 100, "the queue never filled");
+            }
+            let t = Instant::now();
+            assert!(source(&path, 300).fetch("stack.agent.a.deadline_ns").is_err());
+            assert!(t.elapsed() >= Duration::from_millis(250), "it did not wait at the full queue");
+            assert!(t.elapsed() < Duration::from_secs(2), "{:?}", t.elapsed());
+            let _ = std::fs::remove_file(&path);
+        }
+
+        #[test]
+        fn refuses_injection_like_the_http_source() {
+            let mut src = source(&sock("inject"), 100);
+            assert!(src.fetch("x HTTP/1.1\r\nHost: evil").unwrap_err().contains("unsafe boundary id"));
+            src.token = Some("a\r\nX-Evil: 1".into());
+            assert!(src.fetch("stack.agent.a.deadline_ns").unwrap_err().contains("unsafe token"));
+        }
+
+        /// The same contract check as the HTTP one below, over the server's Unix socket:
+        /// GOVERNED_E2E_SOCKET=/path GOVERNED_E2E_TOKEN=... cargo test -p stack-p3-2 -- --ignored e2e_unix
+        #[test]
+        #[ignore]
+        fn e2e_unix_reads_limits_from_the_python_service() {
+            let path = std::env::var("GOVERNED_E2E_SOCKET").unwrap();
+            let src = UnixSource { path: path.into(), token: std::env::var("GOVERNED_E2E_TOKEN").ok(), timeout: Duration::from_secs(2) };
+            let g = GovernedLimits::new(src, Duration::ZERO);
+            assert_eq!(g.effective("agent-7", LimitKind::TokensCapacity, 1000), 729);
+            assert_eq!(g.effective("weird agent/1", LimitKind::DeadlineNs, 100), 81);
+            assert_eq!(g.effective("unknown-agent", LimitKind::TokensCapacity, 1000), 1000);
+            assert_eq!(g.stats().source_errors, 0);
+        }
     }
 
     /// Cross-language contract check against a live adjudication server. Run by hand or by CI:

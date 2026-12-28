@@ -8,7 +8,8 @@ configured default as a hard ceiling either way.
 | Piece | What it does |
 |---|---|
 | `boundary_id(agent, kind)` | `stack.agent.<agent>.<deadline_ns\|tokens_capacity\|memory_capacity_bytes>`; ids outside `[A-Za-z0-9._-]{1,64}` become `h-` + first 24 hex of SHA-256, matching the Python side |
-| `HttpSource` | `GET /boundaries/<id>`, plain HTTP, optional bearer token, timeouts, 64 KB response cap |
+| `UnixSource` (Unix only) | The same request over the service's Unix socket; connect, read and write are all bounded by the timeout on Linux |
+| `HttpSource` | `GET /boundaries/<id>`, plain HTTP, optional bearer token, timeouts, 64 KB response cap. Refuses to send a token to an address that is not loopback |
 | `FileSource` | JSON snapshot `{"<boundary id>": limit}` for hosts with no network path |
 | `GovernedLimits::effective(agent, kind, default)` | cached read (TTL), returns `min(governed, default)` |
 | `HardPreemptionKernel::begin_transaction_governed` | starts a transaction with the governed deadline |
@@ -22,8 +23,7 @@ deadline limits were applied. Those replays are not in this repo. A governed val
 default is ignored and counted.
 `stats()` exposes `source_errors`, `invalid_values`, `above_ceiling`.
 
-Limits: HTTP has no TLS, so run it on loopback or a trusted network with a read-only
-(source) token. On a cache miss, `effective` waits for the source. Each socket step (connect, write, read)
+Limits: this crate speaks no TLS (see Transport below). Use a read-only (source) token. On a cache miss, `effective` waits for the source. Each socket step (connect, write, read)
 is capped by the source timeout, but the total can run longer if the server sends bytes slowly,
 and the DNS lookup is not covered by the timeout. Call `effective` from a refresher thread if
 that matters. Only the Rust crate is covered; the C++ headers do not read
@@ -32,7 +32,20 @@ Memory and token limits are readable through `LimitKind`, and the `governed_work
 applies them to its own simulated traps, but nothing in the library enforces them yet.
 
 Contract check against the live Python service:
-`GOVERNED_E2E_PORT=<port> GOVERNED_E2E_TOKEN=<token> cargo test -p stack-p3-2 -- --ignored e2e`
+`GOVERNED_E2E_PORT=<port> GOVERNED_E2E_TOKEN=<token> cargo test -p stack-p3-2 -- --ignored e2e_reads`, or over its Unix socket
+`GOVERNED_E2E_SOCKET=<path> GOVERNED_E2E_TOKEN=<token> cargo test -p stack-p3-2 -- --ignored e2e_unix`
+
+## Transport
+
+- **Same machine:** `UnixSource` with the service's `ADJUDICATION_UNIX_SOCKET`. Nothing crosses a network and the file's owner and
+  mode decide who may connect. Keep it in a directory only the service's user can write to: whoever can create a file at that path
+  can pose as the service (they still cannot raise a limit past the configured default).
+- **Another machine:** `UnixSource` pointed at a local TLS forwarder that holds the client certificate, in front of the service's TLS
+  listener. Run end to end on 2026-12-28 with stunnel and mutual TLS; a forwarder with a certificate from another CA was refused and
+  the kernel kept its default. The configuration is in `experimental/docs/DEPLOYMENT_CHECKLIST.md`, item 2. TLS is kept out of this
+  crate on purpose: it would bring a TLS stack and certificate handling into the kernel.
+- **`HttpSource`** is for loopback. With a token set, a non-loopback address is refused and counted in `source_errors`. This is a behaviour
+  change (2026-12-28): a kernel configured that way now runs on its last good value or its default until the transport is fixed.
 
 ## Class deadlines and the kernel floor (round 23)
 
