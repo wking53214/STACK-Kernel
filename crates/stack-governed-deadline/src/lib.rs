@@ -22,14 +22,18 @@
 //! ```
 //!
 //! Give the reader a snapshot file. Without one a restart forgets every limit,
-//! and until the service answers every run is held.
+//! and until the service answers every run is held. With one, an agent whose
+//! tighter limit cannot be saved to it is held until it can.
+//!
+//! To watch it, give the kernel `Box::new(Arc::clone(&source))` and read
+//! `source.0.stats()`: `not_saved_now` above 0 means agents are held for the disk.
 
 #![forbid(unsafe_code)]
 
 pub mod report;
 
-use stack_admission::{DeadlineSource, DeadlineUnknown, Governed};
-use stack_p3_2::governed_limits::{GovernedLimits, LimitSource};
+use stack_admission::{DeadlineHeld, DeadlineSource, Governed};
+use stack_p3_2::governed_limits::{GovernedLimits, LimitSource, NoReading};
 
 /// [`GovernedLimits`] as the kernel's source of governed deadlines.
 pub struct GovernedDeadlineSource<S: LimitSource>(pub GovernedLimits<S>);
@@ -43,11 +47,11 @@ impl<S: LimitSource> std::fmt::Debug for GovernedDeadlineSource<S> {
 }
 
 impl<S: LimitSource> DeadlineSource for GovernedDeadlineSource<S> {
-    fn governed(&self, agent_id: &str) -> Result<Governed, DeadlineUnknown> {
-        let r = self
-            .0
-            .governed_deadline(agent_id)
-            .map_err(|_| DeadlineUnknown)?;
+    fn governed(&self, agent_id: &str) -> Result<Governed, DeadlineHeld> {
+        let r = self.0.governed_deadline(agent_id).map_err(|e| match e {
+            NoReading::UnknownLimit => DeadlineHeld::Unknown,
+            NoReading::LimitNotSaved => DeadlineHeld::NotSaved,
+        })?;
         Ok(Governed {
             deadline_ns: r.limit_ns,
             version: r.version,

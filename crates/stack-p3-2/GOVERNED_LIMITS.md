@@ -8,7 +8,7 @@ section), and it treats its own configured default as a hard ceiling either way.
 | Piece | What it does |
 |---|---|
 | `boundary_id(agent, kind)` | `stack.agent.<agent>.<deadline_ns\|tokens_capacity\|memory_capacity_bytes>`; ids outside `[A-Za-z0-9._-]{1,64}` become `h-` + first 24 hex of SHA-256, matching the Python side |
-| `UnixSource` (Unix only) | The same request over the service's Unix socket; connect, read and write are all bounded by the timeout on Linux |
+| `UnixSource` (Unix only) | The same request over the service's Unix socket; the timeout covers the whole exchange (on Linux the connect too) |
 | `HttpSource` | `GET /boundaries/<id>`, plain HTTP, optional bearer token, timeouts, 64 KB response cap. Refuses to send a token to an address that is not loopback |
 | `FileSource` | JSON snapshot `{"<boundary id>": limit, or the whole reply}` for hosts with no network path |
 | `GovernedLimits::effective(agent, kind, default)` | cached read (TTL), returns `min(governed, default)` |
@@ -23,10 +23,8 @@ deadline limits were applied. Those replays are not in this repo. A governed val
 default is ignored and counted.
 `stats()` exposes `source_errors`, `invalid_values`, `above_ceiling`.
 
-Limits: this crate speaks no TLS (see Transport below). Use a read-only (source) token. On a cache miss, `effective` waits for the source. Each socket step (connect, write, read)
-is capped by the source timeout, but the total can run longer if the server sends bytes slowly,
-and the DNS lookup is not covered by the timeout. Call `effective` from a refresher thread if
-that matters. Only the Rust crate is covered; the C++ headers do not read
+Limits: this crate speaks no TLS (see Transport below). Use a read-only (source) token. On a cache miss the caller waits for the source, up to the source
+timeout (next section); the DNS lookup is not covered by it. Only the Rust crate is covered; the C++ headers do not read
 governed limits yet. The library enforces only the deadline: `begin_transaction_governed` reads no other limit.
 Memory and token limits are readable through `LimitKind`, and the `governed_workload` example
 applies them to its own simulated traps, but nothing in the library enforces them yet.
@@ -46,6 +44,34 @@ Contract check against the live Python service:
   crate on purpose: it would bring a TLS stack and certificate handling into the kernel.
 - **`HttpSource`** is for loopback. With a token set, a non-loopback address is refused and counted in `source_errors`. This is a behaviour
   change (2026-12-28): a kernel configured that way now runs on its last good value or its default until the transport is fixed.
+
+## A slow service, and a limit that cannot be saved (P3-2 Phase 4)
+
+- **Only the agent being asked about waits.** No lock is held while the service is asked. Runs of the same agent share one question
+  and its answer, also when the answer is "no answer", so they do not wait out one timeout after the other.
+- **One time limit for the whole exchange**, from connecting to the last byte. Until now it started again with every read, so a
+  service sending one byte at a time could hold up every governed run for hours.
+- **At most `OPEN_QUESTION_LIMIT` (64) questions are open at once.** One more is not asked and counts as no answer
+  (`stats().not_asked`): a known limit stands, marked unconfirmed, and an unknown one holds the run.
+- **`governed_deadline` holds an agent whose tighter limit is not safely in the snapshot file** (`LimitNotSaved`), because a restart
+  would bring back the longer one or none. Saving is tried again on every run, so the hold ends when the disk works again; the
+  service is not needed for that. `stats().not_saved_now` is above 0 as long as it lasts. An approved raise that cannot be saved is
+  not held: a restart then gives the shorter limit. Without a snapshot file nothing is held for this, and a restart forgets every limit.
+- **A snapshot file that may give a longer limit than the one held is removed.** The hold ends with the process and the file does
+  not. After a restart every agent's limit is then unknown, so all of them wait for the service, not only the one that was held.
+- `effective` and `effective_for_class` never hold: they apply the tighter value and count the failed save.
+
+Still true:
+
+- If the disk refuses to remove the file as well (a disk that turned read-only), a restart with the service down brings the older,
+  longer limit back. Nothing written on that disk could prevent it.
+- The service itself answers one request at a time, so an agent can still wait for its own answer behind others.
+- A changed limit is written to the snapshot file with the lock held, and a held agent's runs each try it again, so a slow disk
+  delays every governed run.
+- Only the limit decides whether it is safely saved. A newer version of the same limit that could not be saved is not held for.
+- A custom `LimitSource` must bring its own time limit; one that never
+returns blocks its own agent and keeps one of the 64 places. `FileSource` has none. Tests: `tests/slow_service.rs`,
+`tests/restart.rs`, and with real supervised processes `crates/stack-admission/tests/governed_outage.rs`.
 
 ## Class deadlines and the kernel floor (round 23)
 
@@ -116,4 +142,4 @@ service's own statement and is not signed.
 
 `GovernedLimits::governed_deadline(agent)` is the strict reader for a kernel that really kills (`stack-admission`, joined by
 `stack-governed-deadline`). It never falls back to a default: with no answer ever had for the agent it returns `UnknownLimit`, and the
-kernel holds the run. It keeps at most `AGENT_CACHE_LIMIT` (65,536) ids, forgets ungoverned names first, and never forgets a held limit.
+kernel holds the run. `LimitNotSaved` is the other reason to hold (above). It keeps at most `AGENT_CACHE_LIMIT` (65,536) ids, forgets ungoverned names first, and never forgets a held limit.

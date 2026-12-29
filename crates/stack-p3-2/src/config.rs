@@ -1,5 +1,7 @@
 // P3.2 configuration and validation
 
+/// Settings of the demonstration kernel. They are checked and then used by nothing: no list is cut to these sizes and
+/// nothing is removed after `trap_retention_seconds`.
 #[derive(Debug, Clone)]
 pub struct P32Config {
     pub max_contexts: usize,

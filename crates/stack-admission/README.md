@@ -232,8 +232,10 @@ Off by default. `Admission::with_governed_deadlines(source, floor_ns)` lets a go
 * A request under the `same_subject` rule has no room for a name, so it is refused while this is on.
 * The service is asked before the capability is examined, so that a held run does not use it up. An authenticated sender can
   therefore cause lookups with requests that will be refused.
-* A run is held only when nothing was ever known about its agent. A last known value is used and recorded as unconfirmed.
-* `stack-p3-2`'s reader asks the service under one lock, so a slow service delays every run by up to its timeout.
+* A run is held when nothing was ever known about its agent, and when its tighter limit could not be saved to the reader's file
+  (`DeadlineNotSaved`: the cure is the disk). Otherwise a last known value is used and recorded as unconfirmed.
+* A slow service delays the runs of the agent being asked about, by up to the reader's timeout; the kernel makes no other agent wait
+  (`tests/governed_outage.rs`). A service that answers one request at a time can still make each agent wait for its own answer.
 * What happened to governed runs is reported back by `stack-deadline-report`, a separate program that reads the receipt log. If it is
   not running, the service hears nothing and must say so; the kernel does not notice. Each report reads the whole current log file, so
   retire a log well before its 1 GiB cap. How long that takes on a large log has not been measured.
