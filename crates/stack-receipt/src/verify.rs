@@ -112,8 +112,13 @@ pub enum Check {
     ObservedFactsConsistentWithOutcome,
     /// The recorded worker image digest is the one the auditor expects.
     WorkerImageMatchesExpected,
-    /// The recorded worker limits are the ones the auditor expects.
+    /// The recorded worker limits are the ones the auditor expects. For a
+    /// governed run the deadline compared is the approved one; that the run got
+    /// no more than it is `GovernedDeadlineConsistent`.
     WorkerLimitsMatchExpected,
+    /// The deadline a governed run was given is the one its recorded facts lead
+    /// to, which is never above the approved one.
+    GovernedDeadlineConsistent,
     /// The recorded native component digest is the one the auditor expects.
     NativeDigestMatchesExpected,
     /// A durable use record's position and hashes are well formed.
@@ -145,6 +150,7 @@ impl Check {
             Self::ObservedFactsConsistentWithOutcome => "observed_facts_consistent_with_outcome",
             Self::WorkerImageMatchesExpected => "worker_image_matches_expected",
             Self::WorkerLimitsMatchExpected => "worker_limits_match_expected",
+            Self::GovernedDeadlineConsistent => "governed_deadline_consistent",
             Self::NativeDigestMatchesExpected => "native_digest_matches_expected",
             Self::UseEvidenceWellFormed => "use_evidence_well_formed",
             Self::AnchorHeld => "anchor_held",
@@ -364,6 +370,9 @@ pub enum FindingCode {
     WorkerImageMismatch,
     /// The recorded worker limits are not the ones the auditor expects.
     WorkerLimitsMismatch,
+    /// A governed run was given another deadline than its recorded facts lead
+    /// to (a longer one than approved, say), or those facts are impossible.
+    GovernedDeadlineContradicted,
     /// The recorded native component digest (or its label) is not the one the
     /// auditor expects. Independent of the CNS subject digest.
     NativeDigestMismatch,
@@ -453,6 +462,7 @@ impl FindingCode {
             Self::ObservedFactsContradictOutcome => "observed_facts_contradict_outcome",
             Self::WorkerImageMismatch => "worker_image_mismatch",
             Self::WorkerLimitsMismatch => "worker_limits_mismatch",
+            Self::GovernedDeadlineContradicted => "governed_deadline_contradicted",
             Self::NativeDigestMismatch => "native_digest_mismatch",
             Self::UseEvidenceMalformed => "use_evidence_malformed",
             Self::TornTailDiscarded => "torn_tail_discarded",
@@ -503,7 +513,9 @@ pub struct Expectations<'a> {
     /// The SHA-256 of the worker image the auditor expects the supervisor to
     /// have run (from the release record).
     pub worker_image_sha256: Option<&'a Digest32>,
-    /// The limits the auditor expects the supervisor to have applied.
+    /// The limits the auditor expects the supervisor to have applied. For a
+    /// governed run, the approved ones: a shorter deadline is accepted when the
+    /// record explains it.
     pub worker_limits: Option<&'a crate::record::AppliedLimits>,
     /// The native component digest the auditor expects (for example a
     /// Sentinel ledger row hash it holds). Compared with the record's
@@ -1139,6 +1151,18 @@ fn verify_execution(
 
     // The attempt.
     if let Some(at_) = attempted {
+        if let Some(g) = &at_.governed {
+            scope.check(Check::GovernedDeadlineConsistent);
+            let given = at_.worker.map(|w| w.limits.wall_clock_deadline_ns);
+            let possible = g.floor_ns > 0 && g.floor_ns <= g.approved_ns;
+            if !possible || given != Some(g.applied_ns()) {
+                findings.push(Finding::new(
+                    FindingCode::GovernedDeadlineContradicted,
+                    None,
+                    "the deadline the run was given does not follow from its recorded facts",
+                ));
+            }
+        }
         match &at_.worker {
             None => scope.limit(Limitation::WorkerIdentityNotRecorded),
             Some(w) => {
@@ -1157,7 +1181,11 @@ fn verify_execution(
                 }
                 if let Some(want) = exp.worker_limits {
                     scope.check(Check::WorkerLimitsMatchExpected);
-                    if *want != w.limits {
+                    let mut recorded = w.limits;
+                    if let Some(g) = &at_.governed {
+                        recorded.wall_clock_deadline_ns = g.approved_ns;
+                    }
+                    if *want != recorded {
                         findings.push(Finding::new(
                             FindingCode::WorkerLimitsMismatch,
                             None,

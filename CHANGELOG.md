@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### The governed deadline reaches the real worker, and a limit rises only with proof (P3-2 Phase 2)
+
+Off unless the operator calls `Admission::with_governed_deadlines(source, floor)`. With it on, a run gets the governance service's deadline, held between the operator's floor and the approved deadline, and the supervisor kills the worker at it. The capability is a maximum: it is checked against the policy's limits exactly as before. The approved subject must name its agent (`agent_id`); a request without one is refused, and so is one whose limit is unknown, before its capability is used. New crate `stack-governed-deadline` joins `stack-p3-2`'s reader to `stack-admission`; neither depends on the other outside tests.
+
+Receipt format version 4: an `Attempted` that also records the agent, the approved deadline, the floor, and what was governed. The verifier recomputes the deadline from them and accepts a shorter one, never a longer one. A log with version 4 records cannot be read by older code.
+
+**Behaviour change in `stack-p3-2`:** a higher limit is refused unless the reply carries a named, authenticated approval newer than what the kernel holds, and "nothing governed" no longer clears a limit after a restart. This replaces three tests that asserted the opposite (`a_later_larger_value_below_the_ceiling_is_accepted`, `a_larger_answer_from_the_service_replaces_the_restored_value`, `a_nothing_governed_answer_clears_a_restored_value`). Raising needs a service that sends `last_raise`. The saved-limits file now holds versions and is synced to disk.
+
+Not shown: that the agent name is true, or that the service is honest. Deadline only; token and memory limits are still not enforced.
+
 ### Governed limits over a Unix socket; no token in the clear off the machine (stack-p3-2)
 
 New `UnixSource` reads limits over the governance service's Unix socket. Its connect is bounded by the source timeout on Linux: the standard library's has none, and a hung service with a full queue blocked the read for ever with the limits lock held (reproduced by removing the timeout). **Behaviour change:** `HttpSource` with a token now refuses an address that is not loopback, counted in `source_errors`, instead of sending the token in plain HTTP; the kernel then keeps its last good value or its default. The crate still speaks no TLS; a service on another machine is reached through a local TLS forwarder (run end to end with stunnel and mutual TLS, by hand, not in CI). `socket2` becomes a direct dependency of `stack-p3-2`; it was already in the lockfile through tokio. The library still enforces only the deadline.

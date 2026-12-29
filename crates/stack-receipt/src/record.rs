@@ -742,6 +742,49 @@ pub struct Attempted {
     /// format version 2). `None` is a version 1 record, which cannot show
     /// them. Present means the record is written under the version 2 tag.
     pub worker: Option<WorkerBinding>,
+    /// Which agent the run was for and how its deadline was arrived at (receipt
+    /// format version 4). `None` is a run under the policy's own limits.
+    /// Present means `worker` is present too, and the record is written under
+    /// the version 4 tag.
+    pub governed: Option<GovernedDeadline>,
+}
+
+/// How a governed run's deadline was arrived at. The deadline the run was
+/// given is in [`WorkerBinding::limits`]; this says why it is that value.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GovernedDeadline {
+    /// The agent the approved request names. Sealed by the capability's subject
+    /// digest, so it is the name that was approved; whether it is true is not
+    /// shown here.
+    pub agent_id: String,
+    /// The deadline the capability was issued for: the most the run may have.
+    pub approved_ns: u64,
+    /// The lowest deadline the operator lets the governance service set.
+    pub floor_ns: u64,
+    /// What the governance service set, or `None` when it governs nothing for
+    /// this agent.
+    pub governed_ns: Option<u64>,
+    /// The service's version of that value; 0 when it gave none.
+    pub governed_version: u64,
+    /// False when the value was the last one known and the service could not
+    /// be asked, or its newest answer was refused.
+    pub confirmed: bool,
+}
+
+impl GovernedDeadline {
+    /// The one deadline these facts lead to: the governed value held between
+    /// the floor and the approved deadline, or the approved deadline when
+    /// nothing is governed. Never above `approved_ns`.
+    pub fn applied_ns(&self) -> u64 {
+        self.governed_ns.map_or(self.approved_ns, |g| {
+            g.max(self.floor_ns).min(self.approved_ns)
+        })
+    }
+
+    /// Checks the name. The numbers are for the verifier to judge.
+    pub fn validate(&self) -> Result<(), ValidationError> {
+        check_id("governed.agent_id", &self.agent_id)
+    }
 }
 
 /// The limits the kernel handed the supervisor for one run, recorded
@@ -978,7 +1021,7 @@ impl Event {
             Self::TerminalObserved(_) => true,
             Self::Recovered(_) => false,
             Self::Authorized(a) => a.use_evidence.is_some(),
-            Self::Attempted(a) => a.worker.is_some(),
+            Self::Attempted(a) => a.worker.is_some() && a.governed.is_none(),
             _ => false,
         }
     }
@@ -1015,7 +1058,12 @@ impl Event {
                 a.action.validate("authorized.action")
             }
             Self::Rejected(r) => check_text("rejected.reason", &r.reason, 1, MAX_TEXT_BYTES),
-            Self::Attempted(a) => a.action.validate(),
+            Self::Attempted(a) => {
+                a.action.validate()?;
+                a.governed
+                    .as_ref()
+                    .map_or(Ok(()), GovernedDeadline::validate)
+            }
             Self::Terminal(t) => t.outcome.validate(),
             Self::TerminalObserved(t) => t.terminal.outcome.validate(),
             Self::Recovered(_) => Ok(()),

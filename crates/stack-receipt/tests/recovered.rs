@@ -492,9 +492,13 @@ fn the_version_and_the_event_must_agree_for_version_3() {
         ));
     }
     // A later version is not guessed at.
+    let mut v5 = v3.clone();
+    v5[14] = b'5';
+    assert_eq!(decode_record(&v5), Err(DecodeError::BadTag));
+    // Version 4 exists and does not hold a recovery.
     let mut v4 = v3.clone();
     v4[14] = b'4';
-    assert_eq!(decode_record(&v4), Err(DecodeError::BadTag));
+    assert_eq!(decode_record(&v4), Err(DecodeError::BadTagByte("event", 9)));
 }
 
 fn terminal_observed_fixture() -> Event {

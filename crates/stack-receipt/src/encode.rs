@@ -39,10 +39,10 @@ use stack_authority::{Digest32, UseEvidence};
 use crate::record::{
     check_text, Action, ActualAction, AppliedLimits, Assurance, Attempted, Authorized,
     CapabilityBinding, DecisionEvidence, Event, ExecutionId, ExitObserved, FieldName, FrameStatus,
-    GateOutcome, GatePosition, Handoff, LastStage, NativeDigest, Observed, Outcome, Proposed,
-    Provenance, ReceiptKeyId, Record, Recovered, Rejected, Subject, Terminal, TerminalObserved,
-    ValidationError, Verdict, WorkerBinding, MAX_ID_BYTES, MAX_OPERATION_BYTES, MAX_SEATS,
-    MAX_TEXT_BYTES,
+    GateOutcome, GatePosition, GovernedDeadline, Handoff, LastStage, NativeDigest, Observed,
+    Outcome, Proposed, Provenance, ReceiptKeyId, Record, Recovered, Rejected, Subject, Terminal,
+    TerminalObserved, ValidationError, Verdict, WorkerBinding, MAX_ID_BYTES, MAX_OPERATION_BYTES,
+    MAX_SEATS, MAX_TEXT_BYTES,
 };
 
 /// The domain and version tag every canonical record starts with (format
@@ -56,6 +56,10 @@ pub const DOMAIN_TAG_V2: &[u8; 16] = b"stack-receipt/2\n";
 /// kernel for an execution it found open. Only that event is written or
 /// accepted under it.
 pub const DOMAIN_TAG_V3: &[u8; 16] = b"stack-receipt/3\n";
+/// The tag of format version 4: an `Attempted` that carries a governed
+/// deadline beside its worker binding. Only that event is written or accepted
+/// under it.
+pub const DOMAIN_TAG_V4: &[u8; 16] = b"stack-receipt/4\n";
 /// Domain separator for record hashes.
 pub const RECORD_HASH_DOMAIN: &[u8] = b"stack-receipt/record-hash/1\n";
 /// Domain separator for the genesis hash.
@@ -77,6 +81,8 @@ const TAG_AUTHORIZED_EVIDENCED: u8 = 7;
 const TAG_ATTEMPTED_WORKER: u8 = 8;
 /// `Recovered` (format version 3).
 const TAG_RECOVERED: u8 = 9;
+/// `Attempted` with the worker binding and the governed deadline (format version 4).
+const TAG_ATTEMPTED_GOVERNED: u8 = 10;
 
 const LAST_PROPOSED: u8 = 1;
 const LAST_AUTHORIZED: u8 = 2;
@@ -219,6 +225,8 @@ pub fn canonical_bytes(record: &Record) -> Result<Vec<u8>, ValidationError> {
     };
     e.raw(if matches!(record.event, Event::Recovered(_)) {
         DOMAIN_TAG_V3
+    } else if matches!(&record.event, Event::Attempted(a) if a.governed.is_some()) {
+        DOMAIN_TAG_V4
     } else if record.event.is_v2() {
         DOMAIN_TAG_V2
     } else {
@@ -348,10 +356,17 @@ fn encode_event(e: &mut Encoder, event: &Event) -> Result<(), ValidationError> {
             });
         }
         Event::Attempted(a) => {
-            e.u8(if a.worker.is_some() {
-                TAG_ATTEMPTED_WORKER
-            } else {
-                TAG_ATTEMPTED
+            e.u8(match (&a.worker, &a.governed) {
+                (Some(_), Some(_)) => TAG_ATTEMPTED_GOVERNED,
+                (Some(_), None) => TAG_ATTEMPTED_WORKER,
+                (None, None) => TAG_ATTEMPTED,
+                // A governed deadline explains the limits beside it; alone it explains nothing.
+                (None, Some(_)) => {
+                    return Err(ValidationError {
+                        field: "governed.worker",
+                        problem: crate::record::Problem::Empty,
+                    });
+                }
             });
             e.text(
                 "attempted.action",
@@ -370,6 +385,17 @@ fn encode_event(e: &mut Encoder, event: &Event) -> Result<(), ValidationError> {
                 e.u64(w.limits.max_output_bytes);
                 e.u64(w.limits.file_size_bytes);
                 e.u32(w.limits.nofile);
+            }
+            if let Some(g) = &a.governed {
+                e.id("governed.agent_id", &g.agent_id)?;
+                e.u64(g.approved_ns);
+                e.u64(g.floor_ns);
+                e.flag(g.governed_ns.is_some());
+                if let Some(v) = g.governed_ns {
+                    e.u64(v);
+                }
+                e.u64(g.governed_version);
+                e.flag(g.confirmed);
             }
         }
         Event::Terminal(_) | Event::TerminalObserved(_) => {
@@ -572,6 +598,8 @@ pub fn decode_record(bytes: &[u8]) -> Result<Record, DecodeError> {
         2
     } else if tag == DOMAIN_TAG_V3 {
         3
+    } else if tag == DOMAIN_TAG_V4 {
+        4
     } else {
         return Err(DecodeError::BadTag);
     };
@@ -656,6 +684,7 @@ fn decode_event(d: &mut Decoder<'_>, version: u8) -> Result<Event, DecodeError> 
     let tag_version = match tag {
         TAG_TERMINAL_OBSERVED | TAG_AUTHORIZED_EVIDENCED | TAG_ATTEMPTED_WORKER => 2,
         TAG_RECOVERED => 3,
+        TAG_ATTEMPTED_GOVERNED => 4,
         _ => 1,
     };
     if version != tag_version {
@@ -750,14 +779,14 @@ fn decode_event(d: &mut Decoder<'_>, version: u8) -> Result<Event, DecodeError> 
         TAG_REJECTED => Ok(Event::Rejected(Rejected {
             reason: d.text("rejected.reason", 1, MAX_TEXT_BYTES)?,
         })),
-        TAG_ATTEMPTED | TAG_ATTEMPTED_WORKER => {
+        TAG_ATTEMPTED | TAG_ATTEMPTED_WORKER | TAG_ATTEMPTED_GOVERNED => {
             let action = ActualAction {
                 operation: d.text("attempted.action", 1, MAX_OPERATION_BYTES)?,
                 resource: d.text("attempted.action", 1, MAX_TEXT_BYTES)?,
                 argument_digest: d.digest()?,
             };
             let started_at_ms = d.u64()?;
-            let worker = if tag == TAG_ATTEMPTED_WORKER {
+            let worker = if tag != TAG_ATTEMPTED {
                 Some(WorkerBinding {
                     image_sha256: d.digest()?,
                     limits: AppliedLimits {
@@ -772,10 +801,27 @@ fn decode_event(d: &mut Decoder<'_>, version: u8) -> Result<Event, DecodeError> 
             } else {
                 None
             };
+            let governed = if tag == TAG_ATTEMPTED_GOVERNED {
+                Some(GovernedDeadline {
+                    agent_id: d.id("governed.agent_id")?,
+                    approved_ns: d.u64()?,
+                    floor_ns: d.u64()?,
+                    governed_ns: if d.flag("governed.governed_ns")? {
+                        Some(d.u64()?)
+                    } else {
+                        None
+                    },
+                    governed_version: d.u64()?,
+                    confirmed: d.flag("governed.confirmed")?,
+                })
+            } else {
+                None
+            };
             Ok(Event::Attempted(Attempted {
                 action,
                 started_at_ms,
                 worker,
+                governed,
             }))
         }
         TAG_TERMINAL | TAG_TERMINAL_OBSERVED => {
@@ -848,7 +894,7 @@ fn decode_event(d: &mut Decoder<'_>, version: u8) -> Result<Event, DecodeError> 
 /// have written, and `Some(bytes present)` otherwise.
 pub fn prefix_consistent(bytes: &[u8], sequence: u64, prev: &[u8; 32]) -> bool {
     // Any format version's tag may start the record being written.
-    [DOMAIN_TAG, DOMAIN_TAG_V2, DOMAIN_TAG_V3]
+    [DOMAIN_TAG, DOMAIN_TAG_V2, DOMAIN_TAG_V3, DOMAIN_TAG_V4]
         .into_iter()
         .any(|tag| {
             let mut expected = Vec::with_capacity(FIXED_PREFIX_BYTES);
@@ -858,4 +904,21 @@ pub fn prefix_consistent(bytes: &[u8], sequence: u64, prev: &[u8; 32]) -> bool {
             let n = bytes.len().min(FIXED_PREFIX_BYTES);
             bytes.get(..n) == expected.get(..n)
         })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_torn_record_of_every_format_version_is_recognised() {
+        for tag in [DOMAIN_TAG, DOMAIN_TAG_V2, DOMAIN_TAG_V3, DOMAIN_TAG_V4] {
+            let mut bytes = tag.to_vec();
+            bytes.extend_from_slice(&7u64.to_be_bytes());
+            bytes.extend_from_slice(&[9; 32]);
+            assert!(prefix_consistent(&bytes, 7, &[9; 32]));
+            assert!(prefix_consistent(&bytes[..20], 7, &[9; 32]));
+            assert!(!prefix_consistent(&bytes, 8, &[9; 32]));
+        }
+    }
 }

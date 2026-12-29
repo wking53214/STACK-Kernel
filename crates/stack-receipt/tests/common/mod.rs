@@ -230,6 +230,7 @@ pub fn attempted() -> Event {
         },
         started_at_ms: T0 + 3,
         worker: None,
+        governed: None,
     })
 }
 

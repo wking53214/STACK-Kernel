@@ -1121,7 +1121,9 @@ dependencies = [
  "stack-admission",
  "stack-authority",
  "stack-ffi",
+ "stack-governed-deadline",
  "stack-lending-exception",
+ "stack-p3-2",
  "stack-receipt",
  "stack-sentinel",
  "stack-signet-signer",
@@ -1236,6 +1238,14 @@ dependencies = [
  "ed25519-dalek",
  "sha2",
  "stack-authority",
+]
+
+[[package]]
+name = "stack-governed-deadline"
+version = "0.1.0"
+dependencies = [
+ "stack-admission",
+ "stack-p3-2",
 ]
 
 [[package]]

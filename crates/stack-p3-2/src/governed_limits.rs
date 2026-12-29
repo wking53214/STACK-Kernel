@@ -11,6 +11,11 @@
 // - If the service is unreachable, slow, or returns anything that is not a positive whole
 //   number, the kernel keeps the last good value (or the default if it has none). It never
 //   fails open to "unlimited" and never stops running because the service is down.
+// - A limit goes back UP only with proof (P3-2 deadline contract v1, rule 4): the reply must carry the newest
+//   approved raise, with a named and authenticated approver, newer than anything this kernel has accepted.
+//   "Nothing governed" after a limit was seen is an unapproved raise too, and is refused the same way.
+// - `governed_deadline` is the strict reader for a kernel that really kills: where `effective` falls back to
+//   the default, it says the limit is unknown, so the caller can hold the run instead of loosening it.
 // - Reads are cached for `ttl`, so the hot path does not wait on the network.
 //
 // Transport: `UnixSource` (the service's Unix socket, same machine, nothing on a network) is the one to
@@ -91,12 +96,16 @@ pub const CLASS_DEADLINE_FLOOR: f64 = 0.25;
 /// Class boundaries kept in the cache at most; further new class ids are not fetched (default applies).
 pub const CLASS_CACHE_LIMIT: usize = 4096;
 
-/// Where limits come from. `Ok(None)` means "no such boundary yet" (nothing has been tightened).
+/// Agents the strict reader ([`GovernedLimits::governed_deadline`]) keeps at most; a further new agent is unknown.
+pub const AGENT_CACHE_LIMIT: usize = 65_536;
+
+/// Where limits come from. `Ok(None)` means "no such boundary yet" (nothing has been tightened). A value is either
+/// the limit alone, or the service's whole reply (`limit`, `version`, `last_raise`). A limit alone can never go up.
 pub trait LimitSource: Send + Sync {
     fn fetch(&self, boundary_id: &str) -> Result<Option<serde_json::Value>, String>;
 }
 
-/// Reads a JSON file shaped `{"<boundary id>": <limit>}`. Useful where the service writes a
+/// Reads a JSON file shaped `{"<boundary id>": <limit, or the service's whole reply>}`. Useful where the service writes a
 /// snapshot and the kernel has no network path to it.
 pub struct FileSource {
     pub path: std::path::PathBuf,
@@ -219,7 +228,7 @@ fn exchange(mut stream: impl Read + Write, req: &str) -> Result<Option<serde_jso
     match status {
         200 => {
             let doc: serde_json::Value = serde_json::from_str(body).map_err(|e| e.to_string())?;
-            Ok(doc.get("limit").cloned())
+            Ok(Some(doc)) // the whole reply; one without a usable limit is junk, not "nothing governed"
         }
         404 => Ok(None),
         other => Err(format!("http status {}", other)),
@@ -238,12 +247,96 @@ pub struct LimitStats {
     pub snapshot_restored: u64,
     pub snapshot_rejected: u64,
     pub snapshot_write_errors: u64,
+    /// Times a higher limit was refused because no valid approval came with it.
+    pub raise_refused: u64,
+    /// Times a higher limit was accepted with its approval.
+    pub raise_accepted: u64,
+    /// Times the strict reader had no limit to give.
+    pub unknown: u64,
 }
 
 struct Entry {
     value: Option<u64>, // last good governed value
+    version: u64,       // newest service version accepted; 0 when the source gives none
     checked: Instant,
-    restored: bool, // loaded from the snapshot and not yet confirmed by the service
+    known: bool, // the service, or a saved value, has answered for this id at least once
+    confirmed: bool, // the last answer was usable and accepted
+}
+
+/// What the strict reader knows about an agent's deadline.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DeadlineReading {
+    /// The governed deadline in nanoseconds, or `None` when the service said nothing is governed. Not compared with
+    /// any ceiling or floor: the caller holds those.
+    pub limit_ns: Option<u64>,
+    /// The service's version of it; 0 when the source gives none.
+    pub version: u64,
+    /// False when this is the last known answer and the newest one was missing, unusable or refused.
+    pub confirmed: bool,
+}
+
+/// The kernel has no answer for this agent, not even an old one. Not the same as "nothing governed".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnknownLimit;
+
+struct Reply {
+    limit: u64,
+    version: u64,
+    raise: Option<(u64, u64)>, // (version, limit) of the newest properly approved raise
+}
+
+/// A usable reply, or `None` for junk. An approval counts only if it names a person whose identity was checked.
+fn parse_reply(v: &serde_json::Value) -> Option<Reply> {
+    let Some(doc) = v.as_object() else {
+        return parse_limit(v).map(|limit| Reply {
+            limit,
+            version: 0,
+            raise: None,
+        });
+    };
+    let version = match doc.get("version") {
+        None => 0,
+        Some(n) => n.as_u64()?,
+    };
+    let text = |r: &serde_json::Value, k: &str| {
+        r.get(k)
+            .and_then(|s| s.as_str())
+            .is_some_and(|s| !s.trim().is_empty())
+    };
+    let raise = doc.get("last_raise").and_then(|r| {
+        let approved = text(r, "approval_id")
+            && text(r, "approved_by")
+            && r.get("approver_verified").and_then(|b| b.as_bool()) == Some(true);
+        let at = r.get("version")?.as_u64()?;
+        let limit = parse_limit(r.get("limit")?)?;
+        (approved && at <= version).then_some((at, limit))
+    });
+    Some(Reply {
+        limit: parse_limit(doc.get("limit")?)?,
+        version,
+        raise,
+    })
+}
+
+impl Entry {
+    /// Takes an answer. Lower or equal is always taken. Higher is taken only when this kernel knows which version it
+    /// holds and the reply carries an approved raise newer than that, to at least this value. Returns false when a
+    /// raise was refused; the old value then stands.
+    fn accept(&mut self, r: &Reply, stats: &mut LimitStats) -> bool {
+        if self.value.is_some_and(|held| r.limit > held) {
+            let proven = self.version > 0
+                && r.raise
+                    .is_some_and(|(at, limit)| at > self.version && r.limit <= limit);
+            if !proven {
+                stats.raise_refused += 1;
+                return false;
+            }
+            stats.raise_accepted += 1;
+        }
+        self.value = Some(r.limit);
+        self.version = self.version.max(r.version);
+        true
+    }
 }
 
 pub struct GovernedLimits<S: LimitSource> {
@@ -295,11 +388,13 @@ impl<S: LimitSource> GovernedLimits<S> {
         self
     }
 
-    /// Keep the last good governed values in a file so a restart does not forget them (limit F3 of the Round 23 proposal).
+    /// Keep the last good governed values and their versions in a file so a restart does not forget them (limit F3 of
+    /// the Round 23 proposal).
     /// On start the file is read and every value goes through the same checks as a live one (positive, at most the
     /// default, at least the floor), so a damaged or edited file can only produce a limit between the floor and the default.
-    /// Restored values are treated as stale: the first lookup asks the service, a larger answer replaces them, and a
-    /// "nothing governed" answer clears them. Only when the service cannot be reached does a restored value stand.
+    /// Restored values are treated as stale: the first lookup asks the service. A restart is not a way to loosen: a
+    /// larger answer needs the same approval as at any other time, and "nothing governed" does not clear them. To forget
+    /// a limit on purpose, stop the kernel and remove the file.
     /// A bad or missing file is ignored (default applies) and counted. Written only when a value changes.
     pub fn with_snapshot(mut self, path: impl Into<std::path::PathBuf>) -> Self {
         let path = path.into();
@@ -311,20 +406,22 @@ impl<S: LimitSource> GovernedLimits<S> {
             let (map, stats) = &mut *self.state.lock().unwrap();
             match serde_json::from_str::<HashMap<String, serde_json::Value>>(&text) {
                 Ok(items) => {
-                    for (id, v) in items.into_iter().take(CLASS_CACHE_LIMIT + 64) {
+                    for (id, v) in items.into_iter().take(AGENT_CACHE_LIMIT) {
                         let id_ok = !id.is_empty()
                             && id.len() <= 256
                             && id.bytes().all(|b| {
                                 b.is_ascii_alphanumeric() || b == b'.' || b == b'_' || b == b'-'
                             });
-                        match (id_ok, parse_limit(&v)) {
-                            (true, Some(n)) => {
+                        match (id_ok, parse_reply(&v)) {
+                            (true, Some(r)) => {
                                 map.insert(
                                     id,
                                     Entry {
-                                        value: Some(n),
+                                        value: Some(r.limit),
+                                        version: r.version,
                                         checked: stale,
-                                        restored: true,
+                                        known: true,
+                                        confirmed: false,
                                     },
                                 );
                                 stats.snapshot_restored += 1;
@@ -342,14 +439,27 @@ impl<S: LimitSource> GovernedLimits<S> {
 
     fn write_snapshot(&self, map: &HashMap<String, Entry>, stats: &mut LimitStats) {
         let Some(path) = &self.snapshot else { return };
-        let items: HashMap<&String, u64> = map
+        let items: HashMap<&String, serde_json::Value> = map
             .iter()
-            .filter_map(|(k, e)| e.value.map(|v| (k, v)))
+            .filter_map(|(k, e)| {
+                e.value
+                    .map(|v| (k, serde_json::json!({ "limit": v, "version": e.version })))
+            })
             .collect();
         let tmp = path.with_extension("tmp");
-        let ok = serde_json::to_vec(&items).ok().is_some_and(|b| {
-            std::fs::write(&tmp, b).is_ok() && std::fs::rename(&tmp, path).is_ok()
-        });
+        // Synced before and after the rename: after a power cut the file is the old one or this one, never a torn one,
+        // and once this returns it is this one, so a crash cannot bring back a looser limit.
+        let save = |bytes: Vec<u8>| -> std::io::Result<()> {
+            let mut f = std::fs::File::create(&tmp)?;
+            f.write_all(&bytes)?;
+            f.sync_all()?;
+            std::fs::rename(&tmp, path)?;
+            match path.parent().filter(|d| !d.as_os_str().is_empty()) {
+                Some(dir) => std::fs::File::open(dir)?.sync_all(),
+                None => std::fs::File::open(".")?.sync_all(),
+            }
+        };
+        let ok = serde_json::to_vec(&items).is_ok_and(|b| save(b).is_ok());
         if !ok {
             stats.snapshot_write_errors += 1;
         }
@@ -397,6 +507,83 @@ impl<S: LimitSource> GovernedLimits<S> {
         class_value.min(agent_value)
     }
 
+    /// The strict reading of one agent's deadline, for a kernel that enforces it. It never substitutes a default:
+    /// `Err` means no answer was ever had for this agent (a restart that lost its saved limits while the service is
+    /// down, say), and the caller must hold the run. The caller also applies its own ceiling and floor.
+    pub fn governed_deadline(&self, agent_id: &str) -> Result<DeadlineReading, UnknownLimit> {
+        let id = boundary_id(agent_id, LimitKind::DeadlineNs);
+        let mut guard = self.state.lock().map_err(|_| UnknownLimit)?;
+        if !guard.0.contains_key(&id) && guard.0.len() >= AGENT_CACHE_LIMIT {
+            // Names nobody governs are forgotten first, so a flood of made-up names cannot lock real ones out. A
+            // limit that is held is never forgotten.
+            guard.0.retain(|_, e| e.value.is_some());
+            if guard.0.len() >= AGENT_CACHE_LIMIT {
+                guard.1.unknown += 1;
+                return Err(UnknownLimit);
+            }
+        }
+        self.refresh(&mut guard, &id, Instant::now());
+        let (map, stats) = &mut *guard;
+        match map.get(&id).filter(|e| e.known) {
+            Some(e) => Ok(DeadlineReading {
+                limit_ns: e.value,
+                version: e.version,
+                confirmed: e.confirmed,
+            }),
+            None => {
+                stats.unknown += 1;
+                Err(UnknownLimit)
+            }
+        }
+    }
+
+    /// Asks the source about `id` unless the last answer is younger than the ttl, and takes what it may take.
+    fn refresh(&self, state: &mut (HashMap<String, Entry>, LimitStats), id: &str, now: Instant) {
+        let (map, stats) = state;
+        if map
+            .get(id)
+            .is_some_and(|e| now.duration_since(e.checked) < self.ttl)
+        {
+            return;
+        }
+        // Network I/O happens under the lock, bounded by the source timeout. A kernel that
+        // cannot afford that should call this from a refresher thread and read the cache.
+        let result = self.source.fetch(id);
+        let entry = map.entry(id.to_string()).or_insert(Entry {
+            value: None,
+            version: 0,
+            checked: now,
+            known: false,
+            confirmed: false,
+        });
+        entry.checked = now; // also on failure: do not hammer a down service
+        entry.confirmed = false;
+        let before = (entry.value, entry.version);
+        match result {
+            Err(_) => stats.source_errors += 1,
+            Ok(None) => {
+                stats.fetched += 1;
+                entry.known = true;
+                if entry.value.is_some() {
+                    stats.raise_refused += 1; // the service forgot a limit this kernel holds: not an approved raise
+                } else {
+                    entry.confirmed = true;
+                }
+            }
+            Ok(Some(v)) => match parse_reply(&v) {
+                Some(r) => {
+                    stats.fetched += 1;
+                    entry.known = true;
+                    entry.confirmed = entry.accept(&r, stats);
+                }
+                None => stats.invalid_values += 1,
+            },
+        }
+        if (entry.value, entry.version) != before {
+            self.write_snapshot(&*map, stats);
+        }
+    }
+
     fn lookup(&self, id: &str, default: u64, floor: Option<u64>, is_class: bool) -> u64 {
         let id = id.to_string();
         let now = Instant::now();
@@ -409,44 +596,7 @@ impl<S: LimitSource> GovernedLimits<S> {
             guard.1.class_cache_full += 1;
             return default;
         }
-        let fresh = guard
-            .0
-            .get(&id)
-            .is_some_and(|e| now.duration_since(e.checked) < self.ttl);
-        if !fresh {
-            // Network I/O happens under the lock, bounded by the source timeout. A kernel that
-            // cannot afford that should call this from a refresher thread and read the cache.
-            let result = self.source.fetch(&id);
-            let (map, stats) = &mut *guard;
-            let entry = map.entry(id.clone()).or_insert(Entry {
-                value: None,
-                checked: now,
-                restored: false,
-            });
-            entry.checked = now; // also on failure: do not hammer a down service
-            let before = entry.value;
-            match result {
-                Err(_) => stats.source_errors += 1,
-                Ok(None) => {
-                    stats.fetched += 1;
-                    if entry.restored {
-                        entry.value = None; // the service answered: nothing is governed, a stale snapshot must not outlive that
-                        entry.restored = false;
-                    }
-                }
-                Ok(Some(v)) => match parse_limit(&v) {
-                    Some(n) => {
-                        stats.fetched += 1;
-                        entry.value = Some(n);
-                        entry.restored = false;
-                    }
-                    None => stats.invalid_values += 1,
-                },
-            }
-            if entry.value != before {
-                self.write_snapshot(&*map, stats);
-            }
-        }
+        self.refresh(&mut guard, &id, now);
         let (map, stats) = &mut *guard;
         match map.get(&id).and_then(|e| e.value) {
             Some(v) if v > default => {
@@ -599,16 +749,163 @@ mod tests {
         assert_eq!(g.stats().source_errors, 1);
     }
 
-    #[test]
-    fn a_later_larger_value_below_the_ceiling_is_accepted() {
-        // The service only raises a limit after a named operator approves it, so the client
-        // follows it up to the configured ceiling.
+    // Replaces `a_later_larger_value_below_the_ceiling_is_accepted` (William's ruling, 2026-12-28: a limit goes back up
+    // only with a named person's approval attached). The old test let any higher number through.
+    fn reply(limit: u64, version: u64, raise: serde_json::Value) -> serde_json::Value {
+        serde_json::json!({"limit": limit, "version": version, "last_raise": raise})
+    }
+    fn approved(version: u64, limit: u64) -> serde_json::Value {
+        serde_json::json!({"version": version, "limit": limit, "approval_id": "g-1", "approved_by": "alice",
+                           "approver_verified": true})
+    }
+    fn after(first: serde_json::Value, second: serde_json::Value) -> (u64, LimitStats) {
         let g = GovernedLimits::new(
-            Scripted::new(vec![Ok(Some(j("500"))), Ok(Some(j("900")))]),
+            Scripted::new(vec![Ok(Some(first)), Ok(Some(second))]),
             Duration::ZERO,
         );
-        assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 500);
-        assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 900);
+        g.effective("a", LimitKind::DeadlineNs, 1000);
+        (g.effective("a", LimitKind::DeadlineNs, 1000), g.stats())
+    }
+
+    #[test]
+    fn a_larger_value_without_a_valid_approval_is_refused_and_counted() {
+        let null = serde_json::Value::Null;
+        let with = |key: &str, v: serde_json::Value| {
+            let mut a = approved(3, 900);
+            a[key] = v;
+            reply(900, 3, a)
+        };
+        let mut nobody = approved(3, 900);
+        nobody.as_object_mut().unwrap().remove("approved_by");
+        for (why, second) in [
+            ("a bare number", j("900")),
+            ("no approval", reply(900, 3, null.clone())),
+            ("nobody named", reply(900, 3, nobody)),
+            ("a blank name", with("approved_by", j("\" \""))),
+            (
+                "a name nobody checked",
+                with("approver_verified", j("false")),
+            ),
+            (
+                "checked only as text",
+                with("approver_verified", j("\"true\"")),
+            ),
+            ("no approval id", with("approval_id", j("\"\""))),
+            (
+                "an approval this kernel already passed",
+                reply(900, 3, approved(2, 900)),
+            ),
+            (
+                "an approval from the future",
+                reply(900, 3, approved(9, 900)),
+            ),
+            ("more than was approved", reply(901, 3, approved(3, 900))),
+            ("an old version", reply(900, 1, approved(1, 900))),
+        ] {
+            let (got, stats) = after(reply(500, 2, null.clone()), second);
+            assert_eq!(got, 500, "{why}");
+            assert_eq!((stats.raise_refused, stats.raise_accepted), (1, 0), "{why}");
+        }
+        // The held value came without a version, so nothing can be shown to be newer than it.
+        assert_eq!(after(j("500"), reply(900, 3, approved(3, 900))).0, 500);
+    }
+
+    #[test]
+    fn an_approved_raise_is_followed_but_never_past_the_ceiling() {
+        let null = serde_json::Value::Null;
+        let (got, stats) = after(reply(500, 2, null.clone()), reply(900, 3, approved(3, 900)));
+        assert_eq!(
+            (got, stats.raise_accepted, stats.raise_refused),
+            (900, 1, 0)
+        );
+        // The raise came and was tightened again before this kernel looked.
+        assert_eq!(
+            after(reply(500, 2, null.clone()), reply(810, 4, approved(3, 900))).0,
+            810
+        );
+        let (got, stats) = after(reply(500, 2, null), reply(5000, 3, approved(3, 5000)));
+        assert_eq!((got, stats.above_ceiling), (1000, 1));
+    }
+
+    #[test]
+    fn an_approval_cannot_be_used_twice() {
+        let null = serde_json::Value::Null;
+        let g = GovernedLimits::new(
+            Scripted::new(vec![
+                Ok(Some(reply(500, 2, null))),
+                Ok(Some(reply(900, 3, approved(3, 900)))),
+                Ok(Some(reply(400, 4, approved(3, 900)))),
+                Ok(Some(reply(900, 5, approved(3, 900)))), // the same old approval again
+            ]),
+            Duration::ZERO,
+        );
+        let seen: Vec<u64> = (0..4)
+            .map(|_| g.effective("a", LimitKind::DeadlineNs, 1000))
+            .collect();
+        assert_eq!(seen, [500, 900, 400, 400]);
+    }
+
+    #[test]
+    fn a_service_that_forgets_a_limit_does_not_raise_it() {
+        let g = GovernedLimits::new(
+            Scripted::new(vec![Ok(Some(j("500"))), Ok(None)]),
+            Duration::ZERO,
+        );
+        g.governed_deadline("a").unwrap();
+        let r = g.governed_deadline("a").unwrap();
+        assert_eq!((r.limit_ns, r.confirmed), (Some(500), false));
+        assert_eq!(g.stats().raise_refused, 1);
+    }
+
+    #[test]
+    fn the_strict_reader_tells_unknown_from_ungoverned_and_from_old_news() {
+        let g = GovernedLimits::new(
+            Scripted::new(vec![
+                Err("down".into()),
+                Ok(Some(j(r#"{"error":"odd reply"}"#))),
+                Ok(None),
+                Ok(Some(reply(700, 2, serde_json::Value::Null))),
+                Err("down".into()),
+                Ok(Some(j("\"junk\""))),
+            ]),
+            Duration::ZERO,
+        );
+        let read = || {
+            g.governed_deadline("a")
+                .map(|r| (r.limit_ns, r.version, r.confirmed))
+        };
+        assert_eq!(read(), Err(UnknownLimit)); // down, never answered: not a default
+        assert_eq!(read(), Err(UnknownLimit)); // a reply with no limit in it is not "nothing governed"
+        assert_eq!(read(), Ok((None, 0, true)));
+        assert_eq!(read(), Ok((Some(700), 2, true)));
+        assert_eq!(read(), Ok((Some(700), 2, false)));
+        assert_eq!(read(), Ok((Some(700), 2, false)));
+        assert_eq!(g.stats().unknown, 2);
+    }
+
+    #[test]
+    fn the_strict_reader_has_a_bounded_memory_and_a_full_one_is_unknown_not_unlimited() {
+        struct Fixed(Option<serde_json::Value>);
+        impl LimitSource for Fixed {
+            fn fetch(&self, _: &str) -> Result<Option<serde_json::Value>, String> {
+                Ok(self.0.clone())
+            }
+        }
+        let fill = |v| {
+            let g = GovernedLimits::new(Fixed(v), Duration::from_secs(600));
+            for i in 0..AGENT_CACHE_LIMIT {
+                g.governed_deadline(&format!("a{i}")).unwrap();
+            }
+            g
+        };
+        let governed = fill(Some(j("500")));
+        assert_eq!(governed.governed_deadline("one-more"), Err(UnknownLimit));
+        assert!(governed.governed_deadline("a0").is_ok());
+        assert_eq!(governed.state.lock().unwrap().0.len(), AGENT_CACHE_LIMIT);
+        // A flood of names nobody governs makes room for the next one instead.
+        let junk = fill(None);
+        assert!(junk.governed_deadline("one-more").is_ok());
+        assert_eq!(junk.state.lock().unwrap().0.len(), 1);
     }
 
     #[test]

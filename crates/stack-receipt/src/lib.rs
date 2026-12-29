@@ -50,7 +50,8 @@ pub use decision::{
 };
 pub use encode::{
     canonical_bytes, decode_record, genesis_hash, record_hash, DecodeError, DOMAIN_TAG,
-    DOMAIN_TAG_V2, DOMAIN_TAG_V3, GENESIS_DOMAIN, MAX_RECORD_BYTES, RECORD_HASH_DOMAIN,
+    DOMAIN_TAG_V2, DOMAIN_TAG_V3, DOMAIN_TAG_V4, GENESIS_DOMAIN, MAX_RECORD_BYTES,
+    RECORD_HASH_DOMAIN,
 };
 pub use log::{
     check_chains, parse_log, FileReceiptLog, Head, LogError, MemoryReceiptLog, ParsedLog,
@@ -63,7 +64,7 @@ pub use record::{
     Record, Recovered, Rejected, Stage, Subject, Terminal, TerminalObserved, ValidationError,
     Verdict, EXECUTION_ID_BYTES, MAX_ID_BYTES, MAX_OPERATION_BYTES, MAX_SEATS, MAX_TEXT_BYTES,
 };
-pub use record::{AppliedLimits, WorkerBinding};
+pub use record::{AppliedLimits, GovernedDeadline, WorkerBinding};
 pub use recorder::{
     AttemptUnrecorded, AttemptedStage, AuthorizedStage, Closed, Execution, ProposedStage,
     RecordError, Recorder, TerminalUnrecorded,
