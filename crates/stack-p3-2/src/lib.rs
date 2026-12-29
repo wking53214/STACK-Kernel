@@ -4,6 +4,11 @@
 // event logging for Sentinel analysis. This crate installs no signal handler
 // and stops nothing: a caller sets the flag and the payload side checks it.
 //
+// DEMONSTRATION ONLY, except `governed_limits`, which the enforcing kernel uses.
+// `HardPreemptionKernel` keeps every context and trap for ever, and a trap's
+// context id is its own, so it joins to its transaction and not to its context.
+// `tests/demo_only.rs` fails if another crate ships code that uses it.
+//
 // HYBRID MODEL:
 // - A caller's signal handler may set the preemption flag (signal-safe, no unwinding)
 // - Preemption state travels with execution context (not broadcast flag mesh)
@@ -34,7 +39,8 @@ pub enum BoundaryLayer {
     Isolation = 6,
 }
 
-/// Main interface: Create and manage execution contexts with trap logging.
+/// Demonstration only: creates execution contexts and logs traps. Its lists grow without limit, and nothing that
+/// enforces a deadline uses it (`tests/demo_only.rs`).
 pub struct HardPreemptionKernel {
     flywheel: Flywheel,
 }

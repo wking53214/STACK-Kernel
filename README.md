@@ -42,7 +42,7 @@ Contents: [Role Within ≡TACK](#role-within-tack), [Security notes](#security-n
 | `stack-greenwave` | 4. Green Wave Routing (fair scheduling + deterministic dispatch) |
 | `stack-transmission` | 5. Transmission Queue (worker pool coordination) |
 | `stack-sentinel` | 6. Sentinel Hash-Chain (Rust verifier; ledger in sentinel_os) |
-| `stack-p3-2` | P3.2 Hard Preemption (hybrid boundary model + trap logging; a cooperative flag check, not enforcement); its governed-limits reader reaches `stack-admission` through `stack-governed-deadline` |
+| `stack-p3-2` | P3.2 Hard Preemption (hybrid boundary model + trap logging; a cooperative flag check, not enforcement; demonstration only, its lists have no bound); its governed-limits reader reaches `stack-admission` through `stack-governed-deadline` |
 | `stack-governed-deadline` | Joins that reader to the kernel: a run's deadline may be shortened by the governance service, never lengthened. Off unless an operator turns it on. Its program `stack-deadline-report` tells the service what really happened to those runs |
 | `stack-anc-ceiling` | ANC strategy 1: deterministic ceiling padding |
 | `stack-anc-adaptive` | ANC strategy 2: adaptive rolling-average blinding |

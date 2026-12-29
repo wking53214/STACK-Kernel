@@ -44,7 +44,9 @@ use crate::executor::{
     execution_binding, ExecutionLimits, Executor, ExecutorError, ObservedRun, RunOutcome,
     RunReport, SandboxedExecutor, SupervisedExecutor, WorkerKind,
 };
-use crate::governed::{limits_for, DeadlineSource, GovernedDeadlines, NoDeadline, AGENT_ID_FIELD};
+use crate::governed::{
+    limits_for, DeadlineHeld, DeadlineSource, GovernedDeadlines, NoDeadline, AGENT_ID_FIELD,
+};
 use crate::payload::{self, PayloadError};
 
 /// What the operator hands the kernel to build its boundaries from. Every
@@ -203,6 +205,10 @@ pub enum RefusalReason {
     /// agent, so its limit is unknown. The run is held: nothing was consumed, and
     /// the same capability can be presented again.
     DeadlineUnknown(String),
+    /// Governed deadlines are on and this agent's tighter limit could not be
+    /// saved, so a restart could bring back a longer one. Held like
+    /// [`RefusalReason::DeadlineUnknown`]. The cure is the disk, not the service.
+    DeadlineNotSaved(String),
     /// Governed deadlines are on and the executor cannot name the worker and
     /// limits it runs, so the record of the deadline would explain nothing.
     GovernedRunNotRecordable,
@@ -237,6 +243,10 @@ impl fmt::Display for RefusalReason {
             Self::DeadlineUnknown(agent) => write!(
                 f,
                 "held: the governed deadline of agent {agent:?} is unknown"
+            ),
+            Self::DeadlineNotSaved(agent) => write!(
+                f,
+                "held: the governed deadline of agent {agent:?} could not be saved to disk"
             ),
             Self::GovernedRunNotRecordable => {
                 f.write_str("the executor does not name the worker and limits of a governed run")
@@ -884,7 +894,12 @@ impl Admission {
                     Stage::Authorization,
                     match why {
                         NoDeadline::Unnamed => RefusalReason::AgentNotNamed,
-                        NoDeadline::Unknown(agent) => RefusalReason::DeadlineUnknown(agent),
+                        NoDeadline::Held(DeadlineHeld::Unknown, agent) => {
+                            RefusalReason::DeadlineUnknown(agent)
+                        }
+                        NoDeadline::Held(DeadlineHeld::NotSaved, agent) => {
+                            RefusalReason::DeadlineNotSaved(agent)
+                        }
                     },
                 ))
             }

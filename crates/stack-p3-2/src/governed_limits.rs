@@ -17,6 +17,9 @@
 // - `governed_deadline` is the strict reader for a kernel that really kills: where `effective` falls back to
 //   the default, it says the limit is unknown, so the caller can hold the run instead of loosening it.
 // - Reads are cached for `ttl`, so the hot path does not wait on the network.
+// - A slow service delays only the agent being asked about. No lock is held while the service is asked, and the
+//   whole exchange has one time limit, however slowly the reply arrives.
+// - `governed_deadline` holds an agent whose tighter limit is not in the saved file: a restart would forget it.
 //
 // Transport: `UnixSource` (the service's Unix socket, same machine, nothing on a network) is the one to
 // use. `HttpSource` is plain HTTP and will not send a token anywhere but loopback. This crate speaks no
@@ -25,7 +28,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
@@ -98,6 +101,8 @@ pub const CLASS_CACHE_LIMIT: usize = 4096;
 
 /// Agents the strict reader ([`GovernedLimits::governed_deadline`]) keeps at most; a further new agent is unknown.
 pub const AGENT_CACHE_LIMIT: usize = 65_536;
+/// Questions open to the service at once, at most. One more is not asked: it counts as no answer.
+pub const OPEN_QUESTION_LIMIT: usize = 64;
 
 /// Where limits come from. `Ok(None)` means "no such boundary yet" (nothing has been tightened). A value is either
 /// the limit alone, or the service's whole reply (`limit`, `version`, `last_raise`). A limit alone can never go up.
@@ -126,6 +131,7 @@ pub struct HttpSource {
     pub host: String,
     pub port: u16,
     pub token: Option<String>,
+    /// For the whole exchange, from connecting to the last byte. Looking up a host name is not covered.
     pub timeout: Duration,
 }
 
@@ -134,6 +140,7 @@ const MAX_RESPONSE_BYTES: u64 = 64 * 1024;
 impl LimitSource for HttpSource {
     fn fetch(&self, boundary_id: &str) -> Result<Option<serde_json::Value>, String> {
         let req = request(boundary_id, &self.host, self.token.as_deref())?;
+        let until = end_of(self.timeout)?;
         let addr = (self.host.as_str(), self.port)
             .to_socket_addrs()
             .map_err(|e| e.to_string())?
@@ -145,14 +152,9 @@ impl LimitSource for HttpSource {
                     .into(),
             );
         }
-        let stream = TcpStream::connect_timeout(&addr, self.timeout).map_err(|e| e.to_string())?;
-        stream
-            .set_read_timeout(Some(self.timeout))
-            .map_err(|e| e.to_string())?;
-        stream
-            .set_write_timeout(Some(self.timeout))
-            .map_err(|e| e.to_string())?;
-        exchange(stream, &req)
+        let left = time_left(until).map_err(|e| e.to_string())?;
+        let stream = TcpStream::connect_timeout(&addr, left).map_err(|e| e.to_string())?;
+        exchange(Within { stream, until }, &req)
     }
 }
 
@@ -163,6 +165,7 @@ impl LimitSource for HttpSource {
 pub struct UnixSource {
     pub path: std::path::PathBuf,
     pub token: Option<String>,
+    /// For the whole exchange, from connecting to the last byte.
     pub timeout: Duration,
 }
 
@@ -172,17 +175,73 @@ impl LimitSource for UnixSource {
         use socket2::{Domain, SockAddr, Socket, Type};
         let req = request(boundary_id, "localhost", self.token.as_deref())?;
         // std's UnixStream::connect has no timeout, and connecting to a hung server whose queue is full
-        // blocks for ever (with the limits lock held). On Linux a send timeout set first bounds it.
-        let socket = Socket::new(Domain::UNIX, Type::STREAM, None).map_err(|e| e.to_string())?;
-        socket
-            .set_write_timeout(Some(self.timeout))
-            .map_err(|e| e.to_string())?;
-        socket
-            .set_read_timeout(Some(self.timeout))
+        // blocks for ever. On Linux a send timeout set first bounds it.
+        let until = end_of(self.timeout)?;
+        let stream = Socket::new(Domain::UNIX, Type::STREAM, None).map_err(|e| e.to_string())?;
+        time_left(until)
+            .and_then(|left| stream.limit_next(left))
             .map_err(|e| e.to_string())?;
         let addr = SockAddr::unix(&self.path).map_err(|e| e.to_string())?;
-        socket.connect(&addr).map_err(|e| e.to_string())?;
-        exchange(socket, &req)
+        stream.connect(&addr).map_err(|e| e.to_string())?;
+        exchange(Within { stream, until }, &req)
+    }
+}
+
+fn end_of(timeout: Duration) -> Result<Instant, String> {
+    Instant::now()
+        .checked_add(timeout)
+        .ok_or_else(|| "timeout too long".into())
+}
+
+fn time_left(until: Instant) -> std::io::Result<Duration> {
+    match until.saturating_duration_since(Instant::now()) {
+        Duration::ZERO => Err(std::io::ErrorKind::TimedOut.into()),
+        // Below a microsecond a socket reads the value as zero, and zero means "wait for ever".
+        left => Ok(left.max(Duration::from_millis(1))),
+    }
+}
+
+trait LimitNext {
+    /// The next read or write waits at most this long.
+    fn limit_next(&self, left: Duration) -> std::io::Result<()>;
+}
+
+impl LimitNext for TcpStream {
+    fn limit_next(&self, left: Duration) -> std::io::Result<()> {
+        self.set_read_timeout(Some(left))?;
+        self.set_write_timeout(Some(left))
+    }
+}
+
+#[cfg(unix)]
+impl LimitNext for socket2::Socket {
+    fn limit_next(&self, left: Duration) -> std::io::Result<()> {
+        self.set_read_timeout(Some(left))?;
+        self.set_write_timeout(Some(left))
+    }
+}
+
+/// A connection with one end time for everything on it. A socket's own timeout starts again with every read, so a
+/// service that sent one byte at a time could otherwise keep the reader for hours.
+struct Within<S> {
+    stream: S,
+    until: Instant,
+}
+
+impl<S: Read + LimitNext> Read for Within<S> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.stream.limit_next(time_left(self.until)?)?;
+        self.stream.read(buf)
+    }
+}
+
+impl<S: Write + LimitNext> Write for Within<S> {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.stream.limit_next(time_left(self.until)?)?;
+        self.stream.write(buf)
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.stream.flush()
     }
 }
 
@@ -253,6 +312,10 @@ pub struct LimitStats {
     pub raise_accepted: u64,
     /// Times the strict reader had no limit to give.
     pub unknown: u64,
+    /// Times the service was not asked because [`OPEN_QUESTION_LIMIT`] questions were open.
+    pub not_asked: u64,
+    /// Times the strict reader held an agent because its tighter limit could not be saved. Fix the disk to end it.
+    pub held_not_saved: u64,
 }
 
 struct Entry {
@@ -261,6 +324,7 @@ struct Entry {
     checked: Instant,
     known: bool, // the service, or a saved value, has answered for this id at least once
     confirmed: bool, // the last answer was usable and accepted
+    on_disk: Option<u64>, // the longest limit the saved file may hold for this id
 }
 
 /// What the strict reader knows about an agent's deadline.
@@ -275,9 +339,15 @@ pub struct DeadlineReading {
     pub confirmed: bool,
 }
 
-/// The kernel has no answer for this agent, not even an old one. Not the same as "nothing governed".
+/// Why the strict reader gives no deadline. The caller holds the run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct UnknownLimit;
+pub enum NoReading {
+    /// The kernel has no answer for this agent, not even an old one. Not the same as "nothing governed".
+    UnknownLimit,
+    /// The limit is known and could not be saved, so a restart could bring back a longer one or none.
+    LimitNotSaved,
+}
+pub use NoReading::{LimitNotSaved, UnknownLimit};
 
 struct Reply {
     limit: u64,
@@ -337,12 +407,28 @@ impl Entry {
         self.version = self.version.max(r.version);
         true
     }
+
+    /// After a restart the saved file would give this limit or a shorter one.
+    fn survives_a_restart(&self) -> bool {
+        self.value
+            .is_none_or(|v| self.on_disk.is_some_and(|d| d <= v))
+    }
 }
+
+/// The limits by boundary id, the counters, the questions open right now (id to question number), and the number of
+/// the newest question.
+struct State(
+    HashMap<String, Entry>,
+    LimitStats,
+    HashMap<String, u64>,
+    u64,
+);
 
 pub struct GovernedLimits<S: LimitSource> {
     source: S,
     ttl: Duration,
-    state: Mutex<(HashMap<String, Entry>, LimitStats)>,
+    state: Mutex<State>,
+    answered: Condvar,
     deadline_floor: Option<f64>,
     snapshot: Option<std::path::PathBuf>,
 }
@@ -369,7 +455,13 @@ impl<S: LimitSource> GovernedLimits<S> {
         Self {
             source,
             ttl,
-            state: Mutex::new((HashMap::new(), LimitStats::default())),
+            state: Mutex::new(State(
+                HashMap::new(),
+                LimitStats::default(),
+                HashMap::new(),
+                0,
+            )),
+            answered: Condvar::new(),
             deadline_floor: None,
             snapshot: None,
         }
@@ -403,7 +495,7 @@ impl<S: LimitSource> GovernedLimits<S> {
             .checked_sub(self.ttl + Duration::from_secs(1))
             .unwrap_or(now);
         if let Ok(text) = std::fs::read_to_string(&path) {
-            let (map, stats) = &mut *self.state.lock().unwrap();
+            let State(map, stats, ..) = &mut *self.state.lock().unwrap();
             match serde_json::from_str::<HashMap<String, serde_json::Value>>(&text) {
                 Ok(items) => {
                     for (id, v) in items.into_iter().take(AGENT_CACHE_LIMIT) {
@@ -422,6 +514,7 @@ impl<S: LimitSource> GovernedLimits<S> {
                                         checked: stale,
                                         known: true,
                                         confirmed: false,
+                                        on_disk: Some(r.limit),
                                     },
                                 );
                                 stats.snapshot_restored += 1;
@@ -437,7 +530,7 @@ impl<S: LimitSource> GovernedLimits<S> {
         self
     }
 
-    fn write_snapshot(&self, map: &HashMap<String, Entry>, stats: &mut LimitStats) {
+    fn write_snapshot(&self, map: &mut HashMap<String, Entry>, stats: &mut LimitStats) {
         let Some(path) = &self.snapshot else { return };
         let items: HashMap<&String, serde_json::Value> = map
             .iter()
@@ -460,6 +553,13 @@ impl<S: LimitSource> GovernedLimits<S> {
             }
         };
         let ok = serde_json::to_vec(&items).is_ok_and(|b| save(b).is_ok());
+        for e in map.values_mut() {
+            // A write that failed may still have reached the disk, so the file holds the old limit or the new one.
+            e.on_disk = match ok {
+                true => e.value,
+                false => e.on_disk.zip(e.value).map(|(old, new)| old.max(new)),
+            };
+        }
         if !ok {
             stats.snapshot_write_errors += 1;
         }
@@ -507,23 +607,36 @@ impl<S: LimitSource> GovernedLimits<S> {
         class_value.min(agent_value)
     }
 
-    /// The strict reading of one agent's deadline, for a kernel that enforces it. It never substitutes a default:
-    /// `Err` means no answer was ever had for this agent (a restart that lost its saved limits while the service is
-    /// down, say), and the caller must hold the run. The caller also applies its own ceiling and floor.
-    pub fn governed_deadline(&self, agent_id: &str) -> Result<DeadlineReading, UnknownLimit> {
+    /// The strict reading of one agent's deadline, for a kernel that enforces it. It never substitutes a default. The
+    /// caller must hold the run on `Err`: [`UnknownLimit`] means no answer was ever had for this agent (a restart that
+    /// lost its saved limits while the service is down, say), [`LimitNotSaved`] that there is a snapshot file and the
+    /// limit is not safely in it (saving is tried again on every call). The caller also applies its own ceiling and
+    /// floor.
+    pub fn governed_deadline(&self, agent_id: &str) -> Result<DeadlineReading, NoReading> {
         let id = boundary_id(agent_id, LimitKind::DeadlineNs);
         let mut guard = self.state.lock().map_err(|_| UnknownLimit)?;
-        if !guard.0.contains_key(&id) && guard.0.len() >= AGENT_CACHE_LIMIT {
+        let State(map, stats, open, _) = &mut *guard;
+        if !map.contains_key(&id) && map.len() >= AGENT_CACHE_LIMIT {
             // Names nobody governs are forgotten first, so a flood of made-up names cannot lock real ones out. A
-            // limit that is held is never forgotten.
-            guard.0.retain(|_, e| e.value.is_some());
-            if guard.0.len() >= AGENT_CACHE_LIMIT {
-                guard.1.unknown += 1;
+            // limit that is held is never forgotten, nor is one being asked about.
+            map.retain(|k, e| e.value.is_some() || open.contains_key(k));
+            if map.len() >= AGENT_CACHE_LIMIT {
+                stats.unknown += 1;
                 return Err(UnknownLimit);
             }
         }
-        self.refresh(&mut guard, &id, Instant::now());
-        let (map, stats) = &mut *guard;
+        let mut guard = self.refresh(guard, &id).ok_or(UnknownLimit)?;
+        let State(map, stats, ..) = &mut *guard;
+        let at_risk = |map: &HashMap<String, Entry>| {
+            self.snapshot.is_some() && map.get(&id).is_some_and(|e| !e.survives_a_restart())
+        };
+        if at_risk(map) {
+            self.write_snapshot(map, stats);
+            if at_risk(map) {
+                stats.held_not_saved += 1;
+                return Err(LimitNotSaved);
+            }
+        }
         match map.get(&id).filter(|e| e.known) {
             Some(e) => Ok(DeadlineReading {
                 limit_ns: e.value,
@@ -537,26 +650,65 @@ impl<S: LimitSource> GovernedLimits<S> {
         }
     }
 
-    /// Asks the source about `id` unless the last answer is younger than the ttl, and takes what it may take.
-    fn refresh(&self, state: &mut (HashMap<String, Entry>, LimitStats), id: &str, now: Instant) {
-        let (map, stats) = state;
+    /// Asks the source about `id` unless the last answer is younger than the ttl, and takes what it may take. The lock
+    /// is given back while the source is asked, so only callers with the same `id` wait: they share the one question
+    /// and its answer, also when it is no answer. `None` if the lock is poisoned.
+    fn refresh<'a>(
+        &'a self,
+        mut guard: MutexGuard<'a, State>,
+        id: &str,
+    ) -> Option<MutexGuard<'a, State>> {
+        while let Some(&question) = guard.2.get(id) {
+            guard = self
+                .answered
+                .wait_while(guard, |s| s.2.get(id) == Some(&question))
+                .ok()?;
+            if guard.0.contains_key(id) {
+                return Some(guard);
+            }
+        }
+        let asked = Instant::now();
+        let State(map, stats, open, newest) = &mut *guard;
         if map
             .get(id)
-            .is_some_and(|e| now.duration_since(e.checked) < self.ttl)
+            .is_some_and(|e| asked.duration_since(e.checked) < self.ttl)
         {
-            return;
+            return Some(guard);
         }
-        // Network I/O happens under the lock, bounded by the source timeout. A kernel that
-        // cannot afford that should call this from a refresher thread and read the cache.
-        let result = self.source.fetch(id);
-        let entry = map.entry(id.to_string()).or_insert(Entry {
+        if open.len() >= OPEN_QUESTION_LIMIT {
+            stats.not_asked += 1;
+            if let Some(e) = map.get_mut(id) {
+                e.confirmed = false;
+            }
+            return Some(guard);
+        }
+        *newest += 1;
+        open.insert(id.to_string(), *newest);
+        // Holds the place in the bounded map until the answer is here.
+        map.entry(id.to_string()).or_insert(Entry {
             value: None,
             version: 0,
-            checked: now,
+            checked: asked,
             known: false,
             confirmed: false,
+            on_disk: None,
         });
-        entry.checked = now; // also on failure: do not hammer a down service
+        drop(guard);
+
+        // A source that panics must not leave the question open for ever.
+        let fetch = std::panic::AssertUnwindSafe(|| self.source.fetch(id));
+        let result =
+            std::panic::catch_unwind(fetch).unwrap_or_else(|_| Err("source panicked".into()));
+
+        let Ok(mut guard) = self.state.lock() else {
+            self.answered.notify_all();
+            return None;
+        };
+        let State(map, stats, open, _) = &mut *guard;
+        open.remove(id);
+        self.answered.notify_all();
+        let entry = map.get_mut(id)?;
+        entry.checked = asked; // also on failure: do not hammer a down service
         entry.confirmed = false;
         let before = (entry.value, entry.version);
         match result {
@@ -580,25 +732,26 @@ impl<S: LimitSource> GovernedLimits<S> {
             },
         }
         if (entry.value, entry.version) != before {
-            self.write_snapshot(&*map, stats);
+            self.write_snapshot(map, stats);
         }
+        Some(guard)
     }
 
     fn lookup(&self, id: &str, default: u64, floor: Option<u64>, is_class: bool) -> u64 {
-        let id = id.to_string();
-        let now = Instant::now();
         // A poisoned lock means another thread panicked; stay on the safe default.
         let mut guard = match self.state.lock() {
             Ok(g) => g,
             Err(_) => return default,
         };
-        if is_class && !guard.0.contains_key(&id) && guard.0.len() >= CLASS_CACHE_LIMIT {
+        if is_class && !guard.0.contains_key(id) && guard.0.len() >= CLASS_CACHE_LIMIT {
             guard.1.class_cache_full += 1;
             return default;
         }
-        self.refresh(&mut guard, &id, now);
-        let (map, stats) = &mut *guard;
-        match map.get(&id).and_then(|e| e.value) {
+        let Some(mut guard) = self.refresh(guard, id) else {
+            return default;
+        };
+        let State(map, stats, ..) = &mut *guard;
+        match map.get(id).and_then(|e| e.value) {
             Some(v) if v > default => {
                 stats.above_ceiling += 1;
                 default
@@ -1058,6 +1211,16 @@ mod tests {
         let t = Instant::now();
         assert_eq!(g.effective("a", LimitKind::TokensCapacity, 1000), 1000);
         assert!(t.elapsed() < Duration::from_secs(2));
+    }
+
+    #[test]
+    fn the_last_moment_before_the_cutoff_is_never_rounded_to_no_limit_at_all() {
+        let left: Vec<_> = (0..100)
+            .filter_map(|_| time_left(Instant::now() + Duration::from_micros(500)).ok())
+            .collect();
+        assert!(!left.is_empty());
+        assert!(left.iter().all(|l| *l >= Duration::from_millis(1)));
+        assert!(time_left(Instant::now()).is_err());
     }
 
     #[test]

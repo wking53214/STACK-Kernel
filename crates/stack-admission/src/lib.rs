@@ -65,5 +65,5 @@ pub use executor::{
     RunOutcome, RunReport, SandboxedExecutor, SupervisedExecutor, WorkerConfig, WorkerKind,
     LIMITS_DIGEST_DOMAIN, MAX_DEADLINE_NS, MAX_OUTPUT_BYTES, RETURN_BYTES_RESULT,
 };
-pub use governed::{DeadlineSource, DeadlineUnknown, Governed, AGENT_ID_FIELD};
+pub use governed::{DeadlineHeld, DeadlineSource, Governed, AGENT_ID_FIELD};
 pub use payload::{DecisionClaim, PayloadError, Request};

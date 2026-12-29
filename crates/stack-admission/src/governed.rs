@@ -14,6 +14,8 @@
 //!   under the `same_subject` rule have no room for a name and are refused too.
 //! * When the service has never answered for that agent, the run is held
 //!   (refused, before the capability is used) rather than given the maximum.
+//!   So is one whose tighter limit the source could not save: a restart would
+//!   forget it.
 //! * The deadline is read once, before authorization, and is fixed for the run.
 //!   What it was and why goes into the write-ahead record (receipt format
 //!   version 4).
@@ -42,9 +44,15 @@ pub struct Governed {
     pub confirmed: bool,
 }
 
-/// The source has no answer for this agent, not even an old one.
+/// Why the source gives no deadline. The run is held.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DeadlineUnknown;
+pub enum DeadlineHeld {
+    /// The source has no answer for this agent, not even an old one.
+    Unknown,
+    /// The source knows the limit and could not save it, so a restart could
+    /// bring back a longer one.
+    NotSaved,
+}
 
 /// Where governed deadlines come from. It is asked by agent name only and is not
 /// trusted with the bounds: the kernel applies its own floor and maximum to
@@ -52,7 +60,7 @@ pub struct DeadlineUnknown;
 /// approved is for the source to check (`stack-p3-2`'s reader does).
 pub trait DeadlineSource: Send + Sync {
     /// The governed deadline for `agent_id` now.
-    fn governed(&self, agent_id: &str) -> Result<Governed, DeadlineUnknown>;
+    fn governed(&self, agent_id: &str) -> Result<Governed, DeadlineHeld>;
 }
 
 /// The operator's setting: where governed deadlines come from and the lowest one
@@ -74,7 +82,7 @@ impl fmt::Debug for GovernedDeadlines {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum NoDeadline {
     Unnamed,
-    Unknown(String),
+    Held(DeadlineHeld, String),
 }
 
 impl GovernedDeadlines {
@@ -92,7 +100,7 @@ impl GovernedDeadlines {
         let g = self
             .source
             .governed(agent_id)
-            .map_err(|DeadlineUnknown| NoDeadline::Unknown(agent_id.to_owned()))?;
+            .map_err(|why| NoDeadline::Held(why, agent_id.to_owned()))?;
         Ok(GovernedDeadline {
             agent_id: agent_id.to_owned(),
             approved_ns: approved.wall_clock_deadline_ns,
