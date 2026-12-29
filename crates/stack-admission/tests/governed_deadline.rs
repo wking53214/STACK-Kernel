@@ -8,141 +8,20 @@
 
 mod common;
 
-use std::path::{Path, PathBuf};
+use common::governed::*;
 use std::time::Duration;
 
 use common::*;
 use serde_json::{json, Value};
 use stack_admission::{
-    binding, execution_binding, Admission, AdmissionResult, BuildError, ExecutionLimits,
-    KernelPolicy, RefusalReason, Refused, Stage, WorkerKind,
+    execution_binding, Admission, AdmissionResult, BuildError, ExecutionLimits, RefusalReason,
+    Refused, Stage, WorkerKind,
 };
 use stack_governed_deadline::GovernedDeadlineSource;
-use stack_p3_2::governed_limits::{FileSource, GovernedLimits, HttpSource};
-use stack_receipt::{
-    Attempted, Check, Event, ExitObserved, Expectations, GovernedDeadline, Outcome, Verdict,
-};
+use stack_p3_2::governed_limits::{GovernedLimits, HttpSource};
+use stack_receipt::{Check, Event, ExitObserved, Expectations, GovernedDeadline, Outcome};
 use stack_trident::canonical::to_canonical_bytes;
 use stack_trident::TridentConfig;
-
-const MS: u64 = 1_000_000;
-/// What the capability is issued for. Long, so that a kill near it cannot be
-/// mistaken for a kill at the governed deadline.
-const APPROVED: u64 = 3_000 * MS;
-const FLOOR: u64 = 100 * MS;
-/// Kill, reap and scheduling on a loaded machine.
-const SLACK: u64 = 1_000 * MS;
-
-/// `all_pass` about a subject that names `agent`, with the digests and the root
-/// recomputed as CNS would.
-fn case_for(agent: Option<Value>) -> Value {
-    let mut case = all_pass();
-    if let Some(a) = agent {
-        case["subject"]["agent_id"] = a;
-    }
-    let limits = TridentConfig::default().limits();
-    let digest = binding::subject_digest(&case["subject"], &limits).unwrap();
-    for v in case["verdicts"].as_array_mut().unwrap() {
-        v["digest"] = json!(digest.to_hex());
-    }
-    let seats: Vec<String> = serde_json::from_value(case["seats"].clone()).unwrap();
-    let text = |v: &Value, k: &str| v[k].as_str().unwrap().to_owned();
-    let verdicts: Vec<Verdict> = case["verdicts"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|v| Verdict {
-            gate: text(v, "gate"),
-            position: match text(v, "position").as_str() {
-                "alpha" => stack_receipt::GatePosition::Alpha,
-                _ => stack_receipt::GatePosition::Omega,
-            },
-            outcome: stack_receipt::GateOutcome::parse(&text(v, "outcome")).unwrap(),
-            subject: text(v, "subject"),
-            digest: text(v, "digest"),
-        })
-        .collect();
-    case["subject_digest"] = json!(digest.to_hex());
-    case["root"] = json!(stack_receipt::decision_root(&seats, &verdicts).to_hex());
-    case
-}
-
-fn named() -> Value {
-    case_for(Some(json!("agent-7")))
-}
-
-/// The file standing in for the service, and the reader's own saved limits.
-struct Service {
-    answers: PathBuf,
-    saved: PathBuf,
-}
-
-impl Service {
-    fn new(dir: &Path) -> Self {
-        Self {
-            answers: dir.join("service.json"),
-            saved: dir.join("saved-limits.json"),
-        }
-    }
-    fn says(&self, reply: Value) {
-        std::fs::write(
-            &self.answers,
-            json!({"stack.agent.agent-7.deadline_ns": reply}).to_string(),
-        )
-        .unwrap();
-    }
-    fn governs_nothing(&self) {
-        std::fs::write(&self.answers, "{}").unwrap();
-    }
-    fn goes_down(&self) {
-        std::fs::remove_file(&self.answers).unwrap();
-    }
-    /// A kernel's reader, new or restarted: it asks on every run.
-    fn reader(&self) -> Box<GovernedDeadlineSource<FileSource>> {
-        let source = FileSource {
-            path: self.answers.clone(),
-        };
-        Box::new(GovernedDeadlineSource(
-            GovernedLimits::new(source, Duration::ZERO).with_snapshot(&self.saved),
-        ))
-    }
-}
-
-fn limit(ns: u64, version: u64) -> Value {
-    json!({"limit": ns, "version": version, "last_raise": null})
-}
-fn raised(ns: u64, version: u64) -> Value {
-    json!({"limit": ns, "version": version, "last_raise": {"version": version, "limit": ns,
-           "approval_id": "g-1", "approved_by": "alice", "approver_verified": true}})
-}
-
-fn approved_policy() -> KernelPolicy {
-    let mut p = policy();
-    p.limits = ExecutionLimits::with_deadline_ns(APPROVED);
-    p
-}
-
-/// A kernel over `dir` with governed deadlines on.
-fn governed(dir: &Path, p: KernelPolicy, service: &Service) -> Harness {
-    let mut h = Builder::new(dir).policy(p).start();
-    h.admission = h
-        .admission
-        .with_governed_deadlines(service.reader(), FLOOR)
-        .unwrap();
-    h
-}
-
-fn attempts(h: &Harness) -> Vec<Attempted> {
-    stack_receipt::parse_log(&h.receipt_bytes())
-        .unwrap()
-        .records
-        .iter()
-        .filter_map(|r| match &r.record().event {
-            Event::Attempted(a) => Some(a.clone()),
-            _ => None,
-        })
-        .collect()
-}
 
 /// Runs the worker that never ends and returns how long it lived. It must have
 /// been killed by the supervisor for its deadline, and the auditor who knows

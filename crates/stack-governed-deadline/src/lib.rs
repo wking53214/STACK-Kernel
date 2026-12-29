@@ -1,7 +1,8 @@
 //! The one join between the two halves of P3.2: `stack-p3-2` reads what the
 //! governance service set and refuses an unapproved rise; `stack-admission`
 //! runs a real worker and kills it at its deadline. Neither depends on the
-//! other, and this crate decides nothing: it passes the reading across.
+//! other, and this crate decides nothing: it passes the reading across, and
+//! [`report`] carries what really happened back.
 //!
 //! ```no_run
 //! # fn wire(admission: stack_admission::Admission, floor_ns: u64) -> Result<stack_admission::Admission, stack_admission::BuildError> {
@@ -24,6 +25,8 @@
 //! and until the service answers every run is held.
 
 #![forbid(unsafe_code)]
+
+pub mod report;
 
 use stack_admission::{DeadlineSource, DeadlineUnknown, Governed};
 use stack_p3_2::governed_limits::{GovernedLimits, LimitSource};

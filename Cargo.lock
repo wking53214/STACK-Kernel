@@ -1244,8 +1244,10 @@ dependencies = [
 name = "stack-governed-deadline"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "stack-admission",
  "stack-p3-2",
+ "stack-receipt",
 ]
 
 [[package]]

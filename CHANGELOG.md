@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### What really happened to a governed run goes back to the governance service (P3-2 Phase 3)
+
+New program `stack-deadline-report` (crate `stack-governed-deadline`) reads the kernel's signed receipt log and sends one event per governed run that passed its deadline, and one row per agent with how its runs ended and which are still open. It keeps no state: the service's last saved position says where to go on, and the log must still hold that very record. It reports also when nothing happened, so that silence means something. It reads without the log's lock and only sends to the same machine.
+
+A deadline kill is reported only when the deadline passed, the supervisor sent the kill, and the process was confirmed dead. **For governed runs**, a run somebody cancelled whose deadline passed while it was being stopped is now recorded as `Terminated`, not `TimedOut`: the supervisor cannot tell them apart, the kernel can.
+
+The `governed_workload` example no longer says `"kernel_made": true` for deadline traps. It decides them from simulated durations, so every trap it prints is now `"origin": "simulated"`. Older result files keep the old label.
+
 ### The governed deadline reaches the real worker, and a limit rises only with proof (P3-2 Phase 2)
 
 Off unless the operator calls `Admission::with_governed_deadlines(source, floor)`. With it on, a run gets the governance service's deadline, held between the operator's floor and the approved deadline, and the supervisor kills the worker at it. The capability is a maximum: it is checked against the policy's limits exactly as before. The approved subject must name its agent (`agent_id`); a request without one is refused, and so is one whose limit is unknown, before its capability is used. New crate `stack-governed-deadline` joins `stack-p3-2`'s reader to `stack-admission`; neither depends on the other outside tests.

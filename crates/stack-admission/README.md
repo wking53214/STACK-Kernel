@@ -234,6 +234,9 @@ Off by default. `Admission::with_governed_deadlines(source, floor_ns)` lets a go
   therefore cause lookups with requests that will be refused.
 * A run is held only when nothing was ever known about its agent. A last known value is used and recorded as unconfirmed.
 * `stack-p3-2`'s reader asks the service under one lock, so a slow service delays every run by up to its timeout.
+* What happened to governed runs is reported back by `stack-deadline-report`, a separate program that reads the receipt log. If it is
+  not running, the service hears nothing and must say so; the kernel does not notice. Each report reads the whole current log file, so
+  retire a log well before its 1 GiB cap. How long that takes on a large log has not been measured.
 
 ## 6. Running it
 

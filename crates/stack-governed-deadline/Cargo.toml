@@ -10,6 +10,12 @@ description = "Joins the governed-limits reader (stack-p3-2) to the kernel that 
 [dependencies]
 stack-admission = { path = "../stack-admission" }
 stack-p3-2 = { path = "../stack-p3-2" }
+stack-receipt = { path = "../stack-receipt" }
+serde_json.workspace = true
+
+[dev-dependencies]
+# Test-only: an in-process key for an empty log (see stack-receipt's `test-signers` feature).
+stack-receipt = { path = "../stack-receipt", features = ["test-signers"] }
 
 [lints]
 workspace = true
