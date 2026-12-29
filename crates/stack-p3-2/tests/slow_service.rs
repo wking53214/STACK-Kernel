@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,7 +23,6 @@ struct Desk {
     stuck: Vec<String>,          // questions about these ids wait
     asked: HashMap<String, u32>, // questions so far, by id
     open: HashMap<String, u32>,  // questions open now, by id
-    most_open_for_one: u32,
     answers: HashMap<String, Result<Option<Value>, String>>,
 }
 
@@ -71,7 +71,6 @@ impl LimitSource for Service {
         let mut d = self.0 .0.lock().unwrap();
         *d.asked.entry(id.into()).or_default() += 1;
         *d.open.entry(id.into()).or_default() += 1;
-        d.most_open_for_one = d.most_open_for_one.max(d.open[id]);
         let mut d = self
             .0
              .1
@@ -169,19 +168,28 @@ fn two_runs_of_one_agent_ask_once_and_get_the_same_answer() {
 
 #[test]
 fn one_agent_never_has_two_questions_open_so_an_older_answer_cannot_arrive_last() {
-    let s = Service::default();
-    s.answers("a", Ok(Some(limit(500, 2))));
-    let g = GovernedLimits::new(s.clone(), Duration::ZERO);
+    /// Takes a moment to answer, so that two questions at once would overlap.
+    #[derive(Default)]
+    struct Overlap(AtomicU32, AtomicU32);
+    impl LimitSource for Overlap {
+        fn fetch(&self, _: &str) -> Result<Option<Value>, String> {
+            self.1.fetch_max(self.0.fetch_add(1, SeqCst) + 1, SeqCst);
+            thread::sleep(Duration::from_millis(1));
+            self.0.fetch_sub(1, SeqCst);
+            Ok(Some(limit(500, 2)))
+        }
+    }
+    let g = GovernedLimits::new(Overlap::default(), Duration::ZERO);
     thread::scope(|t| {
         for _ in 0..8 {
             t.spawn(|| {
-                for _ in 0..200 {
+                for _ in 0..50 {
                     assert_eq!(g.governed_deadline("a").unwrap().limit_ns, Some(500));
                 }
             });
         }
     });
-    assert_eq!(s.0 .0.lock().unwrap().most_open_for_one, 1);
+    assert_eq!(g.source_for_test().1.load(SeqCst), 1);
 }
 
 #[test]
