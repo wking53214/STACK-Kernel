@@ -33,6 +33,9 @@ stack-receipt = { path = "../stack-receipt", features = ["test-signers"] }
 stack-signet-signer = { path = "../stack-signet-signer" }
 # Test-only: the end-to-end test runs the first lending operation through the real kernel.
 stack-lending-exception = { path = "../stack-lending-exception" }
+# Test-only: the governed-deadline test runs the real limits reader against the real worker.
+stack-governed-deadline = { path = "../stack-governed-deadline" }
+stack-p3-2 = { path = "../stack-p3-2" }
 # TEST FIXTURE issuer only: tests stand in for the capability issuer that
 # lives outside the kernel. Nothing in src/ signs.
 ed25519-dalek.workspace = true

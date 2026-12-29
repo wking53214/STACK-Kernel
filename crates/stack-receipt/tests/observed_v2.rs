@@ -112,9 +112,13 @@ fn a_record_has_one_encoding_so_the_version_and_the_event_must_agree() {
         Err(DecodeError::BadTagByte("event", 1))
     );
     // A later version is not guessed at.
+    let mut v5 = v2.clone();
+    v5[14] = b'5';
+    assert_eq!(decode_record(&v5), Err(DecodeError::BadTag));
+    // Version 4 exists and holds one event only; a terminal event is not it.
     let mut v4 = v2.clone();
     v4[14] = b'4';
-    assert_eq!(decode_record(&v4), Err(DecodeError::BadTag));
+    assert_eq!(decode_record(&v4), Err(DecodeError::BadTagByte("event", 6)));
     // Unknown exit and frame codes are refused, not collapsed.
     let n = v2.len();
     let mut bad_frame = v2.clone();

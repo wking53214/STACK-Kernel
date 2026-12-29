@@ -28,9 +28,9 @@ use stack_authority::{AuthorizedAction, Clock};
 
 use crate::log::{Head, LogError, ReceiptLog};
 use crate::record::{
-    Action, ActualAction, Attempted, Authorized, CapabilityBinding, Event, ExecutionId, LastStage,
-    Observed, Outcome, Proposed, Provenance, Record, Recovered, Rejected, Terminal,
-    TerminalObserved, ValidationError, WorkerBinding,
+    Action, ActualAction, Attempted, Authorized, CapabilityBinding, Event, ExecutionId,
+    GovernedDeadline, LastStage, Observed, Outcome, Proposed, Provenance, Record, Recovered,
+    Rejected, Terminal, TerminalObserved, ValidationError, WorkerBinding,
 };
 use crate::sign::{RecordSigner, SignError, SignedRecord};
 
@@ -334,6 +334,7 @@ impl Execution<AuthorizedStage> {
             action,
             started_at_ms,
             worker: None,
+            governed: None,
         }))
         .map_err(AttemptUnrecorded)?;
         Ok(self.advance())
@@ -352,6 +353,27 @@ impl Execution<AuthorizedStage> {
             action,
             started_at_ms,
             worker: Some(worker),
+            governed: None,
+        }))
+        .map_err(AttemptUnrecorded)?;
+        Ok(self.advance())
+    }
+
+    /// [`Self::attempt_with_worker`] for a run whose deadline a governance
+    /// service may have shortened: records a format version 4 `Attempted` that
+    /// also says for which agent, and from what the deadline follows.
+    pub fn attempt_governed(
+        self,
+        action: ActualAction,
+        started_at_ms: u64,
+        worker: WorkerBinding,
+        governed: GovernedDeadline,
+    ) -> Result<Execution<AttemptedStage>, AttemptUnrecorded> {
+        self.append(Event::Attempted(Attempted {
+            action,
+            started_at_ms,
+            worker: Some(worker),
+            governed: Some(governed),
         }))
         .map_err(AttemptUnrecorded)?;
         Ok(self.advance())

@@ -309,6 +309,27 @@ in-memory `RUNNING`, is in `cpp/CONTAINMENT.md`). `as_str` is unchanged.
 | `RUNNING` | none: an in-memory state, never a terminal receipt event |
 | `PROPOSED`, `AUTHORIZED`, `REJECTED`, `ATTEMPTED` | stages `proposed`, `authorized`, `rejected`, `attempted` |
 
+### Format version 4: a governed deadline (P3-2 deadline contract v1)
+
+Status: implemented and tested in this crate and in `stack-admission`, which writes it only when an operator turns
+governed deadlines on. With them off, nothing here applies and records are version 2 as before.
+
+| | Version 4 |
+|---|---|
+| record tag | `stack-receipt/4\n` |
+| event | only tag 10: `Attempted` with the worker binding of tag 8, then the governed deadline |
+| governed deadline | agent id (identifier), approved ns (u64), floor ns (u64), optional governed ns (flag, u64), governed version (u64), confirmed (flag) |
+| written by | `Execution::attempt_governed` |
+
+The capability is a maximum. `worker.limits` holds the deadline the run was given; the added fields say why. The
+verifier recomputes it: the governed value held between the floor and the approved deadline, or the approved deadline
+when nothing is governed. Anything else is `governed_deadline_contradicted`, so a run that got longer than approved is
+never verified. `Expectations::worker_limits` means the approved limits here: a shorter deadline that the record
+explains passes, and any other limit must still match exactly.
+
+What it does not show: that the agent name is true (it is the name in the approved subject, sealed by the subject
+digest), or that the governance service was right. A version 4 log cannot be read by code that predates it (`BadTag`).
+
 ## 4. The log file, `stack-receipt/log/1`
 
 Magic (32 bytes), two hashed header slots (generation, committed length,

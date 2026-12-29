@@ -323,34 +323,69 @@ fn without_a_snapshot_a_restart_forgets_as_documented() {
     assert_eq!(b.effective_for_class("a", Some("read"), D), D);
 }
 
-#[test]
-fn a_larger_answer_from_the_service_replaces_the_restored_value() {
-    let p = tmpfile("loosen");
-    gl(MapSource::new(&[(
-        &cid("a", "read"),
-        json!(20_000_000_000u64),
-    )]))
-    .with_snapshot(&p)
-    .effective_for_class("a", Some("read"), D);
-    let b = gl(MapSource::new(&[(
-        &cid("a", "read"),
-        json!(50_000_000_000u64),
-    )]))
-    .with_snapshot(&p); // a person loosened it
-    assert_eq!(b.effective_for_class("a", Some("read"), D), 50_000_000_000);
+// The next three replace `a_larger_answer_from_the_service_replaces_the_restored_value` and
+// `a_nothing_governed_answer_clears_a_restored_value` (William's ruling, 2026-12-28: a limit goes back up only with a
+// named person's approval attached, and a restart is no exception).
+fn versioned(limit: u64, version: u64) -> serde_json::Value {
+    json!({"limit": limit, "version": version})
+}
+fn restart_after_20s(name: &str, answer: Option<serde_json::Value>) -> (u64, u64) {
+    let (p, id) = (tmpfile(name), cid("a", "read"));
+    gl(MapSource::new(&[(&id, versioned(20_000_000_000, 2))]))
+        .with_snapshot(&p)
+        .effective_for_class("a", Some("read"), D);
+    let src = match answer {
+        Some(v) => MapSource::new(&[(&id, v)]),
+        None => MapSource::new(&[]),
+    };
+    let b = gl(src).with_snapshot(&p);
+    (
+        b.effective_for_class("a", Some("read"), D),
+        b.stats().raise_refused,
+    )
 }
 
 #[test]
-fn a_nothing_governed_answer_clears_a_restored_value() {
-    let p = tmpfile("clear");
-    gl(MapSource::new(&[(
-        &cid("a", "read"),
-        json!(20_000_000_000u64),
-    )]))
-    .with_snapshot(&p)
-    .effective_for_class("a", Some("read"), D);
-    let b = gl(MapSource::new(&[])).with_snapshot(&p);
-    assert_eq!(b.effective_for_class("a", Some("read"), D), D);
+fn after_a_restart_a_larger_answer_still_needs_an_approval() {
+    let plain = versioned(50_000_000_000, 3);
+    assert_eq!(
+        restart_after_20s("loosen", Some(plain)),
+        (20_000_000_000, 1)
+    );
+}
+
+#[test]
+fn after_a_restart_an_approved_raise_replaces_the_restored_value() {
+    let mut v = versioned(50_000_000_000, 3);
+    v["last_raise"] = json!({"version": 3, "limit": 50_000_000_000u64, "approval_id": "g",
+                             "approved_by": "alice", "approver_verified": true});
+    assert_eq!(
+        restart_after_20s("approved", Some(v.clone())),
+        (50_000_000_000, 0)
+    );
+    // The saved version matters: an approval older than what was saved proves nothing.
+    v["last_raise"]["version"] = json!(2);
+    assert_eq!(restart_after_20s("stale", Some(v)), (20_000_000_000, 1));
+}
+
+#[test]
+fn after_a_restart_a_nothing_governed_answer_does_not_clear_a_restored_value() {
+    assert_eq!(restart_after_20s("clear", None), (20_000_000_000, 1));
+}
+
+#[test]
+fn a_saved_file_from_before_versions_is_still_read() {
+    let p = tmpfile("old-format");
+    std::fs::write(&p, json!({ aid("a"): 20_000_000_000u64 }).to_string()).unwrap();
+    let r = gl(MapSource::failing()).with_snapshot(&p);
+    let got = r.governed_deadline("a").unwrap();
+    assert_eq!((got.limit_ns, got.confirmed), (Some(20_000_000_000), false));
+}
+
+#[test]
+fn losing_the_saved_file_while_the_service_is_down_is_unknown_for_the_strict_reader() {
+    let r = gl(MapSource::failing()).with_snapshot(tmpfile("lost"));
+    assert!(r.governed_deadline("a").is_err());
 }
 
 #[test]

@@ -27,9 +27,9 @@ use stack_authority::{
     KeyStatusSource, RevocationList, TrustSet, UseStore,
 };
 use stack_receipt::{
-    Action, ActualAction, Assurance, AuthorizedStage, Execution, ExecutionId, Handoff, Head,
-    Outcome, Proposed, ProposedStage, ReceiptLog, RecordError, RecordSigner, Recorder, Subject,
-    Terminal, TerminalUnrecorded, MAX_TEXT_BYTES,
+    Action, ActualAction, Assurance, AuthorizedStage, Execution, ExecutionId, GovernedDeadline,
+    Handoff, Head, Outcome, Proposed, ProposedStage, ReceiptLog, RecordError, RecordSigner,
+    Recorder, Subject, Terminal, TerminalUnrecorded, MAX_TEXT_BYTES,
 };
 use stack_trident::canonical::{to_canonical_bytes, CanonicalError, Limits};
 use stack_trident::{
@@ -44,6 +44,7 @@ use crate::executor::{
     execution_binding, ExecutionLimits, Executor, ExecutorError, ObservedRun, RunOutcome,
     RunReport, SandboxedExecutor, SupervisedExecutor, WorkerKind,
 };
+use crate::governed::{limits_for, DeadlineSource, GovernedDeadlines, NoDeadline, AGENT_ID_FIELD};
 use crate::payload::{self, PayloadError};
 
 /// What the operator hands the kernel to build its boundaries from. Every
@@ -118,6 +119,12 @@ pub enum BuildError {
         /// The log's kernel id.
         log: String,
     },
+    /// The floor for governed deadlines is 0 or above the approved deadline.
+    #[error("the governed deadline floor must be 1..={approved_ns} ns, the approved deadline")]
+    GovernedFloor {
+        /// The policy's deadline.
+        approved_ns: u64,
+    },
     /// The recorder refused its provenance or log.
     #[error("recorder refused: {0}")]
     Recorder(#[from] RecordError),
@@ -189,6 +196,16 @@ pub enum RefusalReason {
     /// The policy requires one-time capabilities, and the one presented is
     /// reusable. Nothing was consumed.
     ReusableCapabilityNotAllowed,
+    /// Governed deadlines are on and the approved subject names no agent.
+    /// Nothing was consumed.
+    AgentNotNamed,
+    /// Governed deadlines are on and the service has never answered for this
+    /// agent, so its limit is unknown. The run is held: nothing was consumed, and
+    /// the same capability can be presented again.
+    DeadlineUnknown(String),
+    /// Governed deadlines are on and the executor cannot name the worker and
+    /// limits it runs, so the record of the deadline would explain nothing.
+    GovernedRunNotRecordable,
     /// A receipt record that must precede execution could not be written.
     Receipt(RecordError),
 }
@@ -212,6 +229,17 @@ impl fmt::Display for RefusalReason {
             }
             Self::ReusableCapabilityNotAllowed => {
                 f.write_str("a reusable capability is not accepted under this kernel's policy")
+            }
+            Self::AgentNotNamed => write!(
+                f,
+                "governed deadlines are on and the subject has no usable {AGENT_ID_FIELD}"
+            ),
+            Self::DeadlineUnknown(agent) => write!(
+                f,
+                "held: the governed deadline of agent {agent:?} is unknown"
+            ),
+            Self::GovernedRunNotRecordable => {
+                f.write_str("the executor does not name the worker and limits of a governed run")
             }
             Self::Receipt(e) => write!(f, "receipt: {e}"),
         }
@@ -249,6 +277,7 @@ pub struct Admitted {
     pub(crate) kind: WorkerKind,
     pub(crate) args: Vec<u8>,
     pub(crate) exec: Execution<AuthorizedStage>,
+    pub(crate) governed: Option<GovernedDeadline>,
 }
 
 impl fmt::Debug for Admitted {
@@ -521,6 +550,7 @@ pub struct Admission {
     registry: Arc<InFlightRegistry>,
     clock: Arc<dyn Clock>,
     recovered: Vec<ExecutionId>,
+    governed: Option<GovernedDeadlines>,
 }
 
 /// Text a receipt record can carry: at most [`MAX_TEXT_BYTES`], cut at a
@@ -614,7 +644,26 @@ impl Admission {
             registry,
             clock,
             recovered,
+            governed: None,
         })
+    }
+
+    /// Lets a governance service shorten the deadline of each run, never
+    /// lengthen it: see [`crate::governed`]. `floor_ns` is the lowest deadline
+    /// the service may set, 1 to the policy's deadline; there is no default,
+    /// because a faulty service could otherwise shrink every run to nothing.
+    /// A kernel this is not called on behaves as it always did.
+    pub fn with_governed_deadlines(
+        mut self,
+        source: Box<dyn DeadlineSource>,
+        floor_ns: u64,
+    ) -> Result<Self, BuildError> {
+        let approved_ns = self.policy.limits.wall_clock_deadline_ns;
+        if floor_ns == 0 || floor_ns > approved_ns {
+            return Err(BuildError::GovernedFloor { approved_ns });
+        }
+        self.governed = Some(GovernedDeadlines { source, floor_ns });
+        Ok(self)
     }
 
     /// The executions an earlier run left open, which this kernel closed in
@@ -819,6 +868,27 @@ impl Admission {
                 RefusalReason::UnknownOperation(request.operation),
             ));
         };
+        // Read once and fixed here, before the capability is examined, so that
+        // a held run consumes nothing. What the capability is checked against
+        // below is still the policy's own limits: it is a maximum.
+        let governed = match self
+            .governed
+            .as_ref()
+            .map(|g| g.resolve(&request.subject, &self.policy.limits))
+            .transpose()
+        {
+            Ok(g) => g,
+            Err(why) => {
+                return Err(Self::rejected(
+                    exec,
+                    Stage::Authorization,
+                    match why {
+                        NoDeadline::Unnamed => RefusalReason::AgentNotNamed,
+                        NoDeadline::Unknown(agent) => RefusalReason::DeadlineUnknown(agent),
+                    },
+                ))
+            }
+        };
         let action_request = ActionRequest {
             subject_digest,
             decision_root,
@@ -865,6 +935,7 @@ impl Admission {
             kind,
             args,
             exec,
+            governed,
         })
     }
 
@@ -900,7 +971,11 @@ impl Admission {
             kind,
             args,
             exec,
+            governed,
         } = admitted;
+        let limits = governed
+            .as_ref()
+            .map_or(self.policy.limits, |g| limits_for(&self.policy.limits, g));
 
         // ---- 5. Write-ahead: the attempt is durable before anything runs.
         // `argument_digest` is the digest of the canonical argument bytes
@@ -921,9 +996,22 @@ impl Admission {
             Some(c) => c.as_ref(),
             None => self.executor.as_ref(),
         };
-        let attempt = match runner.worker_binding(kind, &self.policy.limits) {
-            Some(worker) => exec.attempt_with_worker(actual, self.clock.now_unix_ms(), worker),
-            None => exec.attempt(actual, self.clock.now_unix_ms()),
+        let now = self.clock.now_unix_ms();
+        let attempt = match (runner.worker_binding(kind, &limits), governed) {
+            (Some(worker), Some(g)) => exec.attempt_governed(actual, now, worker, g),
+            (Some(worker), None) => exec.attempt_with_worker(actual, now, worker),
+            (None, None) => exec.attempt(actual, now),
+            (None, Some(_)) => {
+                let reason = RefusalReason::GovernedRunNotRecordable;
+                let done = exec.reject(&reason_text(Stage::Attempt, &reason));
+                return AdmissionResult::Refused(Refused {
+                    stage: Stage::Attempt,
+                    reason,
+                    execution_id: Some(execution_id),
+                    recorded: done.is_ok(),
+                    record_error: done.err(),
+                });
+            }
         };
         let running = match attempt {
             Ok(r) => r,
@@ -953,11 +1041,11 @@ impl Admission {
         let run = if refused_before_spawn.is_some() {
             None
         } else if let Some(c) = &self.cancellable {
-            Some(c.run_cancellable_observed(&action, kind, &self.policy.limits, &args, &cancel))
+            Some(c.run_cancellable_observed(&action, kind, &limits, &args, &cancel))
         } else {
             Some(
                 self.executor
-                    .run_observed_authorized(&action, kind, &self.policy.limits, &args),
+                    .run_observed_authorized(&action, kind, &limits, &args),
             )
         };
         drop(in_flight);

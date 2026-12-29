@@ -2,15 +2,15 @@
 
 `governed_limits.rs` lets the P3.2 kernel read per-agent limits that an external governance
 service may tighten (wking53214/experimental, `scripts/adjudication_server.py`). The service
-can lower a limit on its own. Only a named human can raise one, and the kernel treats its own
-configured default as a hard ceiling either way.
+can lower a limit on its own. Only a named human can raise one, the kernel asks for proof of it (last
+section), and it treats its own configured default as a hard ceiling either way.
 
 | Piece | What it does |
 |---|---|
 | `boundary_id(agent, kind)` | `stack.agent.<agent>.<deadline_ns\|tokens_capacity\|memory_capacity_bytes>`; ids outside `[A-Za-z0-9._-]{1,64}` become `h-` + first 24 hex of SHA-256, matching the Python side |
 | `UnixSource` (Unix only) | The same request over the service's Unix socket; connect, read and write are all bounded by the timeout on Linux |
 | `HttpSource` | `GET /boundaries/<id>`, plain HTTP, optional bearer token, timeouts, 64 KB response cap. Refuses to send a token to an address that is not loopback |
-| `FileSource` | JSON snapshot `{"<boundary id>": limit}` for hosts with no network path |
+| `FileSource` | JSON snapshot `{"<boundary id>": limit, or the whole reply}` for hosts with no network path |
 | `GovernedLimits::effective(agent, kind, default)` | cached read (TTL), returns `min(governed, default)` |
 | `HardPreemptionKernel::begin_transaction_governed` | starts a transaction with the governed deadline |
 
@@ -63,7 +63,7 @@ behavior is unchanged; without it a governed agent deadline of 1 ns is applied a
 Defect fixed: `agent_key` did not reserve the `h-` prefix, which the Python side does (an id spelled like a hashed key is hashed
 again). An agent named `h-abc` would have read a different boundary from the one the governance side wrote.
 
-Still true: the cache is in memory only, so a kernel restart with the service down applies the default (documented by test).
+Still true of `effective`: without a snapshot file, a kernel restart with the service down applies the default (documented by test).
 Tests: `tests/class_deadlines.rs`.
 
 ## Validation canary (`governed_workload --canary-share S --canary-ns D0`)
@@ -91,7 +91,29 @@ document cites those names and does not verify them.
 Restart snapshot (opt in): `GovernedLimits::new(...).with_snapshot(path)` keeps the last good governed values in a file, written
 (temp file then rename) only when a value changes. After a restart the values are loaded as stale and pass the same checks as live ones
 (positive, at most the default, at least the floor), so an edited file can only produce a limit between the floor and the default. The first
-lookup asks the service: a larger answer (a person loosened it) replaces the restored value, "nothing governed" clears it, and only an
-unreachable service leaves the restored value in force. A corrupt or missing file is ignored and counted (`snapshot_rejected`).
-Not covered: the file is not encrypted or signed (an attacker who can write it can only tighten, down to the floor, which is a denial of service
-bounded by that floor); a restored value can be stricter than the current governed one while the service is down.
+lookup asks the service, and a restart is no exception to the raise rule below: a larger answer needs its approval, and "nothing
+governed" does not clear a restored value. The version is saved with the value. To forget a limit on purpose, stop the kernel and
+remove the file. A corrupt or missing file is ignored and counted (`snapshot_rejected`). Files written before versions were saved are
+still read; a kernel older than this one cannot read the new file and starts without it.
+Not covered: the file is not encrypted or signed. Someone who can write it can tighten a limit down to the floor, or undo a
+tightening up to the default until the service next answers. Keep it where only the kernel's user can write;
+a restored value can be stricter than the current governed one while the service is down.
+
+## A limit goes back up only with proof (P3-2 deadline contract v1, 2026-12-28)
+
+Until now the reader followed any higher number up to the default, on the reasoning that the service raises a limit only after a
+person approves. The reply never said so, and the kernel could not tell an approval from a fault. Now a higher value is taken only
+when the reply's `last_raise` names an approval id, a person, and `approver_verified: true`, its version is newer than the version
+this kernel holds, and the new value is no more than what was approved. Otherwise the held value stands and `raise_refused` counts it.
+A service that answers "nothing governed" for a limit the kernel holds is treated the same way. A source that sends bare numbers, or
+no versions, can lower a limit and never raise it.
+
+This needs `last_raise` in the service's reply (`experimental`, `Governor.boundary_status`). Against an older service a limit can be
+tightened as before and cannot be raised.
+
+It separates an approved raise from a mistake. It does not stop somebody who has taken over the service: the approval is the
+service's own statement and is not signed.
+
+`GovernedLimits::governed_deadline(agent)` is the strict reader for a kernel that really kills (`stack-admission`, joined by
+`stack-governed-deadline`). It never falls back to a default: with no answer ever had for the agent it returns `UnknownLimit`, and the
+kernel holds the run. It keeps at most `AGENT_CACHE_LIMIT` (65,536) ids, forgets ungoverned names first, and never forgets a held limit.

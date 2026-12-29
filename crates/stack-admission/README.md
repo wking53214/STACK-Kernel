@@ -223,6 +223,18 @@ took 431 to 451 ms. The asserted bound is the deadline plus 2 s. These are one m
   CNS's Node implementation, a real issuer, any CNS version other than the
   two named in the integration document.
 
+### Governed deadlines (P3-2 deadline contract v1)
+
+Off by default. `Admission::with_governed_deadlines(source, floor_ns)` lets a governance service shorten the deadline of each run
+(`src/governed.rs` states the rules; `stack-governed-deadline` is the source for `stack-p3-2`'s reader). Limits, stated:
+
+* The agent's name is the one in the approved subject. It is sealed by the subject digest, not proven true.
+* A request under the `same_subject` rule has no room for a name, so it is refused while this is on.
+* The service is asked before the capability is examined, so that a held run does not use it up. An authenticated sender can
+  therefore cause lookups with requests that will be refused.
+* A run is held only when nothing was ever known about its agent. A last known value is used and recorded as unconfirmed.
+* `stack-p3-2`'s reader asks the service under one lock, so a slow service delays every run by up to its timeout.
+
 ## 6. Running it
 
 ```text

@@ -19,6 +19,7 @@ members = [
     "crates/stack-receipt",
     "crates/stack-signet-signer",
     "crates/stack-admission",
+    "crates/stack-governed-deadline",
     "crates/stack-issuer",
     "crates/stack-lending-exception",
 ]
