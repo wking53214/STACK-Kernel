@@ -4,9 +4,15 @@
 // memory are SIMULATED. Real: the kernel creates each transaction and its deadline trap, and every
 // limit is read over HTTP from the governance service through the governed-limits client.
 // Token and memory limits are NOT enforced by the kernel yet, so their trap events are built here in
-// the P3.2 schema and marked "kernel_made": false.
+// the P3.2 schema.
 //
-// Output, one JSON object per line: {"trap": <TrapEvent>, "expected_load": bool, "kernel_made": bool},
+// Every trap here is "origin": "simulated" and "kernel_made": false, deadline traps included: this program
+// compares a simulated duration with the budget and passes the flag itself; nothing is timed or killed
+// (William's ruling, 2026-12-28). Until then deadline traps said "kernel_made": true, and result files made
+// before that date still do. Real kills are reported by stack-deadline-report.
+//
+// Output, one JSON object per line: {"trap": <TrapEvent>, "expected_load": bool, "origin": "simulated",
+// "kernel_made": false},
 // then {"summary": {...}}.
 //
 // Validation canary (the governance side's TrapBridge.canary_plan): with --canary-share S and
@@ -267,7 +273,7 @@ fn main() {
             if let Err(trap) = kernel.check_preemption_boundary(tx, &ctx, true) {
                 println!(
                     "{}",
-                    serde_json::json!({ "trap": trap, "expected_load": t.expected, "kernel_made": true, "canary": is_canary })
+                    serde_json::json!({ "trap": trap, "expected_load": t.expected, "origin": "simulated", "kernel_made": false, "canary": is_canary })
                 );
                 // keep a kernel-made trap around as the template for the synthetic ones
                 let _ = &trap;
@@ -292,7 +298,7 @@ fn main() {
             };
             println!(
                 "{}",
-                serde_json::json!({ "trap": trap, "expected_load": t.expected, "kernel_made": false, "canary": is_canary })
+                serde_json::json!({ "trap": trap, "expected_load": t.expected, "origin": "simulated", "kernel_made": false, "canary": is_canary })
             );
         }
         if !trapped {

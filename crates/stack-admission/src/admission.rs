@@ -27,9 +27,9 @@ use stack_authority::{
     KeyStatusSource, RevocationList, TrustSet, UseStore,
 };
 use stack_receipt::{
-    Action, ActualAction, Assurance, AuthorizedStage, Execution, ExecutionId, GovernedDeadline,
-    Handoff, Head, Outcome, Proposed, ProposedStage, ReceiptLog, RecordError, RecordSigner,
-    Recorder, Subject, Terminal, TerminalUnrecorded, MAX_TEXT_BYTES,
+    Action, ActualAction, Assurance, AuthorizedStage, Execution, ExecutionId, ExitObserved,
+    GovernedDeadline, Handoff, Head, Outcome, Proposed, ProposedStage, ReceiptLog, RecordError,
+    RecordSigner, Recorder, Subject, Terminal, TerminalUnrecorded, MAX_TEXT_BYTES,
 };
 use stack_trident::canonical::{to_canonical_bytes, CanonicalError, Limits};
 use stack_trident::{
@@ -973,6 +973,7 @@ impl Admission {
             exec,
             governed,
         } = admitted;
+        let is_governed = governed.is_some();
         let limits = governed
             .as_ref()
             .map_or(self.policy.limits, |g| limits_for(&self.policy.limits, g));
@@ -1067,7 +1068,20 @@ impl Admission {
                 0,
                 None,
             ),
-            Some(Ok(ObservedRun { report, observed })) => {
+            Some(Ok(ObservedRun {
+                mut report,
+                observed,
+            })) => {
+                // A run somebody cancelled is never a deadline kill, even when its
+                // deadline passes while it is being stopped. The supervisor cannot
+                // tell the two apart then; the kernel knows it asked.
+                if is_governed && cancel.is_cancelled() && report.outcome == RunOutcome::TimedOut {
+                    if let Some(ExitObserved::KilledBySupervisor { signal }) =
+                        observed.map(|o| o.exit)
+                    {
+                        report.outcome = RunOutcome::Terminated { signal };
+                    }
+                }
                 let elapsed = report.elapsed_ns;
                 let (outcome, result) = self.observed(report.outcome, report.deadline_fired);
                 (outcome, result, elapsed, observed)
