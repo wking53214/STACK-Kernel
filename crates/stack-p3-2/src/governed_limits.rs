@@ -316,6 +316,8 @@ pub struct LimitStats {
     pub not_asked: u64,
     /// Times the strict reader held an agent because its tighter limit could not be saved. Fix the disk to end it.
     pub held_not_saved: u64,
+    /// Limits that are not safely in the snapshot file at this moment. Back to 0 when saving works again.
+    pub not_saved_now: u64,
 }
 
 struct Entry {
@@ -408,7 +410,7 @@ impl Entry {
         true
     }
 
-    /// After a restart the saved file would give this limit or a shorter one.
+    /// After a restart the saved file gives this limit, a shorter one, or (if it had to be removed) none.
     fn survives_a_restart(&self) -> bool {
         self.value
             .is_none_or(|v| self.on_disk.is_some_and(|d| d <= v))
@@ -450,6 +452,12 @@ fn parse_limit(v: &serde_json::Value) -> Option<u64> {
     }
 }
 
+/// Makes a rename or removal of `path` survive a power cut.
+fn sync_dir_of(path: &std::path::Path) -> std::io::Result<()> {
+    let dir = path.parent().filter(|d| !d.as_os_str().is_empty());
+    std::fs::File::open(dir.unwrap_or(std::path::Path::new(".")))?.sync_all()
+}
+
 impl<S: LimitSource> GovernedLimits<S> {
     pub fn new(source: S, ttl: Duration) -> Self {
         Self {
@@ -468,7 +476,15 @@ impl<S: LimitSource> GovernedLimits<S> {
     }
 
     pub fn stats(&self) -> LimitStats {
-        self.state.lock().map(|g| g.1.clone()).unwrap_or_default()
+        let Ok(guard) = self.state.lock() else {
+            return LimitStats::default();
+        };
+        let mut stats = guard.1.clone();
+        if self.snapshot.is_some() {
+            stats.not_saved_now =
+                guard.0.values().filter(|e| !e.survives_a_restart()).count() as u64;
+        }
+        stats
     }
 
     /// Opt in to a kernel-side floor on the whole-agent deadline: a governed deadline below `ratio` x default is raised
@@ -547,10 +563,7 @@ impl<S: LimitSource> GovernedLimits<S> {
             f.write_all(&bytes)?;
             f.sync_all()?;
             std::fs::rename(&tmp, path)?;
-            match path.parent().filter(|d| !d.as_os_str().is_empty()) {
-                Some(dir) => std::fs::File::open(dir)?.sync_all(),
-                None => std::fs::File::open(".")?.sync_all(),
-            }
+            sync_dir_of(path)
         };
         let ok = serde_json::to_vec(&items).is_ok_and(|b| save(b).is_ok());
         for e in map.values_mut() {
@@ -560,8 +573,16 @@ impl<S: LimitSource> GovernedLimits<S> {
                 false => e.on_disk.zip(e.value).map(|(old, new)| old.max(new)),
             };
         }
-        if !ok {
-            stats.snapshot_write_errors += 1;
+        if ok {
+            return;
+        }
+        stats.snapshot_write_errors += 1;
+        // The hold ends with this process and the file does not. If it may give a longer limit than the one held now,
+        // it has to go: the next kernel then knows no limit and asks, for this agent and all the others. Removing a
+        // file works on a full disk. Where even that is refused, nothing here can tell the next kernel.
+        let may_loosen = |e: &Entry| e.on_disk.zip(e.value).is_some_and(|(d, v)| d > v);
+        if map.values().any(may_loosen) && std::fs::remove_file(path).is_ok() {
+            let _ = sync_dir_of(path);
         }
     }
 

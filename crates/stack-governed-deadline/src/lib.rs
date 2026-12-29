@@ -24,6 +24,9 @@
 //! Give the reader a snapshot file. Without one a restart forgets every limit,
 //! and until the service answers every run is held. With one, an agent whose
 //! tighter limit cannot be saved to it is held until it can.
+//!
+//! To watch it, give the kernel `Box::new(Arc::clone(&source))` and read
+//! `source.0.stats()`: `not_saved_now` above 0 means agents are held for the disk.
 
 #![forbid(unsafe_code)]
 

@@ -53,14 +53,23 @@ Contract check against the live Python service:
   service sending one byte at a time could hold up every governed run for hours.
 - **At most `OPEN_QUESTION_LIMIT` (64) questions are open at once.** One more is not asked and counts as no answer
   (`stats().not_asked`): a known limit stands, marked unconfirmed, and an unknown one holds the run.
-- **`governed_deadline` holds an agent whose tighter limit is not safely in the snapshot file** (`LimitNotSaved`,
-  `stats().held_not_saved`), because a restart would bring back the longer one or none. Saving is tried again on every run, so the
-  hold ends when the disk works again; the service is not needed for that. An approved raise that cannot be saved is not held: a
-  restart then gives the shorter limit. Without a snapshot file nothing is held for this, and a restart forgets every limit.
+- **`governed_deadline` holds an agent whose tighter limit is not safely in the snapshot file** (`LimitNotSaved`), because a restart
+  would bring back the longer one or none. Saving is tried again on every run, so the hold ends when the disk works again; the
+  service is not needed for that. `stats().not_saved_now` is above 0 as long as it lasts. An approved raise that cannot be saved is
+  not held: a restart then gives the shorter limit. Without a snapshot file nothing is held for this, and a restart forgets every limit.
+- **A snapshot file that may give a longer limit than the one held is removed.** The hold ends with the process and the file does
+  not. After a restart every agent's limit is then unknown, so all of them wait for the service, not only the one that was held.
 - `effective` and `effective_for_class` never hold: they apply the tighter value and count the failed save.
 
-Still true: the service itself answers one request at a time, and a changed limit is written to the snapshot file with the lock
-held, so a slow disk delays every governed run for the length of that write. A custom `LimitSource` must bring its own time limit; one that never
+Still true:
+
+- If the disk refuses to remove the file as well (a disk that turned read-only), a restart with the service down brings the older,
+  longer limit back. Nothing written on that disk could prevent it.
+- The service itself answers one request at a time, so an agent can still wait for its own answer behind others.
+- A changed limit is written to the snapshot file with the lock held, and a held agent's runs each try it again, so a slow disk
+  delays every governed run.
+- Only the limit decides whether it is safely saved. A newer version of the same limit that could not be saved is not held for.
+- A custom `LimitSource` must bring its own time limit; one that never
 returns blocks its own agent and keeps one of the 64 places. `FileSource` has none. Tests: `tests/slow_service.rs`,
 `tests/restart.rs`, and with real supervised processes `crates/stack-admission/tests/governed_outage.rs`.
 

@@ -105,11 +105,12 @@ fn a_tighter_limit_that_cannot_be_saved_holds_its_agent_until_it_can() {
     assert_eq!(n.held_not_saved, 3);
     assert!(n.snapshot_write_errors >= 3);
 
-    // What the hold is for: this is what a restart would have enforced.
-    assert_eq!(
-        value(kernel(&s, &d.file()).governed_deadline("a")),
-        Some(900)
-    );
+    assert_eq!(n.not_saved_now, 1);
+
+    // A restart in the middle of it, service still down: not the old 900. Nobody's limit is known, so all are held.
+    let next = kernel(&s, &d.file());
+    assert_eq!(next.governed_deadline("a"), Err(UnknownLimit));
+    assert_eq!(next.governed_deadline("b"), Err(UnknownLimit));
 
     d.mend_saving();
     assert_eq!(
@@ -117,6 +118,7 @@ fn a_tighter_limit_that_cannot_be_saved_holds_its_agent_until_it_can() {
         Some(400),
         "no service needed"
     );
+    assert_eq!(g.stats().not_saved_now, 0);
     assert_eq!(
         value(kernel(&s, &d.file()).governed_deadline("a")),
         Some(400)
@@ -156,6 +158,28 @@ fn an_approved_raise_that_cannot_be_saved_runs_and_the_tightening_after_it_is_he
     // The failed save may have reached the disk, so 900 may come back: 700 is not safe.
     s.now(limit(700, 4));
     assert_eq!(g.governed_deadline("a"), Err(LimitNotSaved));
+}
+
+#[test]
+fn a_failed_save_that_could_only_shorten_a_limit_keeps_the_file() {
+    let d = Dir::new("keep");
+    let s = Says::new(limit(500, 2));
+    let g = kernel(&s, &d.file());
+    g.governed_deadline("a").unwrap();
+    d.break_saving();
+    s.now(raised(900, 3));
+    assert_eq!(value(g.governed_deadline("a")), Some(900));
+    s.now(limit(700, 1));
+    assert_eq!(
+        g.governed_deadline("new"),
+        Err(LimitNotSaved),
+        "a first limit, not in the file"
+    );
+    s.now(down());
+    assert_eq!(
+        value(kernel(&s, &d.file()).governed_deadline("a")),
+        Some(500)
+    );
 }
 
 #[test]

@@ -6,9 +6,9 @@
 
 `stack-p3-2`'s reader no longer holds its lock while it asks the service. Runs of one agent share one question; other agents do not wait. The source timeout now covers the whole exchange: it used to start again with every read, so a service sending one byte at a time could hold up every governed run for hours. At most 64 questions are open at once; one more counts as no answer.
 
-**Behaviour change, governed deadlines only:** an agent whose tighter limit cannot be written to the snapshot file is held (`RefusalReason::DeadlineNotSaved`, before its capability is used) until the write works. Before, the failed write was only counted, and a restart with the service down brought back the longer limit. Without a snapshot file nothing changes.
+**Behaviour change, governed deadlines only:** an agent whose tighter limit cannot be written to the snapshot file is held (`RefusalReason::DeadlineNotSaved`, before its capability is used) until the write works, and a snapshot file that may give a longer limit is removed, so that a restart in the meantime knows no limit and asks. Before, the failed write was only counted, and a restart with the service down brought back the longer limit. It still can if the disk refuses the removal too. Without a snapshot file nothing changes.
 
-API: `DeadlineSource::governed` returns `DeadlineHeld` (was `DeadlineUnknown`), `GovernedLimits::governed_deadline` returns `NoReading` (`UnknownLimit` is now one of its two values), and `LimitStats` has `not_asked` and `held_not_saved`.
+API: `DeadlineSource::governed` returns `DeadlineHeld` (was `DeadlineUnknown`), `GovernedLimits::governed_deadline` returns `NoReading` (`UnknownLimit` is now one of its two values), and `LimitStats` has `not_asked`, `held_not_saved` and `not_saved_now`. An `Arc` of a `DeadlineSource` is one too, so an operator can keep reading the counters of the source the kernel uses.
 
 `HardPreemptionKernel`, its unbounded lists and its unused settings are labelled as a demonstration, and a test fails if another crate ships code that uses them. Not changed: the lists still grow, and the governance service still answers one request at a time.
 

@@ -1,5 +1,6 @@
 //! P3-2 Phase 4 through the whole kernel, with real supervised processes: a stuck governance service delays only the
-//! agent it is stuck on, and an agent whose tighter limit could not be saved is held, before and after a restart.
+//! agent it is stuck on, and an agent whose tighter limit could not be saved is held until it is, and keeps that limit
+//! over a restart.
 //!
 //! Every key is a TEST FIXTURE (tests/common/mod.rs).
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -9,12 +10,13 @@ mod common;
 use std::io::Read;
 use std::net::TcpListener;
 use std::sync::mpsc::channel;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use common::governed::*;
 use common::*;
 use serde_json::json;
-use stack_admission::RefusalReason;
+use stack_admission::{AdmissionResult, RefusalReason};
 use stack_governed_deadline::GovernedDeadlineSource;
 use stack_p3_2::governed_limits::{GovernedLimits, HttpSource};
 
@@ -65,7 +67,7 @@ fn a_service_stuck_on_one_agent_does_not_delay_another_agents_real_run() {
         let first = h.envelope(honest_payload(&named(), "echo"));
         let other = h.envelope(honest_payload(&case_for(Some(json!("agent-8"))), "echo"));
         std::thread::scope(|t| {
-            let waiting = t.spawn(|| h.admission.admit(&first));
+            let waiting = t.spawn(|| h.admission.process(&first));
             is_stuck.recv_timeout(CUTOFF).unwrap();
             let start = Instant::now();
             let r = h.admission.process(&other);
@@ -77,7 +79,9 @@ fn a_service_stuck_on_one_agent_does_not_delay_another_agents_real_run() {
             );
             assert!(took < CUTOFF / 2, "it waited for the stuck agent: {took:?}");
             // The stuck one ends at the cutoff, with no limit known: held, not given the maximum.
-            let r = waiting.join().unwrap().unwrap_err();
+            let AdmissionResult::Refused(r) = waiting.join().unwrap() else {
+                panic!("it was not held")
+            };
             assert_eq!(r.reason, RefusalReason::DeadlineUnknown("agent-7".into()));
         });
     }
@@ -88,8 +92,14 @@ fn a_tighter_limit_that_cannot_be_saved_holds_the_run_and_uses_nothing_up() {
     let dir = TempDir::new("gov-unsaved");
     let s = Service::new(dir.path());
     s.says(limit(900 * MS, 2));
-    let h = governed(dir.path(), approved_policy(), &s);
+    let mut h = Builder::new(dir.path()).policy(approved_policy()).start();
+    let watched = Arc::new(*s.reader()); // the operator's handle on what the kernel uses
+    h.admission = h
+        .admission
+        .with_governed_deadlines(Box::new(Arc::clone(&watched)), FLOOR)
+        .unwrap();
     assert!(h.process(honest_payload(&named(), "echo")).is_success());
+    assert_eq!(watched.0.stats().not_saved_now, 0);
 
     // The reader writes `saved-limits.tmp` first. A directory of that name makes every save fail.
     let in_the_way = s.saved.with_extension("tmp");
@@ -101,6 +111,8 @@ fn a_tighter_limit_that_cannot_be_saved_holds_the_run_and_uses_nothing_up() {
     assert!(r.reason.to_string().contains("could not be saved to disk"));
     h.assert_rejected_recorded(&r);
     assert_eq!(h.runs(), 1, "nothing started");
+    let n = watched.0.stats();
+    assert_eq!((n.not_saved_now, n.held_not_saved), (1, 1));
     let log = String::from_utf8_lossy(&h.receipt_bytes()).into_owned();
     assert!(
         log.contains("could not be saved"),
@@ -118,6 +130,8 @@ fn a_tighter_limit_that_cannot_be_saved_holds_the_run_and_uses_nothing_up() {
         a.worker.unwrap().limits.wall_clock_deadline_ns / MS
     };
     assert_eq!(given(&h), 400);
+
+    assert_eq!(watched.0.stats().not_saved_now, 0);
 
     // A restart with the service still down: the tighter limit is there.
     let now = stack_authority::Clock::now_unix_ms(h.clock.as_ref());

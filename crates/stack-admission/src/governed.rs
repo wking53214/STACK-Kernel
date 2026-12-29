@@ -63,6 +63,14 @@ pub trait DeadlineSource: Send + Sync {
     fn governed(&self, agent_id: &str) -> Result<Governed, DeadlineHeld>;
 }
 
+/// So the operator can keep a handle on the source he gives the kernel, to read
+/// its counters while the kernel runs.
+impl<T: DeadlineSource + ?Sized> DeadlineSource for std::sync::Arc<T> {
+    fn governed(&self, agent_id: &str) -> Result<Governed, DeadlineHeld> {
+        (**self).governed(agent_id)
+    }
+}
+
 /// The operator's setting: where governed deadlines come from and the lowest one
 /// the service may set.
 pub(crate) struct GovernedDeadlines {
