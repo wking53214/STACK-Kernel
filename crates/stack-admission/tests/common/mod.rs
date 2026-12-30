@@ -432,6 +432,7 @@ pub struct Builder {
     trident: TridentConfig,
     trust: TrustSet,
     executor: Option<Box<dyn Executor>>,
+    shipped_executor: bool,
     receipt_signer: Option<Box<dyn stack_receipt::RecordSigner>>,
     receipt_log: Option<Box<dyn ReceiptLog>>,
     replay: Option<PathBuf>,
@@ -465,6 +466,7 @@ impl Builder {
             trident: TridentConfig::production(KERNEL),
             trust: issuer_trust(),
             executor: None,
+            shipped_executor: false,
             receipt_signer: None,
             receipt_log: None,
             replay: None,
@@ -546,6 +548,13 @@ impl Builder {
         self
     }
 
+    /// Hands the real executor to [`Parts`] exactly as a shipped build does,
+    /// with no counting wrapper ([`Harness::runs`] stays 0).
+    pub fn shipped_executor(mut self) -> Self {
+        self.shipped_executor = true;
+        self
+    }
+
     pub fn receipt_log(mut self, log: Box<dyn ReceiptLog>) -> Self {
         self.receipt_log = Some(log);
         self
@@ -609,7 +618,11 @@ impl Builder {
             receipt_signer: self
                 .receipt_signer
                 .unwrap_or_else(|| Box::new(receipt_signer(KERNEL))),
-            executor: SandboxedExecutor::unsandboxed_for_tests(executor),
+            executor: if self.shipped_executor {
+                SandboxedExecutor::from(test_executor())
+            } else {
+                SandboxedExecutor::unsandboxed_for_tests(executor)
+            },
             clock: self.clock.clone(),
         };
         let admission = Admission::new(self.policy.clone(), parts)?;

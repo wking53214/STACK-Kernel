@@ -195,7 +195,10 @@ limitation `use_evidence_not_recorded`, `not_provided` as
 `use_evidence_non_durable`, and a durable record at position 0 as the finding
 `use_evidence_malformed`. The evidence is what the store REPORTED. It is not
 checked against the store file here, and two executions claiming the same
-position are not cross-checked (planned).
+position are not cross-checked (planned). The capability itself is: a one-time
+capability (by `cap_digest`) that authorized two executions in the records given
+is the finding `one_time_capability_reused` on the later one. A second use in
+another log, such as the one before a rotation, is not seen here.
 
 ### Format version 3: recovery after a restart (I-6)
 
@@ -409,7 +412,9 @@ supplied), `outcome_consistent_with_stage_order`,
 `decision_proof_not_checkable_hmac_is_process_local`,
 `native_component_not_verified`, `handoff_provenance_not_rechecked`,
 `subject_content_not_supplied`, `roster_policy_not_supplied`,
-`audience_not_supplied`, `result_bytes_not_supplied`,
+`audience_not_supplied`, `kernel_id_not_supplied` (the records agree on one
+kernel, but the auditor did not say which one it should be),
+`result_bytes_not_supplied`,
 `result_is_self_reported` (every `completed`), `timestamps_are_writer_claims`,
 `log_rollback_not_detectable_without_anchor`, `torn_tail_ignored`,
 `supervisor_observed_facts_not_recorded`, `worker_identity_not_recorded`,
@@ -436,6 +441,7 @@ content. Reject: `log_corrupt`, `sequence_gap`, `prev_hash_mismatch`,
 `capability_decision_root_mismatch`,
 `capability_subject_mismatch`, `authorized_action_differs_from_proposed`,
 `actual_action_differs_from_authorized`, `audience_mismatch`,
+`one_time_capability_reused` (on the later of two executions),
 `subject_digest_mismatch`, `result_digest_mismatch`,
 `recovered_stage_mismatch`. Incomplete:
 `terminal_missing`, `not_attempted`, `not_authorized`. Info:
@@ -485,6 +491,7 @@ content. Reject: `log_corrupt`, `sequence_gap`, `prev_hash_mismatch`,
 | Completed after timeout, duplicate terminal, event after terminal | `completed_after_a_timeout_or_any_second_terminal_is_rejected` | REJECTED |
 | duplicate Proposed / Authorized / Attempted | `a_second_proposed_or_authorized_or_attempted_is_rejected` | REJECTED |
 | wrong audience, wrong kernel, spliced record | `a_wrong_audience_or_kernel_is_rejected_when_expected` | REJECTED |
+| one one-time capability, two executions | `verify::a_one_time_capability_that_authorized_two_executions_is_rejected_on_the_later_one` | REJECTED `one_time_capability_reused` on the later one |
 | terminal missing | `the_terminal_event_missing_is_incomplete_and_unknown_from_records_and_from_a_real_crash` | INCOMPLETE `unknown` |
 | receipt generation fails after Attempted | `a_receipt_generation_failure_leaves_an_incomplete_unknown_execution` | INCOMPLETE `unknown` |
 | kernel SIGKILLed between Attempted and terminal | `log::a_process_killed_between_attempted_and_terminal_leaves_the_attempt_open` | INCOMPLETE `unknown` |

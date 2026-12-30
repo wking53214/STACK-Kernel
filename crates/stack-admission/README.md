@@ -328,7 +328,7 @@ supervisor (`PR_SET_PDEATHSIG`, measured 2.4 ms on 2026-11-06 in
 |---|---|---|
 | `SupervisedExecutor` runs only through `run_authorized` with the `AuthorizedAction`; `run` and `run_observed` are refused and spawn nothing | implemented, tested | `tests/authorization_required.rs` |
 | The C++ host gets the capability digest and refuses an all-zero one; the full digest is in the receipt, the audit ring holds only a label | implemented, tested | `stack-ffi/tests/authorized_run.rs`, `cpp/tests/ffi_authorized_caller.c` |
-| A signed capability revoked while a real 3 s spin worker runs kills it (< 1 s, measured 27 ms on 2026-11-06); terminal is `Terminated`, not a success; an unrelated run is unaffected | implemented, tested | `tests/revocation_real_worker.rs` |
+| A signed capability revoked while a real 3 s spin worker runs kills it (< 1 s, measured 27 ms on 2026-11-06); terminal is `Terminated`, not a success; an unrelated run is unaffected. Every kernel does this with the executor in `Parts`, no further call; a run that ends before the stop reaches it (about 10 ms) keeps its own outcome | implemented, tested | `tests/revocation_real_worker.rs` |
 | Real admission runs record the observed terminal, the worker image and limits, and the use evidence (receipt format version 2) | implemented, tested | `tests/observed_terminal.rs`, `tests/worker_use_native.rs` |
 
 Non-guarantee: code in the same process can call the raw C symbols with any digest; this is

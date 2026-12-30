@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+### The receipt verifier compares executions with each other and says when no kernel was named
+
+A one-time capability that authorized two executions in one log is now a rejecting finding (`one_time_capability_reused`) on the later one. When the auditor supplies no expected kernel id, the verifier lists `kernel_id_not_supplied` among what it did not check. No format change; existing logs read as before, and one that holds such a repeat is now `REJECTED`. It compares the records it is given, so a repeat split across a log rotation is not seen.
+
+### A decision that carries `CNS:same_subject` is refused unless the kernel recomputes that seat
+
+With `recompute_same_subject` off, or with the seat not required, nothing in the kernel recomputes what the seat claims. `binding::check` now refuses the seat by name (`AgreementSeatNotAllowed`), in the kernel and in the issuer. A decision that uses the seat under the rule is unaffected.
+
+### Every kernel can stop a running worker
+
+**Behaviour change:** revoking a capability while its worker runs now stops that worker in every kernel. Before, it did so only after `Admission::with_supervised_executor`; without that call the run went on to its own end and could be recorded as a success. `SandboxedExecutor` now holds the worker in its stoppable form and the kernel keeps only that one, so there is no build without the stop. `with_supervised_executor` is deprecated and can be dropped. A run stopped this way ends as `Terminated`. The stop flag is looked at about every 10 ms, so a very short run can still finish first. `enforce_revocations` returns how many runs were asked to stop, not how many stopped.
+
 ### A slow governance service delays one agent, and a limit that cannot be saved holds its agent (P3-2 Phase 4)
 
 `stack-p3-2`'s reader no longer holds its lock while it asks the service. Runs of one agent share one question; other agents do not wait. The source timeout now covers the whole exchange: it used to start again with every read, so a service sending one byte at a time could hold up every governed run for hours. At most 64 questions are open at once; one more counts as no answer.

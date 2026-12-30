@@ -178,6 +178,9 @@ pub enum Limitation {
     RosterPolicyNotSupplied,
     /// No expected audience was supplied.
     AudienceNotSupplied,
+    /// No expected kernel id was supplied: the records name one kernel, and
+    /// nothing says it is the kernel the auditor meant.
+    KernelIdNotSupplied,
     /// No result bytes were supplied for a Completed outcome.
     ResultBytesNotSupplied,
     /// The result of a Completed outcome is the worker's own claim: a
@@ -233,6 +236,7 @@ impl Limitation {
             Self::SubjectContentNotSupplied => "subject_content_not_supplied",
             Self::RosterPolicyNotSupplied => "roster_policy_not_supplied",
             Self::AudienceNotSupplied => "audience_not_supplied",
+            Self::KernelIdNotSupplied => "kernel_id_not_supplied",
             Self::ResultBytesNotSupplied => "result_bytes_not_supplied",
             Self::ResultIsSelfReported => "result_is_self_reported",
             Self::HandoffProvenanceNotRechecked => "handoff_provenance_not_rechecked",
@@ -347,6 +351,9 @@ pub enum FindingCode {
     ActualActionDiffersFromAuthorized,
     /// The capability's audience is not the expected one.
     AudienceMismatch,
+    /// A one-time capability that already authorized an earlier execution in
+    /// this log authorized this one too.
+    OneTimeCapabilityReused,
     /// The supplied content does not digest to the recorded subject digest.
     SubjectDigestMismatch,
     /// The supplied result bytes do not digest to the recorded result digest.
@@ -453,6 +460,7 @@ impl FindingCode {
             Self::AuthorizedActionDiffersFromProposed => "authorized_action_differs_from_proposed",
             Self::ActualActionDiffersFromAuthorized => "actual_action_differs_from_authorized",
             Self::AudienceMismatch => "audience_mismatch",
+            Self::OneTimeCapabilityReused => "one_time_capability_reused",
             Self::SubjectDigestMismatch => "subject_digest_mismatch",
             Self::ResultDigestMismatch => "result_digest_mismatch",
             Self::TerminalMissing => "terminal_missing",
@@ -619,6 +627,9 @@ fn verify_chain(
     scope.check(Check::Signatures);
     scope.limit(Limitation::LogRollbackNotDetectableWithoutAnchor);
     scope.limit(Limitation::TimestampsAreWriterClaims);
+    if exp.kernel_id.is_none() {
+        scope.limit(Limitation::KernelIdNotSupplied);
+    }
     // The genesis anchor (an empty log) protects nothing, so it is not reported as a check.
     if exp.anchor.is_some_and(|a| *a != Head::genesis()) {
         scope.check(Check::AnchorHeld);
@@ -1253,6 +1264,33 @@ fn verify_execution(
     (summary, findings, scope)
 }
 
+/// Every execution authorized by a one-time capability that an earlier
+/// execution in the same records was already authorized by. The later one
+/// carries the finding: the first use was the permitted one.
+fn one_time_reuse(records: &[SignedRecord]) -> BTreeMap<ExecutionId, Finding> {
+    let mut first_use: BTreeMap<[u8; 32], (ExecutionId, bool)> = BTreeMap::new();
+    let mut out = BTreeMap::new();
+    for s in records {
+        let r = s.record();
+        let Event::Authorized(a) = &r.event else {
+            continue;
+        };
+        let (first, one_time) = first_use
+            .entry(*a.capability.cap_digest.as_bytes())
+            .or_insert((r.execution_id, a.capability.one_time));
+        if *first != r.execution_id && (*one_time || a.capability.one_time) {
+            out.entry(r.execution_id).or_insert_with(|| {
+                Finding::new(
+                    FindingCode::OneTimeCapabilityReused,
+                    Some(r.sequence),
+                    "a one-time capability already authorized an earlier execution",
+                )
+            });
+        }
+    }
+    out
+}
+
 /// Verifies the whole chain and judges one execution in it.
 pub fn verify_receipt_chain(
     records: &[SignedRecord],
@@ -1269,6 +1307,7 @@ pub fn verify_receipt_chain(
     scope.merge(&chain_scope);
     let mut all = chain_findings;
     all.append(&mut findings);
+    all.extend(one_time_reuse(records).remove(&execution_id));
     let state = state_from(&all, &scope, !own.is_empty());
     Verification {
         state,
@@ -1294,6 +1333,7 @@ pub fn verify_log(
         }
         by_id.entry(id).or_default().push(s);
     }
+    let mut reused = one_time_reuse(records);
     let mut executions = Vec::with_capacity(order.len());
     let mut worst = state_from(&chain_findings, &scope, !records.is_empty());
     for id in order {
@@ -1303,6 +1343,7 @@ pub fn verify_log(
         full_scope.merge(&scope);
         let mut all = chain_findings.clone();
         all.extend(findings.iter().cloned());
+        all.extend(reused.remove(&id));
         let state = state_from(&all, &full_scope, true);
         scope.merge(&exec_scope);
         worst = worse(worst, state);

@@ -451,8 +451,8 @@ impl CancelToken {
 /// for test executors and for `SupervisedExecutor` (the FFI worker): a cancel
 /// asks the host, by run id, to SIGKILL the real worker through its pidfd, so a
 /// signed capability revoked mid-run ends the run as `Terminated` (never a
-/// success) within a bounded time (`tests/revocation_real_worker.rs`). Use
-/// [`Admission::with_supervised_executor`] to install the real one.
+/// success) within a bounded time (`tests/revocation_real_worker.rs`). Every
+/// kernel runs its workers through this trait: [`SandboxedExecutor`] holds one.
 pub trait CancellableExecutor: Executor {
     /// As [`Executor::run`], stopping the worker and returning a
     /// non-success outcome (for example `Terminated`) once `cancel` fires.
@@ -555,8 +555,7 @@ pub struct Admission {
     authority: Authority,
     use_store: Box<dyn UseStore>,
     recorder: Recorder,
-    executor: Box<dyn Executor>,
-    cancellable: Option<Box<dyn CancellableExecutor>>,
+    executor: Box<dyn CancellableExecutor>,
     registry: Arc<InFlightRegistry>,
     clock: Arc<dyn Clock>,
     recovered: Vec<ExecutionId>,
@@ -650,7 +649,6 @@ impl Admission {
             use_store: parts.use_store,
             recorder,
             executor: parts.executor.into_inner(),
-            cancellable: None,
             registry,
             clock,
             recovered,
@@ -683,24 +681,22 @@ impl Admission {
         &self.recovered
     }
 
-    /// Runs workers through `executor` instead of the one in [`Parts`], so
-    /// that a run can be stopped when its capability is revoked. See
-    /// [`CancellableExecutor`] for what is and is not implemented. Only the
-    /// sandboxed executor can be installed in a shipped build.
+    /// Replaces the executor from [`Parts`] with `executor`. Not needed: the one
+    /// in [`Parts`] is stopped when its capability is revoked too.
+    #[deprecated(note = "Parts.executor is already stoppable; this call can be dropped")]
     #[must_use]
     pub fn with_supervised_executor(mut self, executor: SupervisedExecutor) -> Self {
-        self.cancellable = Some(Box::new(executor));
+        self.executor = Box::new(executor);
         self
     }
 
-    /// As [`Admission::with_supervised_executor`] for any
-    /// [`CancellableExecutor`]. Exists only for tests (the `test-executors`
+    /// Replaces the executor with any [`CancellableExecutor`]. Exists only for tests (the `test-executors`
     /// feature): a kernel that accepted it could be switched to an executor
     /// that does not isolate the worker.
     #[cfg(feature = "test-executors")]
     #[must_use]
     pub fn with_cancellable_executor(mut self, executor: Box<dyn CancellableExecutor>) -> Self {
-        self.cancellable = Some(executor);
+        self.executor = executor;
         self
     }
 
@@ -708,7 +704,8 @@ impl Admission {
     /// permission no longer stands to stop. Called automatically after any
     /// change made through [`Admission::authority`]; public for an operator
     /// who restored state by other means. Returns how many runs it asked
-    /// to stop.
+    /// to stop, which is not how many stopped: a run that ends first keeps its
+    /// own outcome, and the receipt says which.
     pub fn enforce_revocations(&self) -> usize {
         self.registry.enforce(&self.authority)
     }
@@ -1008,12 +1005,8 @@ impl Admission {
         };
         // The worker image and limits the executor will run under are bound in
         // the same record (receipt format version 2), when it can name them.
-        let runner: &dyn Executor = match &self.cancellable {
-            Some(c) => c.as_ref(),
-            None => self.executor.as_ref(),
-        };
         let now = self.clock.now_unix_ms();
-        let attempt = match (runner.worker_binding(kind, &limits), governed) {
+        let attempt = match (self.executor.worker_binding(kind, &limits), governed) {
             (Some(worker), Some(g)) => exec.attempt_governed(actual, now, worker, g),
             (Some(worker), None) => exec.attempt_with_worker(actual, now, worker),
             (None, None) => exec.attempt(actual, now),
@@ -1056,12 +1049,10 @@ impl Admission {
         let wall = std::time::Instant::now();
         let run = if refused_before_spawn.is_some() {
             None
-        } else if let Some(c) = &self.cancellable {
-            Some(c.run_cancellable_observed(&action, kind, &limits, &args, &cancel))
         } else {
             Some(
                 self.executor
-                    .run_observed_authorized(&action, kind, &limits, &args),
+                    .run_cancellable_observed(&action, kind, &limits, &args, &cancel),
             )
         };
         drop(in_flight);

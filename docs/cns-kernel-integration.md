@@ -139,7 +139,9 @@ to the CNS process) and the decision's `nonce`, `issued_at` and
 Off unless the operator sets it. It applies to a decision only when all
 three hold: the setting is on, this kernel's required seats include
 `CNS:same_subject`, and the decision carries that seat. Otherwise section 4
-applies unchanged, and a decision carrying the seat is refused.
+applies unchanged, and a decision carrying the seat is refused
+(`AgreementSeatNotAllowed`), whatever its verdicts claim, because nothing then
+recomputes what the seat says.
 
 When it applies (`binding::check_under`):
 
@@ -156,7 +158,15 @@ What the rule does not check, and what follows:
   other's subject. Under section 4 each verdict claims the content digest
   itself; under this rule only the agreement verdict ties the decision to
   the document, and the kernel takes CNS's word that each seat's reader
-  returned what the agreement lists. Neither rule authenticates a decision:
+  returned what the agreement lists. CNS compares each seat's answer with
+  what that seat was handed only when its roster was built with
+  `strict_binding=True`, and the root does not say whether it was. From CNS
+  5.0.0 (not yet tagged) that is the default and CNS makes no receipt for a
+  roster without it, so a receipt from 5.0.0 or later says it was. A receipt
+  from an earlier CNS does not, and nothing in the receipt names the version,
+  so an operator who turns this rule on must require it of the CNS roster, or
+  require CNS 5.0.0 of whoever holds the receipt key.
+  Neither rule authenticates a decision:
   the capability is the permission, and a deployed issuer checks a CNS
   decision receipt before signing one.
 * `digest` is whatever the CNS roster's readers return. The kernel does not
@@ -248,7 +258,7 @@ result is genuine.
 
 | Item | State |
 |---|---|
-| A real issuer deployment, its key custody, and its decision-checking policy | BLOCKED (decision E places it outside the kernel and CNS). A library exists in `crates/stack-issuer`; there is no service and no production signer, and it cannot tell whether a CNS decision is genuine |
+| A real issuer deployment, its key custody, and its decision-checking policy | BLOCKED (decision E places it outside the kernel and CNS). A library exists in `crates/stack-issuer`; there is no service and no production signer. It can check that CNS signed a decision receipt (`CnsReceiptVerifier`), but no deployment supplies CNS a signer or pins its key yet |
 | UAI-1 as the decision carrier | BLOCKED (R2-E-06) |
 | Two or more kernel hosts with shared replay, use and receipt state | BLOCKED (single VM; stores are single-writer) |
 | CNS Node implementation, and the PostgreSQL ledger, in the chain | not exercised |

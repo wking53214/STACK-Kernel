@@ -112,7 +112,12 @@ pub fn approved_policy() -> KernelPolicy {
 
 /// A kernel over `dir` with governed deadlines on.
 pub fn governed(dir: &Path, p: KernelPolicy, service: &Service) -> Harness {
-    let mut h = Builder::new(dir).policy(p).start();
+    governed_by(Builder::new(dir), p, service)
+}
+
+/// As [`governed`], for a builder the test set up itself.
+pub fn governed_by(builder: Builder, p: KernelPolicy, service: &Service) -> Harness {
+    let mut h = builder.policy(p).start();
     h.admission = h
         .admission
         .with_governed_deadlines(service.reader(), FLOOR)

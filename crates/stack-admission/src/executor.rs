@@ -553,20 +553,64 @@ fn completed_conditions_hold(report: &stack_ffi::SupervisedReport) -> bool {
 ///
 /// With the `test-executors` feature (switched on only by this crate's own
 /// tests) `SandboxedExecutor::unsandboxed_for_tests` wraps any [`Executor`].
+/// It is held as a [`CancellableExecutor`], so the kernel can always ask a run
+/// in progress to stop when its capability is revoked.
 /// Never enable that feature in a shipped build.
 #[derive(Debug)]
-pub struct SandboxedExecutor(Box<dyn Executor>);
+pub struct SandboxedExecutor(Box<dyn CancellableExecutor>);
 
 impl SandboxedExecutor {
-    pub(crate) fn into_inner(self) -> Box<dyn Executor> {
+    pub(crate) fn into_inner(self) -> Box<dyn CancellableExecutor> {
         self.0
     }
 
-    /// Wraps an executor that is not sandboxed. Exists only for tests.
+    /// Wraps an executor that is not sandboxed and cannot be stopped. Exists
+    /// only for tests.
     #[cfg(feature = "test-executors")]
     #[must_use]
     pub fn unsandboxed_for_tests(executor: Box<dyn Executor>) -> Self {
-        Self(executor)
+        Self(Box::new(Unstoppable(executor)))
+    }
+}
+
+/// A test [`Executor`] with no way to stop a run: it ignores the token, as the
+/// default of [`CancellableExecutor`] does, and forwards everything else.
+#[cfg(feature = "test-executors")]
+#[derive(Debug)]
+struct Unstoppable(Box<dyn Executor>);
+
+#[cfg(feature = "test-executors")]
+impl Executor for Unstoppable {
+    fn run(
+        &self,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+        args: &[u8],
+    ) -> Result<RunReport, ExecutorError> {
+        self.0.run(kind, limits, args)
+    }
+
+    fn worker_binding(
+        &self,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+    ) -> Option<stack_receipt::WorkerBinding> {
+        self.0.worker_binding(kind, limits)
+    }
+}
+
+#[cfg(feature = "test-executors")]
+impl CancellableExecutor for Unstoppable {
+    fn run_cancellable_observed(
+        &self,
+        authorization: &AuthorizedAction,
+        kind: WorkerKind,
+        limits: &ExecutionLimits,
+        args: &[u8],
+        _cancel: &CancelToken,
+    ) -> Result<ObservedRun, ExecutorError> {
+        self.0
+            .run_observed_authorized(authorization, kind, limits, args)
     }
 }
 

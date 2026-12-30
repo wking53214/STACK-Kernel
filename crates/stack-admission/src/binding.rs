@@ -65,6 +65,9 @@ pub enum BindingFinding {
     /// digest the kernel recomputed from the subject's identity, its digest
     /// and every other seat of the decision.
     AgreementNotRecomputed,
+    /// Outside the `same_subject` rule: the decision carries the
+    /// `CNS:same_subject` seat, and nothing here recomputes what it claims.
+    AgreementSeatNotAllowed,
     /// A roster or verdict problem under the kernel's policy.
     Decision(DecisionFinding),
 }
@@ -111,7 +114,8 @@ pub fn evidence(claim: &DecisionClaim, root: Digest32) -> DecisionEvidence {
 /// the content whose recomputed digest is `subject_digest`. Empty means
 /// bound and complete. The recomputed root is the second value, for the
 /// `ActionRequest`; it equals the claim's root whenever the findings are
-/// empty.
+/// empty. A decision that carries the `CNS:same_subject` seat is always
+/// refused here, whoever filled it: only [`check_under`] recomputes it.
 pub fn check(
     claim: &DecisionClaim,
     subject_digest: &Digest32,
@@ -133,6 +137,9 @@ pub fn check(
     let identities: Vec<&str> = claim.verdicts.iter().map(|v| v.subject.as_str()).collect();
     if identities.windows(2).any(|w| w[0] != w[1]) {
         out.push(BindingFinding::IdentityDisagreement);
+    }
+    if claim.seats.iter().any(|s| s == SAME_SUBJECT_SEAT) {
+        out.push(BindingFinding::AgreementSeatNotAllowed);
     }
     out.extend(
         check_authorized_decision(&evidence(claim, recomputed), Some(policy))
@@ -688,6 +695,32 @@ mod tests {
         let policy = RosterPolicy::new(["CNS:same_subject"]);
         let f = under(&claim, &subject, &policy, true);
         assert!(f.is_empty(), "{f:?}");
+    }
+
+    #[test]
+    fn a_stand_in_for_the_agreement_seat_is_refused_when_the_rule_does_not_apply() {
+        // Every verdict claims the document's own digest, the stand-in's too, so nothing else
+        // in the strict rule objects to it.
+        let (claim, subject) = fixture("all_pass");
+        let digest = subject_digest(&subject, &limits()).unwrap_or_else(|e| panic!("{e:?}"));
+        let mut stood_in = claim.clone();
+        let mut verdict = claim.verdicts[0].clone();
+        verdict.gate = "same_subject".into();
+        stood_in.seats.insert(0, "CNS:same_subject".into());
+        stood_in.verdicts.insert(0, verdict);
+        for verdict in &mut stood_in.verdicts {
+            verdict.digest = digest.to_hex();
+        }
+        let stood_in = rerooted(stood_in);
+        for policy in [
+            same_subject_policy(&SPINE_SEATS),
+            same_subject_policy(&["Governance_Gateway:door", "DIT:judge"]),
+        ] {
+            assert_eq!(
+                check_under(&stood_in, &subject, &digest, &policy, false, &limits()).0,
+                vec![BindingFinding::AgreementSeatNotAllowed]
+            );
+        }
     }
 
     #[test]
