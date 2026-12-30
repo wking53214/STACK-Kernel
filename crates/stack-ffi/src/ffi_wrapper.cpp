@@ -1005,14 +1005,13 @@ int stack_audit_read_slot(
     return 0;
 }
 
-// Arena allocator: allocate from the arena
-// Note: StaticArenaBuffer is designed for typed object allocation, not raw bytes.
-// This allocates an 8-byte block (uint64_t). Larger allocations require multiple calls.
+// Arena allocator: allocate from the arena.
+// StaticArenaBuffer is built for typed objects, not raw bytes, and this entry
+// hands out exactly one 8-byte block (uint64_t). A request for more than that is
+// refused with null: returning the small block would let the caller write past it.
 void* stack_arena_allocate(size_t size) {
-    if (size == 0) return nullptr;
+    if (size == 0 || size > sizeof(uint64_t)) return nullptr;
 
-    // For simplicity, allocate one uint64_t per call
-    // A production wrapper would provide size-aware allocation
     auto result = g_arena.Allocate<uint64_t>();
     return result.has_value() ? reinterpret_cast<void*>(result.value()) : nullptr;
 }

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### The C arena entry refuses a request it cannot satisfy
+
+**Behaviour change:** `stack_arena_allocate` returns null for any size over 8 bytes. Before, it returned an 8-byte block for every size, so a caller that asked for more would write past it. Nothing in this repository calls it.
+
 ### The receipt verifier compares executions with each other and says when no kernel was named
 
 A one-time capability that authorized two executions in one log is now a rejecting finding (`one_time_capability_reused`) on the later one. When the auditor supplies no expected kernel id, the verifier lists `kernel_id_not_supplied` among what it did not check. No format change; existing logs read as before, and one that holds such a repeat is now `REJECTED`. It compares the records it is given, so a repeat split across a log rotation is not seen.
