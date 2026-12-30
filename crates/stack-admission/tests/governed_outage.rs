@@ -47,7 +47,11 @@ fn a_service_stuck_on_one_agent_does_not_delay_another_agents_real_run() {
             }
         });
         let dir = TempDir::new("gov-stuck");
-        let mut h = Builder::new(dir.path()).policy(approved_policy()).start();
+        let mut b = Builder::new(dir.path()).policy(approved_policy());
+        if shipped {
+            b = b.shipped_executor();
+        }
+        let mut h = b.start();
         let limits = GovernedLimits::new(
             HttpSource {
                 host: "127.0.0.1".into(),
@@ -61,9 +65,6 @@ fn a_service_stuck_on_one_agent_does_not_delay_another_agents_real_run() {
             .admission
             .with_governed_deadlines(Box::new(GovernedDeadlineSource(limits)), FLOOR)
             .unwrap();
-        if shipped {
-            h.admission = h.admission.with_supervised_executor(test_executor());
-        }
         let first = h.envelope(honest_payload(&named(), "echo"));
         let other = h.envelope(honest_payload(&case_for(Some(json!("agent-8"))), "echo"));
         std::thread::scope(|t| {

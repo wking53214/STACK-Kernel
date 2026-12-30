@@ -36,13 +36,17 @@ fn rig(label: &str, requests: usize, operation: &str) -> Rig {
     rig_with(label, requests, operation, false)
 }
 
-/// `production`: install the executor through the method a shipped build has,
-/// instead of the test-only generic one.
+/// `production`: the kernel exactly as a shipped build makes it, with the executor
+/// in `Parts` and no further call, instead of the test-only generic one.
 fn rig_with(label: &str, requests: usize, operation: &str, production: bool) -> Rig {
     let tmp = TempDir::new(label);
     let mut policy = policy();
     policy.limits = ExecutionLimits::with_deadline_ns(SPIN_DEADLINE_NS);
-    let h = Builder::new(tmp.path()).policy(policy).start();
+    let mut b = Builder::new(tmp.path()).policy(policy);
+    if production {
+        b = b.shipped_executor();
+    }
+    let h = b.start();
     let case = all_pass();
     let (mut envelopes, mut cap_ids) = (Vec::new(), Vec::new());
     for _ in 0..requests {
@@ -52,7 +56,7 @@ fn rig_with(label: &str, requests: usize, operation: &str, production: bool) -> 
     }
     // The REAL executor behind the cancellable seam.
     let admission = Arc::new(if production {
-        h.admission.with_supervised_executor(test_executor())
+        h.admission
     } else {
         h.admission
             .with_cancellable_executor(Box::new(test_executor()))

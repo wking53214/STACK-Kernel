@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Every kernel can stop a running worker
+
+**Behaviour change:** revoking a capability while its worker runs now stops that worker in every kernel. Before, it did so only after `Admission::with_supervised_executor`; without that call the run went on to its own end and could be recorded as a success. `SandboxedExecutor` now holds the worker in its stoppable form and the kernel keeps only that one, so there is no build without the stop. `with_supervised_executor` is deprecated and can be dropped. A run stopped this way ends as `Terminated`. The stop flag is looked at about every 10 ms, so a very short run can still finish first. `enforce_revocations` returns how many runs were asked to stop, not how many stopped.
+
 ### A slow governance service delays one agent, and a limit that cannot be saved holds its agent (P3-2 Phase 4)
 
 `stack-p3-2`'s reader no longer holds its lock while it asks the service. Runs of one agent share one question; other agents do not wait. The source timeout now covers the whole exchange: it used to start again with every read, so a service sending one byte at a time could hold up every governed run for hours. At most 64 questions are open at once; one more counts as no answer.

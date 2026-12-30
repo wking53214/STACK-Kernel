@@ -67,8 +67,8 @@ fn held(h: &Harness, case: &Value) -> Refused {
 
 #[test]
 fn a_real_process_that_never_ends_is_killed_at_the_governed_deadline() {
-    // Both ways a kernel can hold its worker: the seam in `Parts`, and the one a
-    // shipped build uses (`with_supervised_executor`), which can also be cancelled.
+    // Both ways a kernel can hold its worker: the test seam, and the one a
+    // shipped build uses (`SandboxedExecutor::from`), which can also be cancelled.
     for shipped in [false, true] {
         real_kill(shipped);
     }
@@ -78,10 +78,11 @@ fn real_kill(shipped: bool) {
     let dir = TempDir::new("gov-kill");
     let s = Service::new(dir.path());
     s.says(limit(400 * MS, 2));
-    let mut h = governed(dir.path(), approved_policy(), &s);
+    let mut b = Builder::new(dir.path());
     if shipped {
-        h.admission = h.admission.with_supervised_executor(test_executor());
+        b = b.shipped_executor();
     }
+    let h = governed_by(b, approved_policy(), &s);
     let lived = killed_after(&h, &named());
     println!(
         "observed (shipped path: {shipped}): approved 3000 ms, governed 400 ms, killed after {} ms",
@@ -389,7 +390,6 @@ fn live_service_to_dead_process() {
     let turn_on = |mut h: Harness, port, saved: &str| {
         h.admission = h
             .admission
-            .with_supervised_executor(test_executor())
             .with_governed_deadlines(reader(port, saved), FLOOR)
             .unwrap();
         h
@@ -408,6 +408,7 @@ fn live_service_to_dead_process() {
     let kernel = TempDir::new("gov-live-1");
     let h = Builder::new(kernel.path())
         .policy(approved_policy())
+        .shipped_executor()
         .start();
     let h = turn_on(h, port, "saved.json");
     run(&h, "nothing governed yet", 3000);
@@ -447,12 +448,14 @@ fn live_service_to_dead_process() {
     let kernel = TempDir::new("gov-live-2");
     let h = Builder::new(kernel.path())
         .policy(approved_policy())
+        .shipped_executor()
         .start();
     let h = turn_on(h, closed, "saved.json");
     run(&h, "restarted, service down, limits saved", 1200);
     let kernel = TempDir::new("gov-live-3");
     let h = Builder::new(kernel.path())
         .policy(approved_policy())
+        .shipped_executor()
         .start();
     let h = turn_on(h, closed, "lost.json");
     let r = h.refusal(honest_payload(&named(), "spin"));

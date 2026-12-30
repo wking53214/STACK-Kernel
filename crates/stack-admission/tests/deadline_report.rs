@@ -518,10 +518,12 @@ fn live_loop_from_real_kills_to_a_shorter_deadline() {
     };
     let mut p = policy();
     p.limits = ExecutionLimits::with_deadline_ns(1000 * MS);
-    let mut h = Builder::new(dir.path()).policy(p).start();
+    let mut h = Builder::new(dir.path())
+        .policy(p)
+        .shipped_executor()
+        .start();
     h.admission = h
         .admission
-        .with_supervised_executor(test_executor())
         .with_governed_deadlines(
             Box::new(GovernedDeadlineSource(GovernedLimits::new(
                 source,
