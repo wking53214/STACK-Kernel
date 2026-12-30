@@ -19,7 +19,7 @@ Labels. HAVE: built and checked. PARTIAL: some of it. MISSING: not there. UNKNOW
 
 | Area | What exists | Status | Blocks |
 |---|---|---|---|
-| Who may run what | Signed capabilities with scope, one-time use, expiry and revocation (`stack-authority`, INSPECTED). Revocation mid-run kills the worker (`stack-admission/tests/revocation_real_worker.rs`, EXECUTED). | HAVE | |
+| Who may run what | Signed capabilities with scope, one-time use, expiry and revocation (`stack-authority`, INSPECTED). Revocation mid-run kills the worker (`stack-admission/tests/revocation_real_worker.rs`, EXECUTED). The revocation list is handed in by the operator and lives in memory: nothing saves it, loads it after a restart or delivers it to a running kernel (`issuer-requirements.md` R-13), and that delivery is not exercised end to end. | PARTIAL | production |
 | Work runs isolated | Production kernel accepts only the supervised, sandboxed worker (PR #107, EXECUTED). Linux only. | HAVE | |
 | Receipt signing key kept out of the kernel | The kernel signs through SIGNET and checks every signature (PR #108, EXECUTED against a stand-in server; the signing bytes were checked once against the real SIGNET). | HAVE | |
 | SIGNET's own keys | Files on disk. Root, or anyone who takes over SIGNET's account, can read them. A device that cannot export keys is "the fix and is not here" (SIGNET README, INSPECTED). | PARTIAL | production |

@@ -254,7 +254,7 @@ result is genuine.
 
 | Item | State |
 |---|---|
-| A real issuer deployment, its key custody, and its decision-checking policy | BLOCKED (decision E places it outside the kernel and CNS). A library exists in `crates/stack-issuer`; there is no service and no production signer, and it cannot tell whether a CNS decision is genuine |
+| A real issuer deployment, its key custody, and its decision-checking policy | BLOCKED (decision E places it outside the kernel and CNS). A library exists in `crates/stack-issuer`; there is no service and no production signer. It can check that CNS signed a decision receipt (`CnsReceiptVerifier`), but no deployment supplies CNS a signer or pins its key yet |
 | UAI-1 as the decision carrier | BLOCKED (R2-E-06) |
 | Two or more kernel hosts with shared replay, use and receipt state | BLOCKED (single VM; stores are single-writer) |
 | CNS Node implementation, and the PostgreSQL ledger, in the chain | not exercised |
