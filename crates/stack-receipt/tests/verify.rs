@@ -191,6 +191,7 @@ fn without_expectations_each_absence_is_a_named_limitation_not_a_pass() {
         Limitation::SubjectContentNotSupplied,
         Limitation::RosterPolicyNotSupplied,
         Limitation::AudienceNotSupplied,
+        Limitation::KernelIdNotSupplied,
         Limitation::ResultBytesNotSupplied,
     ] {
         assert!(v.scope.not_checked.contains(&l), "{l:?}");
@@ -308,6 +309,70 @@ fn an_unknown_execution_id_and_an_empty_log_are_unknown() {
     assert!(v.executions.is_empty());
 }
 
+/// The fixture Authorized event under the capability whose digest is `n` repeated.
+fn authorized_by(n: u8, one_time: bool) -> Event {
+    let Event::Authorized(mut a) = authorized() else {
+        unreachable!()
+    };
+    a.capability.cap_digest = d(n);
+    a.capability.one_time = one_time;
+    Event::Authorized(a)
+}
+
+/// Two complete executions, `exec_id()` then `second`, each under its own Authorized event.
+fn two_runs(
+    first: Event,
+    second_id: ExecutionId,
+    second: Event,
+) -> Vec<stack_receipt::SignedRecord> {
+    let mut records = Vec::new();
+    for (id, auth) in [(exec_id(), first), (second_id, second)] {
+        for e in [proposed(), auth, attempted(), terminal(completed())] {
+            let mut r = record(u64::try_from(records.len()).unwrap() + 1, [0; 32], e);
+            r.execution_id = id;
+            records.push(r);
+        }
+    }
+    resign_chain(&fixture_signer("kernel-1"), records)
+}
+
+#[test]
+fn a_one_time_capability_that_authorized_two_executions_is_rejected_on_the_later_one() {
+    let b = ExecutionId::from_bytes([0xbb; 16]);
+    let chain = two_runs(authorized_by(0x55, true), b, authorized_by(0x55, true));
+    let none = Expectations::default();
+    let v = verify_log(&chain, &baseline_trust(), &none);
+    assert_eq!(v.state, State::Rejected);
+    assert_eq!(v.executions[0].state, State::VerifiedWithLimitations);
+    assert_eq!(v.executions[1].state, State::Rejected);
+    assert_eq!(v.executions[1].findings.len(), 1);
+    let finding = &v.executions[1].findings[0];
+    assert_eq!(finding.code, FindingCode::OneTimeCapabilityReused);
+    assert_eq!(finding.sequence, Some(6));
+    // Judging one execution alone says the same.
+    let first = verify_receipt_chain(&chain, exec_id(), &baseline_trust(), &none);
+    assert_eq!(first.state, State::VerifiedWithLimitations);
+    let later = verify_receipt_chain(&chain, b, &baseline_trust(), &none);
+    assert_eq!(later.state, State::Rejected);
+    assert_eq!(later.findings, v.executions[1].findings);
+}
+
+#[test]
+fn a_reusable_capability_or_two_one_time_ones_may_authorize_two_executions() {
+    let b = ExecutionId::from_bytes([0xbb; 16]);
+    for (first, second) in [
+        (authorized_by(0x55, false), authorized_by(0x55, false)),
+        (authorized_by(0x55, true), authorized_by(0x56, true)),
+    ] {
+        let v = verify_log(
+            &two_runs(first, b, second),
+            &baseline_trust(),
+            &Expectations::default(),
+        );
+        assert_eq!(v.state, State::VerifiedWithLimitations);
+    }
+}
+
 #[test]
 fn verify_log_judges_every_execution_and_takes_the_worst_state() {
     let (p, a, at) = (proposed(), authorized(), attempted());
@@ -317,7 +382,7 @@ fn verify_log_judges_every_execution_and_takes_the_worst_state() {
     let b = ExecutionId::from_bytes([0xbb; 16]);
     events.push((b, p));
     events.push((exec_id(), a.clone()));
-    events.push((b, a));
+    events.push((b, authorized_by(0x56, true)));
     events.push((exec_id(), at.clone()));
     events.push((b, at));
     events.push((exec_id(), terminal(completed())));

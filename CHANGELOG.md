@@ -2,9 +2,13 @@
 
 ## Unreleased
 
+### The receipt verifier compares executions with each other and says when no kernel was named
+
+A one-time capability that authorized two executions in one log is now a rejecting finding (`one_time_capability_reused`) on the later one. When the auditor supplies no expected kernel id, the verifier lists `kernel_id_not_supplied` among what it did not check. No format change; existing logs read as before, and one that holds such a repeat is now `REJECTED`. It compares the records it is given, so a repeat split across a log rotation is not seen.
+
 ### A decision that carries `CNS:same_subject` is refused unless the kernel recomputes that seat
 
-With `recompute_same_subject` off, or with the seat not required, a decision that carried the seat was refused only because a genuine one never matches the strict rule. One whose seat claimed the document's own digest was accepted. `binding::check` now refuses the seat by name (`AgreementSeatNotAllowed`), in the kernel and in the issuer.
+With `recompute_same_subject` off, or with the seat not required, nothing in the kernel recomputes what the seat claims. `binding::check` now refuses the seat by name (`AgreementSeatNotAllowed`), in the kernel and in the issuer. A decision that uses the seat under the rule is unaffected.
 
 ### Every kernel can stop a running worker
 

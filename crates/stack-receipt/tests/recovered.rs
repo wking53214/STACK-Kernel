@@ -48,9 +48,14 @@ fn proposed_body() -> Proposed {
     }
 }
 
+/// A fresh one-time capability each call: two executions never share one.
 fn authorized_body() -> Authorized {
+    static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
     match authorized() {
-        Event::Authorized(a) => a,
+        Event::Authorized(mut a) => {
+            a.capability.cap_digest = d(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            a
+        }
         other => panic!("{other:?}"),
     }
 }
