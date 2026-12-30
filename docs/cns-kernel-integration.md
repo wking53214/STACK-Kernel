@@ -160,8 +160,12 @@ What the rule does not check, and what follows:
   the document, and the kernel takes CNS's word that each seat's reader
   returned what the agreement lists. CNS compares each seat's answer with
   what that seat was handed only when its roster was built with
-  `strict_binding=True`; the root and the receipt do not say whether it was,
-  so an operator who turns this rule on must require it of the CNS roster.
+  `strict_binding=True`, and the root does not say whether it was. From CNS
+  5.0.0 (not yet tagged) that is the default and CNS makes no receipt for a
+  roster without it, so a receipt from 5.0.0 or later says it was. A receipt
+  from an earlier CNS does not, and nothing in the receipt names the version,
+  so an operator who turns this rule on must require it of the CNS roster, or
+  require CNS 5.0.0 of whoever holds the receipt key.
   Neither rule authenticates a decision:
   the capability is the permission, and a deployed issuer checks a CNS
   decision receipt before signing one.
