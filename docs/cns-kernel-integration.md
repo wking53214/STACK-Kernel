@@ -139,7 +139,9 @@ to the CNS process) and the decision's `nonce`, `issued_at` and
 Off unless the operator sets it. It applies to a decision only when all
 three hold: the setting is on, this kernel's required seats include
 `CNS:same_subject`, and the decision carries that seat. Otherwise section 4
-applies unchanged, and a decision carrying the seat is refused.
+applies unchanged, and a decision carrying the seat is refused
+(`AgreementSeatNotAllowed`), whatever its verdicts claim, because nothing then
+recomputes what the seat says.
 
 When it applies (`binding::check_under`):
 
@@ -156,7 +158,11 @@ What the rule does not check, and what follows:
   other's subject. Under section 4 each verdict claims the content digest
   itself; under this rule only the agreement verdict ties the decision to
   the document, and the kernel takes CNS's word that each seat's reader
-  returned what the agreement lists. Neither rule authenticates a decision:
+  returned what the agreement lists. CNS compares each seat's answer with
+  what that seat was handed only when its roster was built with
+  `strict_binding=True`; the root and the receipt do not say whether it was,
+  so an operator who turns this rule on must require it of the CNS roster.
+  Neither rule authenticates a decision:
   the capability is the permission, and a deployed issuer checks a CNS
   decision receipt before signing one.
 * `digest` is whatever the CNS roster's readers return. The kernel does not

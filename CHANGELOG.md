@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### A decision that carries `CNS:same_subject` is refused unless the kernel recomputes that seat
+
+With `recompute_same_subject` off, or with the seat not required, a decision that carried the seat was refused only because a genuine one never matches the strict rule. One whose seat claimed the document's own digest was accepted. `binding::check` now refuses the seat by name (`AgreementSeatNotAllowed`), in the kernel and in the issuer.
+
 ### Every kernel can stop a running worker
 
 **Behaviour change:** revoking a capability while its worker runs now stops that worker in every kernel. Before, it did so only after `Admission::with_supervised_executor`; without that call the run went on to its own end and could be recorded as a success. `SandboxedExecutor` now holds the worker in its stoppable form and the kernel keeps only that one, so there is no build without the stop. `with_supervised_executor` is deprecated and can be dropped. A run stopped this way ends as `Terminated`. The stop flag is looked at about every 10 ms, so a very short run can still finish first. `enforce_revocations` returns how many runs were asked to stop, not how many stopped.
