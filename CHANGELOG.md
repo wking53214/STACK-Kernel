@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### A one-time capability stays one-time at its expiry and across a restart
+
+The kernel reads the clock before it checks a request and waits for the use store. A request with an earlier reading could reach the store after another request had made it forget the same capability's use, and was then accepted again. The store now refuses, as `Expired`, any capability that expires no later than a use it has forgotten. When an id was used by two capabilities, the second after the first had expired, a reopened log kept only the first and so forgot the second; it now keeps the one that expires last. The log format has not changed and existing logs open as before.
+
+API: `UseError` has a new variant, `Expired`. A `UseStore` written outside this repository that forgets expired uses must follow the rule stated on `UseStore::record_use`.
+
 ### The C arena entry refuses a request it cannot satisfy
 
 **Behaviour change:** `stack_arena_allocate` returns null for any size over 8 bytes. Before, it returned an 8-byte block for every size, so a caller that asked for more would write past it. Nothing in this repository calls it.

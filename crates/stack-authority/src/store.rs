@@ -42,6 +42,12 @@ pub enum UseError {
     /// A capability with this id but a different digest has been seen.
     #[error("capability id already names a different capability")]
     IdConflict,
+    /// The store has already forgotten uses that expire as late as this
+    /// capability does, so it cannot say whether this one was used. It had
+    /// expired by the clock reading that made the store forget, although not
+    /// by the caller's own, earlier one.
+    #[error("capability expired")]
+    Expired,
     /// The store cannot answer. The verifier must deny.
     #[error("use store unavailable")]
     Unavailable,
@@ -83,8 +89,14 @@ pub enum UseEvidence {
 /// Atomic check-and-record of capability uses.
 pub trait UseStore: Send + Sync + fmt::Debug {
     /// Records a use of the capability `key` at `now_ms`. The entry may be
-    /// forgotten once `now_ms` reaches `expires_at_ms`, because the
-    /// capability can no longer pass the verifier's expiry check.
+    /// forgotten once a call's `now_ms` reaches `expires_at_ms`.
+    ///
+    /// Calls can arrive with their `now_ms` out of order: the verifier reads
+    /// the clock before it checks the signature and waits for the store. So
+    /// a store that forgets must from then on answer `Expired` to every
+    /// capability that expires no later than an entry it forgot, whatever
+    /// that call's `now_ms` is. Otherwise a one-time capability whose use was
+    /// forgotten is accepted a second time.
     ///
     /// Must be atomic: if `one_time` and the digest is already recorded,
     /// `AlreadyUsed`; if the id is recorded under another digest,
@@ -120,17 +132,34 @@ pub trait UseStore: Send + Sync + fmt::Debug {
     fn is_durable(&self) -> bool;
 }
 
-/// Shared check-and-record logic over an id-keyed map, used by every
-/// store in this crate.
+/// The live uses: capability id to digest and expiry. `forgotten_to_ms` is
+/// the latest expiry among the uses already forgotten, 0 if there are none.
+#[derive(Debug, Default)]
+pub(crate) struct Uses {
+    pub(crate) map: HashMap<String, (CapabilityDigest, u64)>,
+    forgotten_to_ms: u64,
+}
+
+/// Shared check-and-record logic, used by every store in this crate.
 pub(crate) fn check_and_record(
-    map: &mut HashMap<String, (CapabilityDigest, u64)>,
+    uses: &mut Uses,
     capacity: usize,
     key: &UseKey<'_>,
     one_time: bool,
     expires_at_ms: u64,
     now_ms: u64,
 ) -> Result<bool, UseError> {
-    map.retain(|_, (_, exp)| *exp > now_ms);
+    let Uses {
+        map,
+        forgotten_to_ms,
+    } = uses;
+    map.retain(|_, (_, exp)| {
+        let live = *exp > now_ms;
+        if !live {
+            *forgotten_to_ms = (*forgotten_to_ms).max(*exp);
+        }
+        live
+    });
     if let Some((digest, _)) = map.get(key.cap_id) {
         if digest != key.digest {
             return Err(UseError::IdConflict);
@@ -139,6 +168,9 @@ pub(crate) fn check_and_record(
             return Err(UseError::AlreadyUsed);
         }
         return Ok(false);
+    }
+    if expires_at_ms <= *forgotten_to_ms {
+        return Err(UseError::Expired);
     }
     if map.len() >= capacity {
         return Err(UseError::Unavailable);
@@ -152,7 +184,7 @@ pub(crate) fn check_and_record(
 /// process simulations, and nothing that must hold across a restart.
 #[derive(Debug)]
 pub struct MemoryUseStore {
-    inner: Mutex<HashMap<String, (CapabilityDigest, u64)>>,
+    inner: Mutex<Uses>,
     capacity: usize,
 }
 
@@ -164,14 +196,14 @@ impl MemoryUseStore {
     /// expiry pruning, it reports `Unavailable` rather than forgetting.
     pub fn new(capacity: usize) -> Self {
         Self {
-            inner: Mutex::new(HashMap::new()),
+            inner: Mutex::new(Uses::default()),
             capacity,
         }
     }
 
     /// Number of entries held, or `None` if the lock is poisoned.
     pub fn len(&self) -> Option<usize> {
-        self.inner.lock().ok().map(|m| m.len())
+        self.inner.lock().ok().map(|u| u.map.len())
     }
 
     /// Whether the store holds no entries, or `None` if the lock is
@@ -189,9 +221,9 @@ impl UseStore for MemoryUseStore {
         expires_at_ms: u64,
         now_ms: u64,
     ) -> Result<(), UseError> {
-        let mut map = self.inner.lock().map_err(|_| UseError::Unavailable)?;
+        let mut uses = self.inner.lock().map_err(|_| UseError::Unavailable)?;
         check_and_record(
-            &mut map,
+            &mut uses,
             self.capacity,
             key,
             one_time,

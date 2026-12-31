@@ -312,6 +312,7 @@ impl From<UseError> for AuthzError {
         match e {
             UseError::AlreadyUsed => Self::Replay,
             UseError::IdConflict => Self::CapabilityIdReused,
+            UseError::Expired => Self::Expired,
             UseError::Unavailable => Self::StoreUnavailable,
         }
     }
