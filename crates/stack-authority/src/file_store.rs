@@ -53,7 +53,6 @@
 //! the file; only the in-memory index forgets them. Starting a fresh log
 //! is safe only once every entry in the old one has expired.
 
-use std::collections::HashMap;
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
@@ -63,7 +62,7 @@ use sha2::{Digest, Sha256};
 
 use crate::capability::{CapabilityDigest, MAX_ID_BYTES};
 use crate::digest::Digest32;
-use crate::store::{check_and_record, UseError, UseEvidence, UseKey, UseStore};
+use crate::store::{check_and_record, UseError, UseEvidence, UseKey, UseStore, Uses};
 
 /// The header every log starts with.
 pub const LOG_HEADER: &[u8] = b"stack-authority/use-log/1\n";
@@ -96,7 +95,7 @@ fn record_hash(prev: &[u8; 32], body: &[u8]) -> [u8; 32] {
 #[derive(Debug)]
 struct Inner {
     file: File,
-    index: HashMap<String, (CapabilityDigest, u64)>,
+    index: Uses,
     head: [u8; 32],
     /// Length of the verified prefix of the file. Anything past it is a
     /// torn tail, cut off before the next write.
@@ -232,7 +231,7 @@ impl FileUseStore {
         file.read_to_end(&mut bytes)
             .map_err(|_| UseError::Unavailable)?;
 
-        let mut index = HashMap::new();
+        let mut index = Uses::default();
         let mut head = genesis();
         let mut records = 0usize;
         let valid_len = if bytes.len() < LOG_HEADER.len() {
@@ -270,7 +269,7 @@ impl FileUseStore {
                         // The log is the truth: a later record for the
                         // same id with another digest would itself have
                         // been refused at write time, so first wins.
-                        index.entry(cap_id).or_insert((digest, expires_at_ms));
+                        index.map.entry(cap_id).or_insert((digest, expires_at_ms));
                         head = hash;
                         records = records.saturating_add(1);
                         pos = pos.saturating_add(len);
@@ -313,7 +312,7 @@ impl FileUseStore {
 
     /// Number of live entries in the index (not yet pruned as expired).
     pub fn len(&self) -> Option<usize> {
-        self.inner.lock().ok().map(|i| i.index.len())
+        self.inner.lock().ok().map(|i| i.index.map.len())
     }
 
     /// Whether the index holds no live entries.
@@ -396,7 +395,7 @@ impl FileUseStore {
             // The on-disk state is unknown. Deny this use and every
             // later one until an operator reopens the store.
             inner.poisoned = true;
-            inner.index.remove(key.cap_id);
+            inner.index.map.remove(key.cap_id);
             return Err(UseError::Unavailable);
         }
         let head = Digest32::from_bytes(inner.head);
