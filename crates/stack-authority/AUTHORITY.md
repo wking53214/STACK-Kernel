@@ -251,6 +251,17 @@ threads presenting one one-time capability get exactly one acceptance
 (`adversarial::concurrent_consumption_by_many_threads_accepted_exactly_once`).
 A store that cannot answer denies (`adversarial::store_unavailable_denies`).
 
+The store forgets a use once it is called with a reading at or after the
+capability's expiry. A request with an earlier reading can still arrive
+later, so the store answers `Expired` to every capability that expires no
+later than one it forgot
+(`one_time_expiry::a_replay_with_an_earlier_reading_is_refused_after_the_use_has_expired`,
+and through the whole kernel in `stack-admission/tests/one_time_expiry.rs`).
+A `UseStore` written elsewhere must keep the same rule. Another capability
+may take an id over once the first one has expired; of two uses under one id
+the log keeps the one that expires last when it is opened
+(`one_time_expiry::a_use_under_an_id_whose_earlier_capability_expired_survives_a_restart`).
+
 `MemoryUseStore` is not durable and says so; the production configuration
 refuses it. `FileUseStore` is an append-only log of fixed-size records,
 each chained to the previous by SHA-256 under a domain tag, written with
@@ -358,10 +369,10 @@ process (D2-C) is deferred and NOT implemented; see `crates/stack-ffi/ABI.md`.
   source (section 2) narrows this to the age limit of its answers, and only as
   fresh as what the operator feeds it.
 * The clock is trusted. Every window check and the store's expiry pruning
-  read it. A clock moved backwards after an entry was pruned could let an
-  expired one-time capability be presented again; no test covers clock
-  regression, and the mitigation (anchoring the high-water mark, as
-  Trident does) is left to integration.
+  read it. A clock moved backwards cannot make a recorded one-time use
+  acceptable again, in one run or across a restart
+  (`one_time_expiry::a_restart_with_an_earlier_clock_still_knows_an_expired_use`).
+  It can make a capability that was never used, and has expired, usable once.
 * One-time use is a per-store fact. Two verifiers with separate logs each
   accept a one-time capability once. The topology is one store per
   audience; a shared store across replicas is not provided.
