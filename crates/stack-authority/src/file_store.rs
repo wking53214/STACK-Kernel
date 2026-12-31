@@ -266,10 +266,14 @@ impl FileUseStore {
                         hash,
                         len,
                     } => {
-                        // The log is the truth: a later record for the
-                        // same id with another digest would itself have
-                        // been refused at write time, so first wins.
-                        index.map.entry(cap_id).or_insert((digest, expires_at_ms));
+                        // The log is the truth. An id can appear twice: a
+                        // later capability may use it once the earlier one
+                        // has expired. The use that expires last is kept;
+                        // the other would be forgotten and take it along.
+                        let kept = index.map.entry(cap_id).or_insert((digest, expires_at_ms));
+                        if expires_at_ms > kept.1 {
+                            *kept = (digest, expires_at_ms);
+                        }
                         head = hash;
                         records = records.saturating_add(1);
                         pos = pos.saturating_add(len);

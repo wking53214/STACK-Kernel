@@ -97,3 +97,22 @@ fn a_restart_with_an_earlier_clock_still_knows_an_expired_use() {
     let store = FileUseStore::open(&path, 16).unwrap();
     assert_eq!(try_at(&store, &wire, T0 + 999), Err(AuthzError::Replay));
 }
+
+#[test]
+fn a_use_under_an_id_whose_earlier_capability_expired_survives_a_restart() {
+    let dir = TempDir::new("expiry-id");
+    let path = dir.file("uses.log");
+    let early = once("cap-x", "n1", T0, T0 + 1_000);
+    let late = once("cap-x", "n2", T0 + 1_500, T0 + 9_000);
+    {
+        let store = FileUseStore::open(&path, 16).unwrap();
+        assert_eq!(try_at(&store, &early, T0 + 10), Ok(()));
+        assert_eq!(try_at(&store, &late, T0 + 2_000), Ok(()));
+        assert_eq!(try_at(&store, &late, T0 + 2_001), Err(AuthzError::Replay));
+    }
+    for now in [T0 + 2_002, T0 + 2_003] {
+        let store = FileUseStore::open(&path, 16).unwrap();
+        assert_eq!(store.len(), Some(1));
+        assert_eq!(try_at(&store, &late, now), Err(AuthzError::Replay));
+    }
+}
